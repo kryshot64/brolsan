@@ -1,290 +1,184 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="cobalt" data-dark="false">
+<html>
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>buzernat.cz</title>
-  <script>
-    /* Pre-paint theme sync to prevent FOUC on file:// */
-    (function () {
-      try {
-        var raw = localStorage.getItem('cae_bench_v1');
-        if (!raw) return;
-        var parsed = JSON.parse(raw);
-        var s = parsed && parsed.settings;
-        if (!s) return;
-        var themes = ['cobalt', 'emerald', 'amber', 'crimson', 'violet'];
-        if (s.dark === true) document.documentElement.setAttribute('data-dark', 'true');
-        if (themes.indexOf(s.theme) !== -1) document.documentElement.setAttribute('data-theme', s.theme);
-      } catch (_) {}
-    })();
-  </script>
-  <link rel="stylesheet" href="styles.css">
+    <meta charset="UTF-8">
+    <title>БУЗЕРНАТ - Elektronický katalog</title>
+    <link rel="icon" type="image/x-icon" href="ico.ico">
 </head>
-<body>
-  <!-- ================= TOP HEADER BAR ================= -->
-  <header class="topbar" id="app-header">
-    <div class="topbar-inner">
-      <div class="brand" id="brand-home" role="button" tabindex="0" aria-label="BUZERNAT Home">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <span class="brand-title">BUZERNAT</span>
-        <span class="brand-tag">C1</span>
-      </div>
+<body background="mramor.jpg" bgcolor="#C0C0C0" text="#000000" link="#0000EE" vlink="#551A8B" alink="#FF0000">
 
-      <div class="topbar-controls">
-        <div class="control-group" aria-label="Data Management">
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-import" title="Import backup (.json)">
-            <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M8 2.5v7.5M5 7l3 3 3-3M2.5 11.5v1.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1.5"/>
-            </svg>
-            <span>Import</span>
-          </button>
-          <input type="file" id="import-file-input" accept=".json,application/json" hidden>
+    <table width="100%" border="0" cellpadding="5">
+        <tr>
+            <td width="20%">
+                </td>
+            <td width="60%" align="center">
+                <h1><font color="#000080" face="Arial">БУЗЕРНАТ</font></h1>
+                <img src="logobuze.png" alt="LOGO" width="350" height="350">
+                <h2><font color="#800000">BUZERNAT s.r.o.</font></h2>
+                <h3><i>Závod pro výrobu klimatizací, zvlhčovačů a jim podobným</i></h3>
+            </td>
+            <td width="20%" align="right" valign="top">
+                <table border="2" bgcolor="#FFFFFF" cellpadding="5" bordercolor="#000000">
+                    <tr>
+                        <td align="center">
+                            <img src="kosik.gif" alt="Ikonka košíku" width="32" height="32"><br>
+                            <font size="2" face="Arial">
+                                <b>VÁŠ KOŠÍK</b><br>
+                                Položky: 0<br>
+                                <a href="kosik.html">[ ZAPLATIT ]</a>
+                            </font>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
 
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-export" title="Export backup (.json)">
-            <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M8 10V2.5M5 5.5L8 2.5l3 3M2.5 11.5v1.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1.5"/>
-            </svg>
-            <span>Export</span>
-          </button>
-        </div>
+    <center><hr width="90%" size="3" color="#000000"></center>
 
-        <span class="topbar-divider" aria-hidden="true"></span>
+    <p align="center">
+        <table width="80%" border="1" bgcolor="#FFFFFF" cellpadding="10">
+            <tr>
+                <td align="center">
+                    <font face="Times New Roman, serif" size="4">
+                        <b>Úřední sdělení vedení továrny:</b><br>
+                        Přejeme Vám dobrý zbytek dne! Jsme hrdý výrobce klimatizací,
+                        zvlhčovačů a jim podobným ze Moldavska. Vyrábíme špičkové
+                        klimazitace, zvlhčovače, a jim podobné. <br> <br>
+                        Naše továrna pracuje ve dne a v noci, aby Váš domov nebyl příliš horký
+                        nebo příliš suchý. Kupte si náš produkt, kvalitu Vám zaručujeme!
+                    </font>
+                </td>
+            </tr>
+        </table>
+    </p>
 
-        <div class="theme-dots" id="theme-selector" role="radiogroup" aria-label="Accent color theme">
-          <button type="button" class="theme-dot" data-theme-pick="cobalt" aria-label="Cobalt theme" title="Cobalt" aria-checked="true"></button>
-          <button type="button" class="theme-dot" data-theme-pick="emerald" aria-label="Emerald theme" title="Emerald" aria-checked="false"></button>
-          <button type="button" class="theme-dot" data-theme-pick="amber" aria-label="Amber theme" title="Amber" aria-checked="false"></button>
-          <button type="button" class="theme-dot" data-theme-pick="crimson" aria-label="Crimson theme" title="Crimson" aria-checked="false"></button>
-          <button type="button" class="theme-dot" data-theme-pick="violet" aria-label="Violet theme" title="Violet" aria-checked="false"></button>
-        </div>
+    <br>
 
-        <button type="button" class="btn btn-icon" id="btn-dark-toggle" aria-label="Toggle dark mode" title="Toggle dark mode" aria-pressed="false">
-          <svg class="icon icon-sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="8" cy="8" r="3"/>
-            <path d="M8 1.5v1.2M8 13.3v1.2M1.5 8h1.2M13.3 8h1.2M3.4 3.4l.85.85M11.75 11.75l.85.85M12.6 3.4l-.85.85M4.25 11.75l-.85.85"/>
-          </svg>
-          <svg class="icon icon-moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M13.2 9.8A5.5 5.5 0 0 1 6.2 2.8a5.5 5.5 0 1 0 7 7z"/>
-          </svg>
-        </button>
-      </div>
-    </div>
-  </header>
+    <center>
+        <h3><u><font color="#000080" face="Arial">Elektronický katalog strojů</font></u></h3>
+        
+        <table border="3" cellpadding="8" cellspacing="2" width="90%" bgcolor="#D3D3D3" bordercolor="#808080">
+            <tr bgcolor="#000080">
+                <th width="15%"><font color="#FFFFFF">Náhled</font></th>
+                <th width="25%"><font color="#FFFFFF">Označení výrobku</font></th>
+                <th width="45%"><font color="#FFFFFF">Zkrácený popis</font></th>
+                <th width="15%"><font color="#FFFFFF">Detaily</font></th>
+            </tr>
+            
+            <tr bgcolor="#E0E0E0">
+                <td align="center"><img src="jedna.jpg" alt="[ FOTO ]" width="80" height="60"></td>
+                <td><b>Tiraspol 1</b></td>
+                <td>Způsobuje zimu. Nejlevnější a nejhorší produkt, který Vám nabízíme.</td>
+                <td align="center"><a href="tiraspol1.html">[ Detail ]</a></td>
+            </tr>
 
-  <!-- ================= HUB VIEW ================= -->
-  <main class="view-hub" id="view-hub">
-    <div class="hub-container">
-      <!-- TOP: 3 Module Selection Cards -->
-      <section class="hub-modules" aria-label="Exam Modules">
-        <button type="button" class="module-card" data-open-module="uoe">
-          <div class="module-card-head">
-            <span class="module-code">PAPER 1A</span>
-            <span class="score-badge" id="badge-uoe">—</span>
-          </div>
-          <h2 class="module-title">USE OF ENGLISH</h2>
-          <p class="module-meta">Parts 1–4 · Cloze, Word Formation &amp; Key Word Transformations</p>
-          <div class="module-card-foot">
-            <span class="module-attempts" id="count-uoe">0 attempts</span>
-            <span class="module-launch">Open →</span>
-          </div>
-        </button>
+            <tr bgcolor="#E0E0E0">
+                <td align="center"><img src="dva.jpg" alt="[ FOTO ]" width="80" height="60"></td>
+                <td><b>Tiraspol 2</b></td>
+                <td>Dvoufázová klimatizace. Dva výstupy. Pase se na větší pastvě elektřiny.</td>
+                <td align="center"><a href="tiraspol2.html">[ Detail ]</a></td>
+            </tr>
 
-        <button type="button" class="module-card" data-open-module="reading">
-          <div class="module-card-head">
-            <span class="module-code">PAPER 1B</span>
-            <span class="score-badge" id="badge-reading">—</span>
-          </div>
-          <h2 class="module-title">READING</h2>
-          <p class="module-meta">Parts 5–8 · Multiple Choice, Cross-Text, Gapped Text &amp; Matching</p>
-          <div class="module-card-foot">
-            <span class="module-attempts" id="count-reading">0 attempts</span>
-            <span class="module-launch">Open →</span>
-          </div>
-        </button>
+            <tr bgcolor="#E0E0E0">
+                <td align="center"><img src="tri.jpg" alt="[ FOTO ]" width="80" height="60"></td>
+                <td><b>Ural 100</b></td>
+                <td>Zavřete fabriku a zapněte stroj. Bude zima jako na Magadanu. Průmyslová síla.</td>
+                <td align="center"><a href="ural100.html">[ Detail ]</a></td>
+            </tr>
 
-        <button type="button" class="module-card" data-open-module="writing">
-          <div class="module-card-head">
-            <span class="module-code">PAPER 2</span>
-            <span class="score-badge" id="badge-writing">—</span>
-          </div>
-          <h2 class="module-title">WRITING</h2>
-          <p class="module-meta">Parts 1–2 · Compulsory Essay &amp; Situational Task with 4-Scale Rubric</p>
-          <div class="module-card-foot">
-            <span class="module-attempts" id="count-writing">0 attempts</span>
-            <span class="module-launch">Open →</span>
-          </div>
-        </button>
-      </section>
+            <tr bgcolor="#E0E0E0">
+                <td align="center"><img src="ctyri.jpg" alt="[ FOTO ]" width="80" height="60"></td>
+                <td><b>Kišiněv A1000</b></td>
+                <td>Špička v chladící technologii. Vítěz "klimatizace roku 2001" od <a href="https://ru.wikipedia.org/wiki/%D0%9C%D0%B5%D0%B6%D0%B4%D1%83%D0%BD%D0%B0%D1%80%D0%BE%D0%B4%D0%BD%D1%8B%D0%B9_%D0%B8%D0%BD%D1%81%D1%82%D0%B8%D1%82%D1%83%D1%82_%D1%85%D0%BE%D0%BB%D0%BE%D0%B4%D0%B0">Mezinárodního ústavu chladírenského.</a></td>
+                <td align="center"><a href="kisineva1000.html">[ Detail ]</a></td>
+            </tr>
 
-      <!-- MIDDLE: Compact Recent Activity Table -->
-      <section class="hub-activity" aria-labelledby="activity-heading">
-        <div class="section-header">
-          <h3 id="activity-heading" class="section-title">RECENT ACTIVITY</h3>
-          <span class="section-meta mono" id="activity-count">0 records</span>
-        </div>
+            <tr bgcolor="#E0E0E0">
+                <td align="center"><img src="pet.jpg" alt="[ FOTO ]" width="80" height="60"></td>
+                <td><b>Kišiněv B1000</b></td>
+                <td>Stejný princip jako A1000. Využívá ale dvou výstupů. Nevyhrála žádné ceny. Zima jako na Magadanu.</td>
+                <td align="center"><a href="kisinevb1000.html">[ Detail ]</a></td>
+            </tr>
 
-        <div class="table-wrap">
-          <table class="activity-table" id="recent-activity-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Module</th>
-                <th>Scope</th>
-                <th class="num">Raw Score</th>
-                <th class="num">Cambridge Scale</th>
-                <th class="col-action" aria-label="Delete"></th>
-              </tr>
-            </thead>
-            <tbody id="recent-activity-body">
-              <tr class="empty-row">
-                <td colspan="6">No attempts recorded yet. Select a module above to load a test or demo.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </div>
+            <tr bgcolor="#E0E0E0">
+                <td align="center"><img src="sest.jpg" alt="[ FOTO ]" width="80" height="60"></td>
+                <td><b>Kišiněv e2000</b></td>
+                <td>Nejsilnější klimatizace, kterou nabízíme. Vyžaduje 20W60 olej. Jinak ekologická.</td>
+                <td align="center"><a href="kisineve2000.html">[ Detail ]</a></td>
+            </tr>
 
-    <!-- BOTTOM: Pinned Grade Projection Bar + Expandable Analysis Drawer -->
-    <aside class="grade-dock" id="grade-dock" aria-label="Grade Projection and Diagnostics">
-      <!-- Collapsible Analysis Drawer (collapsed by default) -->
-      <div class="analysis-drawer" id="analysis-drawer" hidden>
-        <div class="analysis-drawer-inner">
-          <div class="drawer-header">
-            <div>
-              <h3 class="drawer-title">PERFORMANCE DIAGNOSTICS</h3>
-              <p class="drawer-subtitle" id="drawer-summary-text">Weighted recency projection across attempted modules.</p>
-            </div>
-            <button type="button" class="btn btn-primary" id="btn-advanced-analysis">
-              <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M5.5 3.5h-2a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1v-2"/>
-                <rect x="6" y="2" width="7.5" height="8" rx="1"/>
-              </svg>
-              <span>ADVANCED ANALYSIS</span>
-            </button>
-          </div>
+            <tr bgcolor="#E0E0E0">
+                <td align="center"><img src="sedm.jpg" alt="[ FOTO ]" width="80" height="60"></td>
+                <td><b>MIR</b></td>
+                <td>Klimatizace budoucnosti - balena s infračerveným dálkovým ovládacím zařízením. Můžete ji tedy zapnout, a dokonce i nastavit, odkudkoli z místnosti.</td>
+                <td align="center"><a href="mir.html">[ Detail ]</a></td>
+            </tr>
 
-          <div class="drawer-grid">
-            <!-- Part Breakdowns -->
-            <div class="drawer-panel">
-              <h4 class="panel-label">USE OF ENGLISH · PARTS 1–4</h4>
-              <div class="part-list" id="breakdown-uoe"></div>
-            </div>
+            <tr bgcolor="#E0E0E0">
+                <td align="center"><img src="osm.jpg" alt="[ FOTO ]" width="80" height="60"></td>
+                <td><b>Voivode Dragoș</b></font></td>
+                <td><b>Produs în Moldova.</b> Výrobek hrdosti. Veškeré komponenty jsou místní výroba. Chladí.</td>
+                <td align="center"><a href="brolsan.html">[ Detail ]</a></td>
+            </tr>
 
-            <div class="drawer-panel">
-              <h4 class="panel-label">READING · PARTS 5–8</h4>
-              <div class="part-list" id="breakdown-reading"></div>
-            </div>
+            <tr bgcolor="#E0E0E0">
+                <td align="center"><img src="devet.jpg" alt="[ FOTO ]" width="80" height="60"></td>
+                <td><b>Dňestr 100</b></td>
+                <td>Mocný zvlhčovač. Umí nasytit relativní vlhkost na 100%. Bere jen destilovanou.</td>
+                <td align="center"><a href="dnestr100.html">[ Detail ]</a></td>
+            </tr>
 
-            <div class="drawer-panel">
-              <h4 class="panel-label">WRITING · 4 ASSESSMENT SCALES</h4>
-              <div class="part-list" id="breakdown-writing"></div>
-            </div>
+            <tr bgcolor="#E0E0E0">
+                <td align="center"><img src="deset.jpg" alt="[ FOTO ]" width="80" height="60"></td>
+                <td><b>Prut 90</b></td>
+                <td>Libovolná voda. Nasytí vzduch na 90% relativní sytosti. Nejlepší poměr cena:výkon.</td>
+                <td align="center"><a href="prut90.html">[ Detail ]</a></td>
+            </tr>
 
-            <!-- Weakest Areas Ranked -->
-            <div class="drawer-panel drawer-panel-wide">
-              <h4 class="panel-label">WEAKEST AREAS RANKED BY ERROR RATE</h4>
-              <div class="weakness-list" id="weakest-areas-list">
-                <p class="muted-note">Complete at least one section to compute error-rate rankings.</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+            <tr bgcolor="#E0E0E0">
+                <td align="center"><img src="jedenact.jpg" alt="[ FOTO ]" width="80" height="60"></td>
+                <td><b>Răut 80</b></td>
+                <td>Do menších místností. Úsporný. Napije vzduch do 80% vlhkosti.</td>
+                <td align="center"><a href="raut80.html">[ Detail ]</a></td>
+            </tr>
 
-      <!-- Always-visible Pinned Projection Bar -->
-      <button type="button" class="grade-bar" id="grade-bar-toggle" aria-expanded="false" aria-controls="analysis-drawer">
-        <div class="grade-bar-inner">
-          <div class="grade-primary">
-            <span class="grade-eyebrow">PROJECTED SCALE</span>
-            <div class="grade-readout mono" id="grade-projection-readout">
-              <span class="grade-score">—</span>
-              <span class="grade-sep">·</span>
-              <span class="grade-label">No Data Yet</span>
-            </div>
-          </div>
+            <tr bgcolor="#E0E0E0">
+                <td align="center"><img src="dvanact.jpg" alt="[ FOTO ]" width="80" height="60"></td>
+                <td><b>Kohylnyk 70</b></td>
+                <td>Stolní difúzní vlhčovač. Umí vytvořit vlhkost 60%. <b>POZOR:</b> nepoužívejte u stolu, když je zaplý osobní počítač. Riziko zkratu.</td>
+                <td align="center"><a href="kohylnyk70.html">[ Detail ]</a></td>
+            </tr>
 
-          <div class="grade-minibars" id="grade-minibars">
-            <div class="minibar-item" data-mini="uoe">
-              <div class="minibar-head">
-                <span>UoE</span>
-                <span class="mono" id="mini-val-uoe">—</span>
-              </div>
-              <div class="minibar-track"><div class="minibar-fill" id="mini-fill-uoe" style="width: 0%"></div></div>
-            </div>
+            <tr bgcolor="#E0E0E0">
+                <td align="center"><img src="trinact.jpg" alt="[ FOTO ]" width="80" height="60"></td>
+                <td><b>Bîc 5</b></td>
+                <td>Odvlhčovač. Skvělý pro sklepy, půdy, a jim podobné. Efektivně zabraňuje plísni. Obsahuje stříbro.</td>
+                <td align="center"><a href="bic5.html">[ Detail ]</a></td>
+            </tr>
 
-            <div class="minibar-item" data-mini="reading">
-              <div class="minibar-head">
-                <span>Reading</span>
-                <span class="mono" id="mini-val-reading">—</span>
-              </div>
-              <div class="minibar-track"><div class="minibar-fill" id="mini-fill-reading" style="width: 0%"></div></div>
-            </div>
+        </table>
 
-            <div class="minibar-item" data-mini="writing">
-              <div class="minibar-head">
-                <span>Writing</span>
-                <span class="mono" id="mini-val-writing">—</span>
-              </div>
-              <div class="minibar-track"><div class="minibar-fill" id="mini-fill-writing" style="width: 0%"></div></div>
-            </div>
-          </div>
+        <br><br>
+        <hr width="90%" size="3" color="#000000">
+        
+        <table width="100%">
+            <tr>
+                <td align="left">
+                    <font face="Courier New, monospace" size="2" color="#000080">
+                        Design by: Misha z oddělení informačních technologií.<br>
+                        Optimalizováno pro Netscape Navigator.
+                    </font>
+                </td>
+                <td align="right">
+                    <font face="Courier New, monospace" size="2" color="#000080">
+                        Kišiněv, Republika Moldavsko.<br>
+                        Veškerá práva vyhrazena (c) 1998.
+                    </font>
+                </td>
+            </tr>
+        </table>
+    </center>
 
-          <div class="grade-expand-cue">
-            <span class="expand-label">Analysis</span>
-            <svg class="icon chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M4 10l4-4 4 4"/>
-            </svg>
-          </div>
-        </div>
-      </button>
-    </aside>
-  </main>
-
-  <!-- ================= WORKSPACE VIEW ================= -->
-  <section class="view-workspace" id="view-workspace" hidden aria-label="Test Workspace">
-    <div class="ws-topbar">
-      <div class="ws-topbar-left">
-        <button type="button" class="btn btn-ghost btn-sm" id="ws-back-btn">← Back to Hub</button>
-        <span class="topbar-divider" aria-hidden="true"></span>
-        <h2 class="ws-title" id="ws-title">MODULE</h2>
-        <span class="ws-scope-pill mono" id="ws-scope-pill" hidden></span>
-      </div>
-
-      <div class="ws-topbar-right">
-        <div class="ws-timer mono" id="ws-timer" title="Click to pause or resume timer" role="button" tabindex="0">00:00</div>
-        <button type="button" class="btn btn-primary btn-sm" id="ws-top-action" hidden>Check Test</button>
-      </div>
-    </div>
-
-    <div class="ws-body" id="ws-body"></div>
-
-    <nav class="ws-bottom-nav" id="ws-bottom-nav" aria-label="Exam Parts" hidden></nav>
-  </section>
-
-  <!-- ================= OVERLAYS ================= -->
-  <div class="modal-root" id="modal-root" hidden aria-modal="true" role="dialog"></div>
-
-  <div class="hl-popover" id="hl-popover" hidden role="toolbar" aria-label="Highlight selection">
-    <button type="button" class="hl-pop-btn" data-hl-action="apply">Highlight</button>
-    <button type="button" class="hl-pop-btn hl-pop-clear" data-hl-action="remove" hidden>Remove</button>
-  </div>
-
-  <div class="toast-root" id="toast-root" aria-live="polite" aria-atomic="true"></div>
-
-  <!-- ================= SCRIPTS (STRICT LOAD ORDER, NO ES MODULES) ================= -->
-<script src="js/store.js"></script>
-  <script src="js/core.js"></script>
-  <script src="js/prompts.js"></script>
-  <script src="js/banks/uoe_bank.js"></script>
-  <script src="js/banks/reading_bank.js"></script>
-  <script src="js/banks/writing_bank.js"></script>
-  <script src="js/uoe.js"></script>
-  <script src="js/reading.js"></script>
-  <script src="js/writing.js"></script>
-  <script>
-    window.addEventListener('DOMContentLoaded', () => CAE.Core?.init());
-  </script>
 </body>
 </html>
