@@ -159,6 +159,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:51:29Z"
   },
+  "03ba407e2f3d669412953d768b2118e9dde8d7190f8963a2c7ad67f85a9140c4": {
+    "motion_hash": "03ba407e2f3d669412953d768b2118e9dde8d7190f8963a2c7ad67f85a9140c4",
+    "motion_text": "TH Prefers a world where no one has a desire for external validation",
+    "infoslide": "",
+    "primary_topic": "Philosophy & Religion",
+    "secondary_topic": "Culture & Relationships",
+    "confidence": 0.91,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
+  },
   "03f6faa14b255bc67c252fe507977c626a33bb280daa97f916442c1463891f7f": {
     "motion_hash": "03f6faa14b255bc67c252fe507977c626a33bb280daa97f916442c1463891f7f",
     "motion_text": "Současný stav bezdomovectví by měl být řešen jinou cestou",
@@ -218,6 +228,16 @@
     "confidence": 0.95,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:51:29Z"
+  },
+  "04f1b33446dcdbff9f26eb34ab8d782f13c17e19b7e6ad8714ccfa4e70a08b57": {
+    "motion_hash": "04f1b33446dcdbff9f26eb34ab8d782f13c17e19b7e6ad8714ccfa4e70a08b57",
+    "motion_text": "TV věří, že v rámci obnovy hospodářství po ekonomické krizi by státy měly prioritizovat snižování nezaměstnanosti nad snižováním inflace.",
+    "infoslide": "",
+    "primary_topic": "Economics",
+    "secondary_topic": null,
+    "confidence": 0.98,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:29:28Z"
   },
   "04fd64583b6d4ba3889b37256766f3657a22ba8f366d1fe8991f2d9119ac8e6d": {
     "motion_hash": "04fd64583b6d4ba3889b37256766f3657a22ba8f366d1fe8991f2d9119ac8e6d",
@@ -288,6 +308,16 @@
     "confidence": 0.91,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:51:29Z"
+  },
+  "07596f998d3cd6bb372a028047d3e5c453b14c24c68cda6cc5bfdd3be4cda5d2": {
+    "motion_hash": "07596f998d3cd6bb372a028047d3e5c453b14c24c68cda6cc5bfdd3be4cda5d2",
+    "motion_text": "This House Would ban social media for children for the duration of school holidays",
+    "infoslide": "",
+    "primary_topic": "Media & Arts",
+    "secondary_topic": "Culture & Relationships",
+    "confidence": 0.89,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
   },
   "08a76c364c496425fb2a65030df6a7e865bdfc8e67c4ea1573a8a7d854255fe1": {
     "motion_hash": "08a76c364c496425fb2a65030df6a7e865bdfc8e67c4ea1573a8a7d854255fe1",
@@ -799,6 +829,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:51:29Z"
   },
+  "1337d1b1396b28bd0532cd5cd140b1418f25c7ac21620ed388b36e33b52895c6": {
+    "motion_hash": "1337d1b1396b28bd0532cd5cd140b1418f25c7ac21620ed388b36e33b52895c6",
+    "motion_text": "This House Believe That sociology should be predominantly public as opposed to being predominantly academic",
+    "infoslide": "Public sociology describes an approach to sociology where the researchers\nshould be politically active, conduct research relevant to current problems\nand provide their own opinions regarding certain issues.\nIt stands in contrast to academic or non-public sociology where researchers\nshould be politically neutral and conduct research that they see as useful for\nsociology and their interests, abstaining from providing their own opinions.\nWithin both approaches certain research can be seen as political by the\ngeneral public even without the researchers' intent.",
+    "primary_topic": "Education & Academia",
+    "secondary_topic": "Politics",
+    "confidence": 0.92,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
+  },
   "135ee4f1aa29607da599fb5b38912b32cf343c2c19d082e663712702e9ba031f": {
     "motion_hash": "135ee4f1aa29607da599fb5b38912b32cf343c2c19d082e663712702e9ba031f",
     "motion_text": "Cílem bytí je rozkoš",
@@ -898,6 +938,16 @@
     "confidence": 0.85,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:27:26Z"
+  },
+  "14e85ee972d84c5f15385d9ad5b147835a1ec51922d6d211864321bbc0880cdb": {
+    "motion_hash": "14e85ee972d84c5f15385d9ad5b147835a1ec51922d6d211864321bbc0880cdb",
+    "motion_text": "THP a world in which all people have chronic Pinocchiosis",
+    "infoslide": "Chronic Pinocchiosis is a condition that causes an individual’s nose to\nhorizontally grow by a millimetre every time they knowingly lie. Once it\ngrows, it does not shrink back, and it is magically immune to rhinoplasty or\nany other attempt at artificial shrinkage. Long noses do not cause any\nsignificant health issues and nose growth caused by Chronic Pinocchiosis is\nnot hereditary.",
+    "primary_topic": "Philosophy & Religion",
+    "secondary_topic": "Culture & Relationships",
+    "confidence": 0.88,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
   },
   "15091bd2892c8b3df3761955967ca9175d0a1cd23808733285c2de2480a8dacc": {
     "motion_hash": "15091bd2892c8b3df3761955967ca9175d0a1cd23808733285c2de2480a8dacc",
@@ -1008,6 +1058,46 @@
     "confidence": 0.96,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:28:38Z"
+  },
+  "17e234fa185b72a2e56185aec61f1d6564beceb2ca679171224f0c44c3639ddb": {
+    "motion_hash": "17e234fa185b72a2e56185aec61f1d6564beceb2ca679171224f0c44c3639ddb",
+    "motion_text": "This house supports governments introducing \"no harm\" restrictions on getting recognition status",
+    "infoslide": "Recognized religious group is a status than religious groups can obtain within\na country. It is obtain through court were a group proves that they are a\nreligion. Recognized religious groups can receive, depending on a country, tax\nexemptions, ability to oparate, property, acses to state media, direct money,\nability to get time off during their own holidays, state-funded religion\nlessons in schools, military exemptions for members or ability for religious\nleaders to enter hospitals or military. In recent years a few countries added\na \"no harm\" rule that only grants that status to groups that don't promote\ncutting off non-believing family and friends and don't promote practices that\ncan cause risk to someones life or health. This took away the status from some\ngroups. Unrecognized groups can operate, they just don't receive those\nbenefits. An example of that is Lithuania taking away most of the privileges\nfrom Jehovas Witnesses and threatening to take away their status.",
+    "primary_topic": "Philosophy & Religion",
+    "secondary_topic": "Law & Criminal Justice",
+    "confidence": 0.94,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
+  },
+  "17e856da82c30701408ace27206e78abe18cd4801c4cd10e78f8d889f2385382": {
+    "motion_hash": "17e856da82c30701408ace27206e78abe18cd4801c4cd10e78f8d889f2385382",
+    "motion_text": "This House Believes That African states should not host foreign military bases",
+    "infoslide": "",
+    "primary_topic": "International Relations & Military",
+    "secondary_topic": "Politics",
+    "confidence": 0.96,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
+  },
+  "1833d35531492fc3f82daea78e356837ee3eead322a15faa0c01c851d2d19c7d": {
+    "motion_hash": "1833d35531492fc3f82daea78e356837ee3eead322a15faa0c01c851d2d19c7d",
+    "motion_text": "This house supports the European Union's strategy of de-risking its economic relationship with China",
+    "infoslide": "",
+    "primary_topic": "Economics",
+    "secondary_topic": "International Relations & Military",
+    "confidence": 0.95,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
+  },
+  "188f6132e8bfa06b56937b13a9e9c5a137b31c29ebaf78531949f272af1c2619": {
+    "motion_hash": "188f6132e8bfa06b56937b13a9e9c5a137b31c29ebaf78531949f272af1c2619",
+    "motion_text": "THR the eastern enlargement* of the European Union",
+    "infoslide": "The Eastern enlargement refers to the 2004 ascension of Cyprus, the Czech\nRepublic, Estonia, Hungary, Latvia, Lithuania, Malta, Poland, Slovakia, and\nSlovenia into the European Union",
+    "primary_topic": "International Relations & Military",
+    "secondary_topic": "Politics",
+    "confidence": 0.93,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
   },
   "18f471793e3d3f0f3d41aeb4bfde94c68454747aca01d141cb6a82a8a6f2105d": {
     "motion_hash": "18f471793e3d3f0f3d41aeb4bfde94c68454747aca01d141cb6a82a8a6f2105d",
@@ -1199,6 +1289,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:28:38Z"
   },
+  "1bdee74b4ff987f44326a4d2c0fae832ddaf4b89c23658d36978637367914e15": {
+    "motion_hash": "1bdee74b4ff987f44326a4d2c0fae832ddaf4b89c23658d36978637367914e15",
+    "motion_text": "This House, as Jarin, would choose the New York job over the Scandinavian job",
+    "infoslide": "Jarin is an ambitious recent graduate choosing between two similar corporate\nroles by sector and seniority:\nA New York job with higher pay and faster career progression but longer\nworking hours\nA Scandinavian job with lower pay and progression but shorter hours and\nstronger work-life balance\nThis choice is likely to shape Jarin’s long-term career trajectory and assumes\nthey will be able to take either job if chosen",
+    "primary_topic": "Economics",
+    "secondary_topic": "Culture & Relationships",
+    "confidence": 0.9,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
+  },
   "1be83d94fc160f05766b223effd620023110d9cbcf61c974b9c237744ded6da7": {
     "motion_hash": "1be83d94fc160f05766b223effd620023110d9cbcf61c974b9c237744ded6da7",
     "motion_text": "Surrogate motherhood should be legalized",
@@ -1219,6 +1319,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:28:38Z"
   },
+  "1c012307ff9cf903dc282b1ea27bf4a73b7cea893db444d99a35f41341b90c0f": {
+    "motion_hash": "1c012307ff9cf903dc282b1ea27bf4a73b7cea893db444d99a35f41341b90c0f",
+    "motion_text": "THO the trend of very young activists becoming leaders of social movements (Greta Thunberg, the Parkland Survivors, etc.)",
+    "infoslide": "",
+    "primary_topic": "Social Justice & Identity",
+    "secondary_topic": "Politics",
+    "confidence": 0.91,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
+  },
   "1c1316b0626e819c101bf690987f41d606cc08876afbd08b62815b51b3abeedd": {
     "motion_hash": "1c1316b0626e819c101bf690987f41d606cc08876afbd08b62815b51b3abeedd",
     "motion_text": "This House believes that post-colonial states should prioritise reformist as opposed to revolutionary values in nation-building.",
@@ -1238,6 +1348,26 @@
     "confidence": 0.97,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:28:38Z"
+  },
+  "1c26589a13584d2def6d583b58e41e8d15afcf70cae72f5adf9325f0c770c804": {
+    "motion_hash": "1c26589a13584d2def6d583b58e41e8d15afcf70cae72f5adf9325f0c770c804",
+    "motion_text": "This House Regrets the romanticisation* of youth\n*Portraying youth as the happiest, most meaningful, attractive, and important stage of life",
+    "infoslide": "",
+    "primary_topic": "Culture & Relationships",
+    "secondary_topic": "Philosophy & Religion",
+    "confidence": 0.92,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
+  },
+  "1c4ed9ed63f5862bf19bf97f7a944690c577951582cc30fd85b5b55bd0377d08": {
+    "motion_hash": "1c4ed9ed63f5862bf19bf97f7a944690c577951582cc30fd85b5b55bd0377d08",
+    "motion_text": "This House, as Arwen, Would stay with Aragorn.",
+    "infoslide": "You are Arwen, a magical immortal elf in a land where magic is fading. If you\nstay in this land you will eventually die. You have fallen in love with a\nhuman, Aragorn. Although Aragorn is blessed with extraordinarily long life for\na human they will likely die sooner than you.\nMost elves are currently leaving for another location where magic still exists\nand they can continue to be immortal. If you do not leave now there is no\noption of leaving. Aragorn can not come with you.",
+    "primary_topic": "Culture & Relationships",
+    "secondary_topic": "Philosophy & Religion",
+    "confidence": 0.89,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
   },
   "1c61bf79a928a52abac66514588df264ae9ed854611615cbe1a7d711bd00589f": {
     "motion_hash": "1c61bf79a928a52abac66514588df264ae9ed854611615cbe1a7d711bd00589f",
@@ -1278,6 +1408,16 @@
     "confidence": 0.97,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:28:38Z"
+  },
+  "1d43394ba4d564ea5cb4b823f5e4f717576cc1c20516180835189596b8140700": {
+    "motion_hash": "1d43394ba4d564ea5cb4b823f5e4f717576cc1c20516180835189596b8140700",
+    "motion_text": "THS a hedonistic approach to life",
+    "infoslide": "A hedonistic approach to life means that people should prioritize experiences,\nchoices, and actions that maximize simple and short term sensual pleasure.",
+    "primary_topic": "Philosophy & Religion",
+    "secondary_topic": "Culture & Relationships",
+    "confidence": 0.95,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
   },
   "1d54cd207087c3fae8c2efb20c5fb1c2f6f08211e16173e191425a33cc35ad1f": {
     "motion_hash": "1d54cd207087c3fae8c2efb20c5fb1c2f6f08211e16173e191425a33cc35ad1f",
@@ -1809,6 +1949,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:29:57Z"
   },
+  "263b86b5d3fbbce1014e82a0cfca69a94f9c0a769ef2fc694ef2f73c7417aa63": {
+    "motion_hash": "263b86b5d3fbbce1014e82a0cfca69a94f9c0a769ef2fc694ef2f73c7417aa63",
+    "motion_text": "THP a world where people have full control over their emotional expressions (crying, body language, facial expressions)",
+    "infoslide": "",
+    "primary_topic": "Philosophy & Religion",
+    "secondary_topic": "Culture & Relationships",
+    "confidence": 0.9,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
+  },
   "265e2e2aab625336e143e7970b7be7525cd1429c45e0245e88976640e9ed9369": {
     "motion_hash": "265e2e2aab625336e143e7970b7be7525cd1429c45e0245e88976640e9ed9369",
     "motion_text": "This House believes that sports leagues should fund 'loyalty bonuses' for accomplished professional athletes who remain with their team for more than 5 years.",
@@ -2149,6 +2299,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:51:36Z"
   },
+  "2e2030b0de8409aa1e5293677e285f60d8ac5cfe8f7d03902f930c1df09b9791": {
+    "motion_hash": "2e2030b0de8409aa1e5293677e285f60d8ac5cfe8f7d03902f930c1df09b9791",
+    "motion_text": "This House Would rather be born in a lower middle class family than a wealthy one",
+    "infoslide": "",
+    "primary_topic": "Economics",
+    "secondary_topic": "Social Justice & Identity",
+    "confidence": 0.91,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
+  },
   "2e22e8ed67dfdfb2de69c7eceb1812b53cbf6110848ab370a95354bae7540d61": {
     "motion_hash": "2e22e8ed67dfdfb2de69c7eceb1812b53cbf6110848ab370a95354bae7540d61",
     "motion_text": "Stát by neměl finančně podporovat sport",
@@ -2389,6 +2549,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:30:42Z"
   },
+  "338bf579324fbeee4fc9607980f66eaeddc46346a655924741d2508663915360": {
+    "motion_hash": "338bf579324fbeee4fc9607980f66eaeddc46346a655924741d2508663915360",
+    "motion_text": "This House Would impose a 100% inheritance tax",
+    "infoslide": "",
+    "primary_topic": "Economics",
+    "secondary_topic": null,
+    "confidence": 0.98,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
+  },
   "34033e0c90205be65d4f9159d58c7ac8930ea0d3c346815f759c42eeddca13c6": {
     "motion_hash": "34033e0c90205be65d4f9159d58c7ac8930ea0d3c346815f759c42eeddca13c6",
     "motion_text": "Měli bychom legalizovat všechny drogy",
@@ -2559,6 +2729,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T13:53:51Z"
   },
+  "3a12a0e9062ae321a4a191b6bf7245c5fdcbeddcdf93a99ab7745abad2664b34": {
+    "motion_hash": "3a12a0e9062ae321a4a191b6bf7245c5fdcbeddcdf93a99ab7745abad2664b34",
+    "motion_text": "THW reveal the lie",
+    "infoslide": "You are Ivan Jansyn, a socially anxious high school student who struggles to\nconnect with your peers. Recently, Konrád Brambora, a class mate you barely\nknew, died by suicide. Due to a misunderstanding, Konrád's family has gotten\nthe idea that you were Konrád's best friend. In an attempt to console the\ngrieving family, you go along with this lie. You become close with the family.\nTo honour Konrád Brambora, you become the face of initiatives, and support\ncommunity projects in Konrád’s memory.",
+    "primary_topic": "Philosophy & Religion",
+    "secondary_topic": "Culture & Relationships",
+    "confidence": 0.92,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
+  },
   "3a278239584431ef269d423b89f45e1164f565c2b142a8e6a1c2017f5baec8b1": {
     "motion_hash": "3a278239584431ef269d423b89f45e1164f565c2b142a8e6a1c2017f5baec8b1",
     "motion_text": "Trend používání umělé inteligence při tvorbě umění (v hudbě, kinematografii, digitálním umění, atd.) přináší více škody než užitku",
@@ -2588,6 +2768,16 @@
     "confidence": 0.96,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:30:58Z"
+  },
+  "3aa7f068f931e6c8bbeeb73474944fab22e4bee6db80c02ff069bf604e69cbcd": {
+    "motion_hash": "3aa7f068f931e6c8bbeeb73474944fab22e4bee6db80c02ff069bf604e69cbcd",
+    "motion_text": "This House Prefers Protestant Guilt over Catholic Guilt as a prevalent societal norm",
+    "infoslide": "\"Catholic guilt\" refers to an acute sense of shame or fear of disappointment\ntriggered by minor, “self-serving” pleasures. Stepping outside of perceived\nmoral boundaries creates a sense of being morally flawed. \"Protestant guilt\"\nrefers to the anxiety about being lazy, wasting time, or falling behind. The\nfear of unfulfilled potential and inadequacy manifests as a sense of personal\nmoral failure.",
+    "primary_topic": "Philosophy & Religion",
+    "secondary_topic": "Culture & Relationships",
+    "confidence": 0.94,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
   },
   "3aba61ff19401a38faf495dfd63f22db8646bf4dac4b1dac307b47d39af977c8": {
     "motion_hash": "3aba61ff19401a38faf495dfd63f22db8646bf4dac4b1dac307b47d39af977c8",
@@ -2678,6 +2868,16 @@
     "confidence": 0.96,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:30:58Z"
+  },
+  "3cd15afa99338476a2942d9627294e9f0b2c8574d2f6c2a76499184c555aeb3e": {
+    "motion_hash": "3cd15afa99338476a2942d9627294e9f0b2c8574d2f6c2a76499184c555aeb3e",
+    "motion_text": "This House, as a young adult, would prefer to have a playwork job as opposed to having a non-play work job",
+    "infoslide": "Playwork refers to jobs that revolve around activities generally considered as\nfun or leisure. Examples of playwork include videogame streamers, being a\nmovie critic or a hotel tester.",
+    "primary_topic": "Culture & Relationships",
+    "secondary_topic": "Economics",
+    "confidence": 0.88,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
   },
   "3d49182a44e9cfee0524fd705e7aa41677f0719fc4976f06e5e4ff5efa440537": {
     "motion_hash": "3d49182a44e9cfee0524fd705e7aa41677f0719fc4976f06e5e4ff5efa440537",
@@ -2859,6 +3059,36 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:30:58Z"
   },
+  "40907f90bfa18124c4b66b3a58ce611b36d6859920091a2895de726932b923ae": {
+    "motion_hash": "40907f90bfa18124c4b66b3a58ce611b36d6859920091a2895de726932b923ae",
+    "motion_text": "TV lituje glorifikace vítězů.",
+    "infoslide": "",
+    "primary_topic": "Culture & Relationships",
+    "secondary_topic": "Philosophy & Religion",
+    "confidence": 0.85,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:29:28Z"
+  },
+  "409a82789b64920e41e254c85afa6d857a9ca3ab7350fe7c72f158479274ffd6": {
+    "motion_hash": "409a82789b64920e41e254c85afa6d857a9ca3ab7350fe7c72f158479274ffd6",
+    "motion_text": "THR the competitive debating community’s shift away from primarily in-person competitions",
+    "infoslide": "",
+    "primary_topic": "Education & Academia",
+    "secondary_topic": null,
+    "confidence": 0.92,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
+  },
+  "40c4b9a67fe1923496330198ce959644059fe8c556fc186727f7573c8f152a7f": {
+    "motion_hash": "40c4b9a67fe1923496330198ce959644059fe8c556fc186727f7573c8f152a7f",
+    "motion_text": "THW require all young adults in EU member states to complete a year of national service",
+    "infoslide": "For the purposes of this debate, national service requires citizens to spend\none year working for the state, choosing between military service or state-\ncontracted civilian roles such as healthcare, social care, or emergency\nservices",
+    "primary_topic": "International Relations & Military",
+    "secondary_topic": "Politics",
+    "confidence": 0.95,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
+  },
   "414c8112c4d3cd64062e6e51ec0753db4733263a0f5286caa19047e995938654": {
     "motion_hash": "414c8112c4d3cd64062e6e51ec0753db4733263a0f5286caa19047e995938654",
     "motion_text": "THBT it is harder to find love today than it was in the late 20th century",
@@ -2918,6 +3148,16 @@
     "confidence": 0.95,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:30:58Z"
+  },
+  "42d1236cd0f364415b2c4fcb6ccea2f1c22fb57148794018a28951c4df2cd0b3": {
+    "motion_hash": "42d1236cd0f364415b2c4fcb6ccea2f1c22fb57148794018a28951c4df2cd0b3",
+    "motion_text": "THS the partition of Sudan",
+    "infoslide": "Sudan is currently in a state of civil war between two factions - the official\nmilitary forces of Sudan (SAF) and the paramilitary Rapid Support Forces\n(RSF).\nAfter a military offensive, the SAF has taken control of Sudan's capital\nKhartoum away from the RSF. The RSF remains in control of parts of the south\nof the country and nearly all of the large western region of Darfur.\nThe RSF has unilaterally declared its own rival government.",
+    "primary_topic": "International Relations & Military",
+    "secondary_topic": "Politics",
+    "confidence": 0.97,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
   },
   "42d5b50d467f84fc1cb0f2234e664436b5bcf82c11f6e39b14e43541a9d0580e": {
     "motion_hash": "42d5b50d467f84fc1cb0f2234e664436b5bcf82c11f6e39b14e43541a9d0580e",
@@ -3009,6 +3249,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:27:26Z"
   },
+  "44b6fa4fe8c7aa79ce1223cd3ddf605efefed9f667ddf772e32367310203955d": {
+    "motion_hash": "44b6fa4fe8c7aa79ce1223cd3ddf605efefed9f667ddf772e32367310203955d",
+    "motion_text": "TH Prefers to be born in a religion that proselytises* rather than one that does not (*seeks to convert others)",
+    "infoslide": "",
+    "primary_topic": "Philosophy & Religion",
+    "secondary_topic": "Culture & Relationships",
+    "confidence": 0.95,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
+  },
   "44fb5c98818c934793cc0eb79184293b076233b7fe157974113e41067196615e": {
     "motion_hash": "44fb5c98818c934793cc0eb79184293b076233b7fe157974113e41067196615e",
     "motion_text": "Prisoners should be allowed to participate in professional medical studies in exchange for shorter sentences.",
@@ -3088,6 +3338,16 @@
     "confidence": 0.91,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:27:26Z"
+  },
+  "471ed5522463731ebe15bd1135546d2945b25a835e61d91a83833f29e02c6058": {
+    "motion_hash": "471ed5522463731ebe15bd1135546d2945b25a835e61d91a83833f29e02c6058",
+    "motion_text": "THS the development of genetic engineering",
+    "infoslide": "Genetic engineering (also called genetic modification) is a process that uses\nlaboratory-based technologies to alter the DNA makeup of an organism. This may\ninvolve changing a single base pair, deleting a region of DNA or adding a new\nsegment of DNA. For example, genetic engineering may involve adding a gene\nfrom one species to an organism from a different species to produce a desired\ntrait. Used in research and industry, genetic engineering has been applied to\nthe production of cancer therapies, brewing yeasts, genetically modified\nplants and livestock, and more. Currently, genetic engineering is being worked\non by scientists in order to be applied on humans in the womb.",
+    "primary_topic": "Science & Technology",
+    "secondary_topic": "Health & Bioethics",
+    "confidence": 0.96,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
   },
   "47259cdec565a8be2454d2bce35bb0016bb6c05525bed36eec39961a907998fe": {
     "motion_hash": "47259cdec565a8be2454d2bce35bb0016bb6c05525bed36eec39961a907998fe",
@@ -3699,6 +3959,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:51:50Z"
   },
+  "573b06a15e180259b049e676961120eab7333e9d79a39b99ba4ba00474223900": {
+    "motion_hash": "573b06a15e180259b049e676961120eab7333e9d79a39b99ba4ba00474223900",
+    "motion_text": "This House Supports the trend of academics prioritising books for the general public over advancing research within their field",
+    "infoslide": "",
+    "primary_topic": "Education & Academia",
+    "secondary_topic": "Media & Arts",
+    "confidence": 0.93,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
+  },
   "57952c7eb2f78f35f9f9ef218d0ef308fe73387af1679b3b901c55c9e340ade0": {
     "motion_hash": "57952c7eb2f78f35f9f9ef218d0ef308fe73387af1679b3b901c55c9e340ade0",
     "motion_text": "Vlády by měly mít možnost zmrazit bankovní účty politickým extrémistům",
@@ -3708,6 +3978,16 @@
     "confidence": 0.92,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:33:43Z"
+  },
+  "579fb62a66f44bce85146d40e22be3d7c510d1ea5785334587ea56ed121f132d": {
+    "motion_hash": "579fb62a66f44bce85146d40e22be3d7c510d1ea5785334587ea56ed121f132d",
+    "motion_text": "This House Believes That Eastern European states should re-introduce compulsory military service.",
+    "infoslide": "",
+    "primary_topic": "International Relations & Military",
+    "secondary_topic": null,
+    "confidence": 0.98,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
   },
   "57b22b86be8c587b50ede5c55259bb21d8a2b198371841e2298bbc170f3105a2": {
     "motion_hash": "57b22b86be8c587b50ede5c55259bb21d8a2b198371841e2298bbc170f3105a2",
@@ -3839,6 +4119,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:27:38Z"
   },
+  "5ad833fb6be40fcf9cce098630b0bf847c4624735b51b7c7b0bb2ab7e3101a01": {
+    "motion_hash": "5ad833fb6be40fcf9cce098630b0bf847c4624735b51b7c7b0bb2ab7e3101a01",
+    "motion_text": "This House Believes That individuals should actively search for the meaning to their life",
+    "infoslide": "",
+    "primary_topic": "Philosophy & Religion",
+    "secondary_topic": "Culture & Relationships",
+    "confidence": 0.96,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
+  },
   "5add5b8fbf8a67bf2ca3932547f46338b1ac3efd4f3167d4e8c6037154d5c2e4": {
     "motion_hash": "5add5b8fbf8a67bf2ca3932547f46338b1ac3efd4f3167d4e8c6037154d5c2e4",
     "motion_text": "This house believes that Colombia should significantly increase its cooperation with the United States on anti-narcotics operations",
@@ -3899,6 +4189,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:33:43Z"
   },
+  "5b682ee4e06952bcc68b7e9f3dc6edb9d851efd79179aee476b549328568ffb9": {
+    "motion_hash": "5b682ee4e06952bcc68b7e9f3dc6edb9d851efd79179aee476b549328568ffb9",
+    "motion_text": "THW ban high-frequency trading",
+    "infoslide": "High-frequency trading (\"HFT\") is a form of financial trading which uses\nfinancial data, electronic trading tools, and computer algorithms in order to\nprocess vast quantities of information and conduct trades at a much faster\nrate than human traders are capable of. An average HFT firm might be able to\nmove in and out of a position (e.g. by purchasing and selling particular\nassets) in seconds, or even fractions of a second.",
+    "primary_topic": "Economics",
+    "secondary_topic": "Science & Technology",
+    "confidence": 0.97,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
+  },
   "5ba71cad078e8948aa4d090bf7b91d88894b8589d081e8906b9075e8d2bfbd9d": {
     "motion_hash": "5ba71cad078e8948aa4d090bf7b91d88894b8589d081e8906b9075e8d2bfbd9d",
     "motion_text": "Váha volebního hlasu občana by měla záviset na výši jím odvedených daní",
@@ -3908,6 +4208,16 @@
     "confidence": 0.95,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:33:43Z"
+  },
+  "5bafd2def1aacd6a41c80534a541e710fb124033fbd562cac3d4749a8b33d6bb": {
+    "motion_hash": "5bafd2def1aacd6a41c80534a541e710fb124033fbd562cac3d4749a8b33d6bb",
+    "motion_text": "This House Believes That environmentalist groups should abandon advocating for the mitigation of climate change, in favour of campaigning for adaptation efforts (e.g. building sea walls, genetically modified crops, exploring alternative living habitats)",
+    "infoslide": "",
+    "primary_topic": "Environment",
+    "secondary_topic": "Science & Technology",
+    "confidence": 0.95,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
   },
   "5bcc3058d07c4e98981dfcbc08973f34fde6426e13fef503ef412cfd1f659db2": {
     "motion_hash": "5bcc3058d07c4e98981dfcbc08973f34fde6426e13fef503ef412cfd1f659db2",
@@ -4189,6 +4499,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:33:43Z"
   },
+  "621d3ea230e27b38dbae4aa80ed19823f6ab87de3e553706bf4869c8d6dd67db": {
+    "motion_hash": "621d3ea230e27b38dbae4aa80ed19823f6ab87de3e553706bf4869c8d6dd67db",
+    "motion_text": "This House Believes That citizens of dictatorships are justified in evading taxes",
+    "infoslide": "",
+    "primary_topic": "Law & Criminal Justice",
+    "secondary_topic": "Politics",
+    "confidence": 0.91,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:06Z"
+  },
   "62ab4cd84719b82abd5b2e278200fe9fd7a9a60a1d854559a1ff4d15c9ae1ca6": {
     "motion_hash": "62ab4cd84719b82abd5b2e278200fe9fd7a9a60a1d854559a1ff4d15c9ae1ca6",
     "motion_text": "Reklama na léky by měla být zakázána",
@@ -4198,6 +4518,16 @@
     "confidence": 0.91,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:34:37Z"
+  },
+  "62dedcff8dba86a510c39ee1202c6221c86e63677d01118a188331a3f9cc7dd4": {
+    "motion_hash": "62dedcff8dba86a510c39ee1202c6221c86e63677d01118a188331a3f9cc7dd4",
+    "motion_text": "THP centralised urban planning system to decentralised urban planning system",
+    "infoslide": "In centralised urban planning system, decisions (e.g. about building\nappearance regulations, permits for new developments, construction of public\nspaces, etc.) are made on the municipal / city level. In contrast, a\ndecentralised urban planning system strives to outsource these decisions to\nthe local neighbourhood level.",
+    "primary_topic": "Politics",
+    "secondary_topic": "Economics",
+    "confidence": 0.91,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
   },
   "6309e15967f5e0931eddc305bcd8f641c6eb3808a711850bc59589f6b9670c09": {
     "motion_hash": "6309e15967f5e0931eddc305bcd8f641c6eb3808a711850bc59589f6b9670c09",
@@ -4359,6 +4689,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:34:37Z"
   },
+  "65bfe04b1eefc9d9c6b97a83505e5da0d194a7ce77fb57032adfc77ccd7fb9fe": {
+    "motion_hash": "65bfe04b1eefc9d9c6b97a83505e5da0d194a7ce77fb57032adfc77ccd7fb9fe",
+    "motion_text": "This House Opposes the glorification of originality in art.",
+    "infoslide": "",
+    "primary_topic": "Media & Arts",
+    "secondary_topic": "Culture & Relationships",
+    "confidence": 0.88,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
+  },
   "65c769b3eb2972ee049914f044717f9dbe0a4f8b3d72406524dfda2809a7f1d0": {
     "motion_hash": "65c769b3eb2972ee049914f044717f9dbe0a4f8b3d72406524dfda2809a7f1d0",
     "motion_text": "Depiction of veganism as trendy brings more harm than good",
@@ -4368,6 +4708,26 @@
     "confidence": 0.87,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:34:37Z"
+  },
+  "65e7118f1f85b646d5ec6eb18073e691b97237163e8eb58f67bb25cb6b8ba9ff": {
+    "motion_hash": "65e7118f1f85b646d5ec6eb18073e691b97237163e8eb58f67bb25cb6b8ba9ff",
+    "motion_text": "THS the US pursuit of self-sufficiency in rare earth minerals",
+    "infoslide": "The US has recently enacted a variety of policies and initiatives aimed at\nincreasing domestic supply of rare earth elements and reducing reliance on\nforeign imports, particularly from China. This includes reopening and\nexpanding mining operations, funding rare earth refining and processing\nfacilities, and incentivising domestic supply chains for technology, energy,\nand defence sectors",
+    "primary_topic": "International Relations & Military",
+    "secondary_topic": "Economics",
+    "confidence": 0.94,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
+  },
+  "662508b9afca705f83d0fcf26ede7e1d726cc1b3210b4bf6a8ceba816ea7552b": {
+    "motion_hash": "662508b9afca705f83d0fcf26ede7e1d726cc1b3210b4bf6a8ceba816ea7552b",
+    "motion_text": "This House Believes That an Alexandria Ocasio-Cortez administration is in the interest of the USA",
+    "infoslide": "",
+    "primary_topic": "Politics",
+    "secondary_topic": null,
+    "confidence": 0.97,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
   },
   "6632c12b7b8efa9831eb1e6438f7e27602ff7c112abedeea0448b7c51d7d0f63": {
     "motion_hash": "6632c12b7b8efa9831eb1e6438f7e27602ff7c112abedeea0448b7c51d7d0f63",
@@ -4659,6 +5019,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T13:53:51Z"
   },
+  "6c12bf014765224a2d28ecf4d84c5a8713d8b553f876fe8677c9a95f6971091b": {
+    "motion_hash": "6c12bf014765224a2d28ecf4d84c5a8713d8b553f876fe8677c9a95f6971091b",
+    "motion_text": "This House Believes That off the grid will become a popular way of living in the next 50 years",
+    "infoslide": "\"Off the grid\" means living independently from modern society, often without\nutilities like electricity, internet or other technology. People who live off\nthe grid usually rely on their own resources to meet their basic needs.",
+    "primary_topic": "Culture & Relationships",
+    "secondary_topic": "Science & Technology",
+    "confidence": 0.89,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
+  },
   "6c1d639cbb21d754344012fd33177e17b1a61e54ec02b5d2f3982ac83fe73151": {
     "motion_hash": "6c1d639cbb21d754344012fd33177e17b1a61e54ec02b5d2f3982ac83fe73151",
     "motion_text": "V akademické debatě by měla lidské rozhodčí nahradit umělá inteligence",
@@ -4758,6 +5128,16 @@
     "confidence": 0.97,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:34:37Z"
+  },
+  "6f1134d1c589c088f18b85c4ab34f4b452e99ed47ee75a6efaa4236f524ded27": {
+    "motion_hash": "6f1134d1c589c088f18b85c4ab34f4b452e99ed47ee75a6efaa4236f524ded27",
+    "motion_text": "In developing countries, This House Regrets the glorification of living abroad",
+    "infoslide": "",
+    "primary_topic": "Culture & Relationships",
+    "secondary_topic": "Economics",
+    "confidence": 0.9,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
   },
   "6fa619b5d72186d61f6e63d18def9fec2a2558b8a7fe673d49ec249431120b18": {
     "motion_hash": "6fa619b5d72186d61f6e63d18def9fec2a2558b8a7fe673d49ec249431120b18",
@@ -5119,6 +5499,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:52:00Z"
   },
+  "76b9713d564243b98f062592be106295808a9ce76e0f99c0dc847670e4743707": {
+    "motion_hash": "76b9713d564243b98f062592be106295808a9ce76e0f99c0dc847670e4743707",
+    "motion_text": "THW Ban Mail order brides",
+    "infoslide": "A mail order bride is a woman who seeks a marriage partner through a service\nor agency that arranges international marriages, typically involving men from\nwealthier countries who are seeking partners from countries with fewer\neconomic opportunities, most commonly Southeast Asia, Eastern Europe and Latin\nAmerica. The term often implies that the process is transactional, where the\nwoman may be selected or matched based on personal preferences, sometimes\nfacilitated through correspondence or online platforms.",
+    "primary_topic": "Culture & Relationships",
+    "secondary_topic": "Social Justice & Identity",
+    "confidence": 0.92,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
+  },
   "7701f52c0db01dd574103d6c9f06a18917871356e5dacc02a3814a5375acc2e2": {
     "motion_hash": "7701f52c0db01dd574103d6c9f06a18917871356e5dacc02a3814a5375acc2e2",
     "motion_text": "This House Believes That developed countries should adopt a generalist education system rather than a specialist education system",
@@ -5158,6 +5548,16 @@
     "confidence": 0.9,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "7774fa34847f0a6007ef488e47e37d4bbf8052bab9a71c8f47b4c7271ac41098": {
+    "motion_hash": "7774fa34847f0a6007ef488e47e37d4bbf8052bab9a71c8f47b4c7271ac41098",
+    "motion_text": "THBT the Operation Anthropoid was morally illegitimate",
+    "infoslide": "During the Nazi occupation of Czechoslovakia, Czechoslovak resistance\noperatives carried out an assassination of Reinhard Heydrich, one of the most\nprominent and curel Nazi leaders. At the time, Heydrich served as the governor\nof the Protectorate of Bohemia and Moravia. The operation, known as ‘Operation\nAnthropoid,’ targeted Heydrich and led to his death. In response, the SS\ntroops undertook a series of brutal reprisals, which included the destruction\nof villages and the killing of civilians.",
+    "primary_topic": "International Relations & Military",
+    "secondary_topic": "Law & Criminal Justice",
+    "confidence": 0.93,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
   },
   "77d76ad7dd1afe3180a67ba11e86c208001e81ab297d926119bd6f162064e8b1": {
     "motion_hash": "77d76ad7dd1afe3180a67ba11e86c208001e81ab297d926119bd6f162064e8b1",
@@ -5269,6 +5669,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:35:45Z"
   },
+  "799bd1aaa0b643d03c8aa277f2f4e603638660aea6799e31ee78de3c9ff35328": {
+    "motion_hash": "799bd1aaa0b643d03c8aa277f2f4e603638660aea6799e31ee78de3c9ff35328",
+    "motion_text": "This House Believes That the centre will not hold",
+    "infoslide": "",
+    "primary_topic": "Politics",
+    "secondary_topic": null,
+    "confidence": 0.85,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
+  },
   "7a493054cefbd8d41f8e9d317a955f4e006af22c566196e700f389b6747e2396": {
     "motion_hash": "7a493054cefbd8d41f8e9d317a955f4e006af22c566196e700f389b6747e2396",
     "motion_text": "Drugs intended for African market should not be subjected to patent laws",
@@ -5339,6 +5749,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:36:00Z"
   },
+  "7b4400d678e778eb36b7846d151463b59d014c99fc07fce03b9e702ef5160390": {
+    "motion_hash": "7b4400d678e778eb36b7846d151463b59d014c99fc07fce03b9e702ef5160390",
+    "motion_text": "THP a world where all Kenyan safari operators are majority-owned and managed by local communities",
+    "infoslide": "",
+    "primary_topic": "Economics",
+    "secondary_topic": "Social Justice & Identity",
+    "confidence": 0.92,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
+  },
   "7b44b831316875ddc9eda8dbe63f4eb2d8acc334ab71e1deed3b270b475ec031": {
     "motion_hash": "7b44b831316875ddc9eda8dbe63f4eb2d8acc334ab71e1deed3b270b475ec031",
     "motion_text": "The activities of Greta Thunberg have brought more harm than good",
@@ -5408,6 +5828,16 @@
     "confidence": 0.94,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:28:19Z"
+  },
+  "7cb3b3b26f4ffd0099172e44cdfa1b416b269525d0506465e24236554f0dbc50": {
+    "motion_hash": "7cb3b3b26f4ffd0099172e44cdfa1b416b269525d0506465e24236554f0dbc50",
+    "motion_text": "This House Supports a progressive holding-period transaction tax.",
+    "infoslide": "A progressive holding-period transaction tax is a fee imposed on the selling\nof financial instruments (e.g. stocks). The less time that the asset was held\nfor, the higher the tax.",
+    "primary_topic": "Economics",
+    "secondary_topic": null,
+    "confidence": 0.98,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
   },
   "7ccc49e7883b3ca07ad71096f53f448ba646a82e58202f70e0859450d8c86479": {
     "motion_hash": "7ccc49e7883b3ca07ad71096f53f448ba646a82e58202f70e0859450d8c86479",
@@ -5659,6 +6089,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:36:00Z"
   },
+  "81a969e15d1727e7243a698f0be6d72d850b94c89f235e48e9878bf915ac4963": {
+    "motion_hash": "81a969e15d1727e7243a698f0be6d72d850b94c89f235e48e9878bf915ac4963",
+    "motion_text": "Assuming feasibility, This House would implement government issued licences for the use of generative AI (including a watermark* of individual authors)\n* a watermark is a tag on a picture/video usually noting the author's name",
+    "infoslide": "",
+    "primary_topic": "Science & Technology",
+    "secondary_topic": "Law & Criminal Justice",
+    "confidence": 0.94,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
+  },
   "82c144abbb444f0a03fc6bb728c3e43d49e31c6e01367cdb5e558a30b7de6b67": {
     "motion_hash": "82c144abbb444f0a03fc6bb728c3e43d49e31c6e01367cdb5e558a30b7de6b67",
     "motion_text": "The international community should military intervene in Syria",
@@ -5698,6 +6138,16 @@
     "confidence": 0.88,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:36:00Z"
+  },
+  "83a105000253181cce862b8dd9d6660c72a2432ca539120883816330337f0ccd": {
+    "motion_hash": "83a105000253181cce862b8dd9d6660c72a2432ca539120883816330337f0ccd",
+    "motion_text": "THS Estonia’s proposal to revoke local voting rights from Citizens of Agressor States",
+    "infoslide": "In Estonia, permanent residents, regardless of their citizenship status,\ncurrently have the right to vote in local council elections (_municipal\nelections_). Estonia is currently planning to amend its constitution to revoke\nvoting rights in local elections for residents who are citizens of “aggressor\nstates”, this impacts approximately 80,000 Russian citizens and 3,000\nBelarusian citizens in Estonia. Stateless individuals (a category that\nincludes many ethnic Russians), citizens of EU or NATO member states will not\nbe affected. The government aims to implement this policy before the next\nlocal elections, scheduled for October 2025. The total population of ethnic\nRussians in Estonia is estimated to be around 296 000.",
+    "primary_topic": "Politics",
+    "secondary_topic": "International Relations & Military",
+    "confidence": 0.95,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
   },
   "83a79ad30239df91c86c3a3e2428afbd167ca132f5ff7ae5ffb26a3d6059e39c": {
     "motion_hash": "83a79ad30239df91c86c3a3e2428afbd167ca132f5ff7ae5ffb26a3d6059e39c",
@@ -5858,6 +6308,16 @@
     "confidence": 0.98,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:52:12Z"
+  },
+  "8810ec31f5e4be227f80e7c4a514abc25f671f2ca7af2eb7a946a20432406d93": {
+    "motion_hash": "8810ec31f5e4be227f80e7c4a514abc25f671f2ca7af2eb7a946a20432406d93",
+    "motion_text": "TV lituje nahrazování vlastnictví produktu a služeb modelem jejich předplatného.",
+    "infoslide": "Produkty a služby, které byly v minulosti konzumovány formou vlastnictví, se v poslední době přesouvají do modelu předplatného. V minulosti bylo možné si koupit auto a majitel ho vlastnil se všemi funkcemi. Momentálně má majitel auta přístup pouze k některým funkcím pokud je nemá předplacené (například vyhřívání sedaček v BMW, různé funkce navigace a automatické jízdy v Tesla autech, atd.). Stejný proces se udál také v herním průmyslu (v minulosti bylo možné vlastnit hru na fyzickém nosiči jako DVD, dnes i přes vlastnění nosiče s hrou je hra pouze pronajímána), v umění (Netflix a Spotify namísto vlastnění hudby a filmů), v softwareovém průmyslu, atd.",
+    "primary_topic": "Economics",
+    "secondary_topic": "Science & Technology",
+    "confidence": 0.92,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:29:28Z"
   },
   "88323e04fa88f7eff4ecd3c00e4284ce74923f2f5926a6e8d4c224006b830669": {
     "motion_hash": "88323e04fa88f7eff4ecd3c00e4284ce74923f2f5926a6e8d4c224006b830669",
@@ -6039,6 +6499,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:36:41Z"
   },
+  "8cf7e14a53e669884d1aaa48a7fd74b0ba99c63557a1e0657a7053efa7d67d23": {
+    "motion_hash": "8cf7e14a53e669884d1aaa48a7fd74b0ba99c63557a1e0657a7053efa7d67d23",
+    "motion_text": "THBT governments should direct arts funding towards cultural preservation over popular public art",
+    "infoslide": "",
+    "primary_topic": "Media & Arts",
+    "secondary_topic": "Culture & Relationships",
+    "confidence": 0.91,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
+  },
   "8d00885bde4d62249d4061b53262c9f99553491d89b8515ff71377e207602022": {
     "motion_hash": "8d00885bde4d62249d4061b53262c9f99553491d89b8515ff71377e207602022",
     "motion_text": "Známkování na školách by mělo být zrušeno",
@@ -6148,6 +6618,16 @@
     "confidence": 0.97,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:28:19Z"
+  },
+  "8f2f1f90fb15a4508fcb8fa7d2fc2581b98da983508fa018b2aa02f4209fafd0": {
+    "motion_hash": "8f2f1f90fb15a4508fcb8fa7d2fc2581b98da983508fa018b2aa02f4209fafd0",
+    "motion_text": "This House, as the Trump administration, regrets using the death of Charlie Kirk for political gain",
+    "infoslide": "",
+    "primary_topic": "Politics",
+    "secondary_topic": null,
+    "confidence": 0.96,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
   },
   "8f5d2c288b29da4d3c8a23731fb5b518371d3ad919e790bfee6c05d14a540607": {
     "motion_hash": "8f5d2c288b29da4d3c8a23731fb5b518371d3ad919e790bfee6c05d14a540607",
@@ -6279,6 +6759,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:28:19Z"
   },
+  "920a3741b881c208ffcdc51d86c2b3fe69f7e99887f487e04a0512c0094878dc": {
+    "motion_hash": "920a3741b881c208ffcdc51d86c2b3fe69f7e99887f487e04a0512c0094878dc",
+    "motion_text": "TV preferuje svět, ve kterém se dominantní pojetí umělecké hodnoty odvozuje primárně z procesu tvorby umění (např. dovednost, úsilí, časová náročnost) spíše než z kvalit výsledného díla (např. barva, kompozice, harmonie, struktura).",
+    "infoslide": "",
+    "primary_topic": "Media & Arts",
+    "secondary_topic": "Philosophy & Religion",
+    "confidence": 0.94,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:29:28Z"
+  },
   "9222fb613d8a39d7722ee7a0244ed66593888bae2f457134a8bae7e8a8606b0c": {
     "motion_hash": "9222fb613d8a39d7722ee7a0244ed66593888bae2f457134a8bae7e8a8606b0c",
     "motion_text": "The institution of marriage brings more harm than good",
@@ -6339,6 +6829,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:37:25Z"
   },
+  "933dc5c2b33715f61cce4b542fe24a2eec391f1aa368fdfd2a9ed6b192bf23bb": {
+    "motion_hash": "933dc5c2b33715f61cce4b542fe24a2eec391f1aa368fdfd2a9ed6b192bf23bb",
+    "motion_text": "THBT the heads of central banks (e.g. the Federal Reserve, the European Central Bank) should be democratically elected",
+    "infoslide": "",
+    "primary_topic": "Economics",
+    "secondary_topic": "Politics",
+    "confidence": 0.96,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
+  },
   "935e40daf0f63ffb20135eb1cdbd9e0d99b356c2f9426214f4c9cf2bdb15578f": {
     "motion_hash": "935e40daf0f63ffb20135eb1cdbd9e0d99b356c2f9426214f4c9cf2bdb15578f",
     "motion_text": "This House believes that choosing to be apolitical (e.g. not engaging in political discourse, not voting) in developed democracies is unethical.",
@@ -6368,6 +6868,16 @@
     "confidence": 0.93,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:28:19Z"
+  },
+  "937e435f573d37e0256362ee164facbfe4fb3075a74d0c3bcce4be66821bad7f": {
+    "motion_hash": "937e435f573d37e0256362ee164facbfe4fb3075a74d0c3bcce4be66821bad7f",
+    "motion_text": "This House, as the GCC countries (Saudi Arabia, Kuwait, Bahrain, Qatar, the UAE, Oman), Would pivot away from the United States.",
+    "infoslide": "",
+    "primary_topic": "International Relations & Military",
+    "secondary_topic": "Economics",
+    "confidence": 0.97,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
   },
   "93fab8c64ba1e820a392ac69b311262cc52a466571325e0c91d87be976e568c6": {
     "motion_hash": "93fab8c64ba1e820a392ac69b311262cc52a466571325e0c91d87be976e568c6",
@@ -6469,6 +6979,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:28:19Z"
   },
+  "95f22176444233bfbfad682fd4eea8bd67a9f15646d1ecf0169f54211cbcdba4": {
+    "motion_hash": "95f22176444233bfbfad682fd4eea8bd67a9f15646d1ecf0169f54211cbcdba4",
+    "motion_text": "This House Regrets the decline of the mall",
+    "infoslide": "",
+    "primary_topic": "Culture & Relationships",
+    "secondary_topic": "Economics",
+    "confidence": 0.89,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
+  },
   "96564270debeca78fe6ecbdc7b36d1706604645b4207a89d6135a0a44d177e01": {
     "motion_hash": "96564270debeca78fe6ecbdc7b36d1706604645b4207a89d6135a0a44d177e01",
     "motion_text": "Je v zájmu ČR co nejdříve přijmout euro",
@@ -6478,6 +6998,16 @@
     "confidence": 0.96,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:37:25Z"
+  },
+  "965afb2b2728ced4a24020491413ee0b63bb720ba2aab2c1d3b312d8c7684600": {
+    "motion_hash": "965afb2b2728ced4a24020491413ee0b63bb720ba2aab2c1d3b312d8c7684600",
+    "motion_text": "THO retellings of high-profile criminal trials in popular culture (e.g. People vs OJ Simpson, The Trial of the Chicago 7, In the Name of the Father)",
+    "infoslide": "",
+    "primary_topic": "Media & Arts",
+    "secondary_topic": "Law & Criminal Justice",
+    "confidence": 0.93,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
   },
   "966afe745cc478384c8159bd286a3fa502a0105915487c47149cf04f75b65932": {
     "motion_hash": "966afe745cc478384c8159bd286a3fa502a0105915487c47149cf04f75b65932",
@@ -7089,6 +7619,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:29:01Z"
   },
+  "a6771c6d74dbf8e059f2e8e7b5d381c865b5e85c147dbee87b9aa88947053567": {
+    "motion_hash": "a6771c6d74dbf8e059f2e8e7b5d381c865b5e85c147dbee87b9aa88947053567",
+    "motion_text": "THS the rise of AI romantic partners",
+    "infoslide": "AI romantic partners are human-like digital romantic partners powered by AI.\nThey are used for user-tailored conversations and aim to replicate real life\nrelationship experience.",
+    "primary_topic": "Science & Technology",
+    "secondary_topic": "Culture & Relationships",
+    "confidence": 0.95,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
+  },
   "a7441a0ba15520850d6183116715fd2958adee5f8a34ca2ad8f59111a98d77f3": {
     "motion_hash": "a7441a0ba15520850d6183116715fd2958adee5f8a34ca2ad8f59111a98d77f3",
     "motion_text": "TH, as Roru, W take the scholarship",
@@ -7138,6 +7678,26 @@
     "confidence": 0.95,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:29:01Z"
+  },
+  "a877f835b5caf320a29abe0d455df0ea738f3ce899a9b052559dd52e9b30293c": {
+    "motion_hash": "a877f835b5caf320a29abe0d455df0ea738f3ce899a9b052559dd52e9b30293c",
+    "motion_text": "This House as the environmental movement would support the use of extremist tactics",
+    "infoslide": "Extremist tactics includes the destruction of property and large-scale civil disobedience i.e blocking roads and buildings",
+    "primary_topic": "Environment",
+    "secondary_topic": "Social Justice & Identity",
+    "confidence": 0.94,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
+  },
+  "a8a4f79fbb6c826e3d31b9c82740914e4c62483f49bb5d2536ba92161fc2df96": {
+    "motion_hash": "a8a4f79fbb6c826e3d31b9c82740914e4c62483f49bb5d2536ba92161fc2df96",
+    "motion_text": "This House Believes That Croatia should significantly reduce its reliance on tourism.",
+    "infoslide": "",
+    "primary_topic": "Economics",
+    "secondary_topic": "Culture & Relationships",
+    "confidence": 0.92,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
   },
   "a8cf412900cb1ef5c8a7d2f9288b92c02cda937a8b3499e89325e707a8804c86": {
     "motion_hash": "a8cf412900cb1ef5c8a7d2f9288b92c02cda937a8b3499e89325e707a8804c86",
@@ -7278,6 +7838,16 @@
     "confidence": 0.95,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:29:01Z"
+  },
+  "ab3aa345cc947d01594731132611df52620c7ec4cf65df65e805617bba4a22e7": {
+    "motion_hash": "ab3aa345cc947d01594731132611df52620c7ec4cf65df65e805617bba4a22e7",
+    "motion_text": "This House Hopes for the resurgence of the nuclear family.",
+    "infoslide": "",
+    "primary_topic": "Culture & Relationships",
+    "secondary_topic": null,
+    "confidence": 0.97,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
   },
   "ab6c63fe0bf50af6eee3e2c49de4562f6278098f2cc91c678473b39626561e7b": {
     "motion_hash": "ab6c63fe0bf50af6eee3e2c49de4562f6278098f2cc91c678473b39626561e7b",
@@ -7519,6 +8089,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:52:12Z"
   },
+  "b1b08de6f83905e1ec43307971b146faa9b250709cf3450dbb842a0024b89d34": {
+    "motion_hash": "b1b08de6f83905e1ec43307971b146faa9b250709cf3450dbb842a0024b89d34",
+    "motion_text": "This House Prefers a world where workers’ self-management is the predominant form of company organisation",
+    "infoslide": "“Workers’ self-management” is a form of company organisation in which workers\n- rather than private owners or state-appointed managers - collectively manage\nenterprises (e.g. take decisions on wages, investment, and workplace\norganisation), typically through elected workers’ councils. This was the\npredominant form of company organisation in Socialist Yugoslavia, and worker-\nmanaged enterprises (such as Mondragon Corporation or Suma Wholefoods) are\npresent in Western market economies today.",
+    "primary_topic": "Economics",
+    "secondary_topic": null,
+    "confidence": 0.96,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
+  },
   "b1cf8051d3be37d08196ab7e643377d6e0aff4bb960731a2915f6e9dc56a97bb": {
     "motion_hash": "b1cf8051d3be37d08196ab7e643377d6e0aff4bb960731a2915f6e9dc56a97bb",
     "motion_text": "Minimum wage should be abolished",
@@ -7538,6 +8118,16 @@
     "confidence": 0.95,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:37:58Z"
+  },
+  "b1f4417b442131cd906f9c0b491935c6b1a1877381ca5f85db11bce71bde6341": {
+    "motion_hash": "b1f4417b442131cd906f9c0b491935c6b1a1877381ca5f85db11bce71bde6341",
+    "motion_text": "THW ban pet ownership",
+    "infoslide": "",
+    "primary_topic": "Culture & Relationships",
+    "secondary_topic": null,
+    "confidence": 0.9,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
   },
   "b22a724ec3788cdcfe3336aa414eaa3404eaf7e4130bd895520f60d6811471b1": {
     "motion_hash": "b22a724ec3788cdcfe3336aa414eaa3404eaf7e4130bd895520f60d6811471b1",
@@ -7638,6 +8228,16 @@
     "confidence": 0.91,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:37:58Z"
+  },
+  "b492b6ef62cce56e3194c0785a9a2dd4ef4ab95a348e09f03bc2f45ea7e25207": {
+    "motion_hash": "b492b6ef62cce56e3194c0785a9a2dd4ef4ab95a348e09f03bc2f45ea7e25207",
+    "motion_text": "THBT the CDU should abandon the cordon sanitaire against AfD",
+    "infoslide": "The CDU is Germany’s traditional governing party of the center-right, often\ncompared to moderate conservative parties elsewhere in Europe.\nThe AfD is a radical right populist party known for its nationalist, anti-\nimmigration, and Eurosceptic positions.\nCordon sanitaire in the German context refers to a strict refusal by all other\nparties to cooperate in any form or form any coalition with the AfD at any\npolitical level.",
+    "primary_topic": "Politics",
+    "secondary_topic": null,
+    "confidence": 0.97,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
   },
   "b4f1c2e02c2662884a99de8031759353a99b45057ae81b9592b5237c90cf9f51": {
     "motion_hash": "b4f1c2e02c2662884a99de8031759353a99b45057ae81b9592b5237c90cf9f51",
@@ -8239,6 +8839,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:29:08Z"
   },
+  "c1eccc44b6977a2fa184b378418da7ef9fd68b65f3f778a4c8cced9b3b32beef": {
+    "motion_hash": "c1eccc44b6977a2fa184b378418da7ef9fd68b65f3f778a4c8cced9b3b32beef",
+    "motion_text": "This House Believes That the tariffs on Chinese Electrical Vehicles are not in the interest of the European Union",
+    "infoslide": "In 2024, the EU imposed tariffs up to 35.3% on Chinese-made Electrical\nVehicles (EVs), following an investigation into Chinese state subsidies. Those\ntariffs were a part of larger action by the Union to limit Chinese EVs on the\nEuropean market.",
+    "primary_topic": "Economics",
+    "secondary_topic": "International Relations & Military",
+    "confidence": 0.95,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
+  },
   "c28b019bb667b1c7de4eead3f31f61c4db4ab35e9069d31f90ff941dbc40e087": {
     "motion_hash": "c28b019bb667b1c7de4eead3f31f61c4db4ab35e9069d31f90ff941dbc40e087",
     "motion_text": "Medializace soudních procesů přináší více škody než užitku",
@@ -8278,6 +8888,16 @@
     "confidence": 0.9,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T19:05:19Z"
+  },
+  "c393c17888169bffae00362da1d02c4ef9fd833d8019d2ba55ead23e8027e89a": {
+    "motion_hash": "c393c17888169bffae00362da1d02c4ef9fd833d8019d2ba55ead23e8027e89a",
+    "motion_text": "THBT businesses should not take a public position on social issues",
+    "infoslide": "",
+    "primary_topic": "Social Justice & Identity",
+    "secondary_topic": "Economics",
+    "confidence": 0.88,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
   },
   "c3b7dd26ab3e4256c429992b7a83d5e17348077908d2fe2708587aac19d49064": {
     "motion_hash": "c3b7dd26ab3e4256c429992b7a83d5e17348077908d2fe2708587aac19d49064",
@@ -8369,6 +8989,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:52:19Z"
   },
+  "c696abdc84cea5d12a3c84d6aaa04b9906f8a45d460bb5612ae00075f7033964": {
+    "motion_hash": "c696abdc84cea5d12a3c84d6aaa04b9906f8a45d460bb5612ae00075f7033964",
+    "motion_text": "TV lituje poklesu intervencí západních států v zahraničí.",
+    "infoslide": "Po konci studené války západní státy, zejména USA a jejich spojenci, často vojensky intervenovaly v zahraničí. Tyto intervence zahrnovaly mimo jiné invaze, svrhávání režimů, i dlouhodobé vojenské angažmá v zahraničních konfliktech. Mezi příklady patří Americká intervence v Somálsku (1992), intervence NATO v Bosně (1995) a Kosovu (1999), nebo invaze USA se spojenci do Afghánistánu (2001) a Iráku (2003).\nOd druhé poloviny nultých let 21. století (mid 2000s) množství takovýchto intervencí západních států v zahraničí výrazně pokleslo.",
+    "primary_topic": "International Relations & Military",
+    "secondary_topic": null,
+    "confidence": 0.97,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:29:28Z"
+  },
   "c6e20c18412edbb66d9d772ff1627d26cc8b7f54536cf6f76e0640f5db14f559": {
     "motion_hash": "c6e20c18412edbb66d9d772ff1627d26cc8b7f54536cf6f76e0640f5db14f559",
     "motion_text": "Tato vláda by jako Joe Biden nekandidovala na prezidenta USA v roce 2024",
@@ -8418,6 +9048,16 @@
     "confidence": 0.9,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:29:08Z"
+  },
+  "c7f6af21192f7538ccdcd87a0043056a07351cb921b51c62c3a20bf3e6312ab0": {
+    "motion_hash": "c7f6af21192f7538ccdcd87a0043056a07351cb921b51c62c3a20bf3e6312ab0",
+    "motion_text": "This House Believes That we are defined by our actions",
+    "infoslide": "",
+    "primary_topic": "Philosophy & Religion",
+    "secondary_topic": null,
+    "confidence": 0.92,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
   },
   "c86290b28047a5eeeccb0a462db76bd47d70496a683c5e38887b306461527883": {
     "motion_hash": "c86290b28047a5eeeccb0a462db76bd47d70496a683c5e38887b306461527883",
@@ -8478,6 +9118,16 @@
     "confidence": 0.98,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "c99b7dcb02233ebfd9beec58941676b4672cdd8f3daad41a08def233cf89240a": {
+    "motion_hash": "c99b7dcb02233ebfd9beec58941676b4672cdd8f3daad41a08def233cf89240a",
+    "motion_text": "In countries with an established public healthcare sector, This House prefers a minimal private healthcare sector (e.g small specialised clinics, the state is the dominant provider) to a large private healthcare sector (e.g private hospitals, private research institutions)",
+    "infoslide": "",
+    "primary_topic": "Health & Bioethics",
+    "secondary_topic": "Economics",
+    "confidence": 0.96,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:13Z"
   },
   "c99fc73b2566c679a6b9b0c0a76ae78c77cb1026e5ae593fcf2053588066e929": {
     "motion_hash": "c99fc73b2566c679a6b9b0c0a76ae78c77cb1026e5ae593fcf2053588066e929",
@@ -8738,6 +9388,16 @@
     "confidence": 0.93,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:29:08Z"
+  },
+  "ce42fd48de843622e07e61685678865c9eb9e18d06b98608b30b893ed06968c3": {
+    "motion_hash": "ce42fd48de843622e07e61685678865c9eb9e18d06b98608b30b893ed06968c3",
+    "motion_text": "TV lituje společenský narativ, že dlouhodobé romantické vztahy jsou hodnotnější než krátkodobé.",
+    "infoslide": "",
+    "primary_topic": "Culture & Relationships",
+    "secondary_topic": null,
+    "confidence": 0.96,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:29:28Z"
   },
   "ce783783d4a12ff3c59749be6adeb100d4f0d0b51cd101c27d15cf34decf33e6": {
     "motion_hash": "ce783783d4a12ff3c59749be6adeb100d4f0d0b51cd101c27d15cf34decf33e6",
@@ -9159,6 +9819,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:43:30Z"
   },
+  "d6d464427e5d7dd98e327a4bb6415edda480f29b3406e949c31ea061fd22c37b": {
+    "motion_hash": "d6d464427e5d7dd98e327a4bb6415edda480f29b3406e949c31ea061fd22c37b",
+    "motion_text": "THP a society where being wealthy reduces social status",
+    "infoslide": "",
+    "primary_topic": "Economics",
+    "secondary_topic": "Social Justice & Identity",
+    "confidence": 0.91,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:17Z"
+  },
   "d758b0926bbfe65914262f80c263514d526b1fe9c1d0e2d1b61105b3817d5af0": {
     "motion_hash": "d758b0926bbfe65914262f80c263514d526b1fe9c1d0e2d1b61105b3817d5af0",
     "motion_text": "A world in which people don’t believe in hell would be preferable",
@@ -9369,6 +10039,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T16:43:30Z"
   },
+  "daeb01f68deef007d86904fa3a425d1ebf3f4c5fefa9213ab481b6da9dd568ab": {
+    "motion_hash": "daeb01f68deef007d86904fa3a425d1ebf3f4c5fefa9213ab481b6da9dd568ab",
+    "motion_text": "THBT schools should use the language spoken by the majority of students in their area as the main teaching language, regardless of the official state language",
+    "infoslide": "",
+    "primary_topic": "Education & Academia",
+    "secondary_topic": "Social Justice & Identity",
+    "confidence": 0.94,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:17Z"
+  },
   "dbc631e11c5248233352bc7475290c5c962807c2689807b84e6d073e40a139e7": {
     "motion_hash": "dbc631e11c5248233352bc7475290c5c962807c2689807b84e6d073e40a139e7",
     "motion_text": "Parents should pay lower social insurance based on the number of children",
@@ -9508,6 +10188,16 @@
     "confidence": 0.91,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:52:57Z"
+  },
+  "de858d73faf98b9f03c1e0c7d3dc4a8414a128cd056890c74bb87eceb61de041": {
+    "motion_hash": "de858d73faf98b9f03c1e0c7d3dc4a8414a128cd056890c74bb87eceb61de041",
+    "motion_text": "This House Opposes the narrative that modesty is a virtue.",
+    "infoslide": "",
+    "primary_topic": "Culture & Relationships",
+    "secondary_topic": "Philosophy & Religion",
+    "confidence": 0.92,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:17Z"
   },
   "deb75635d435ceada0f66dc7bc5a9c089b2a940b48a054d33b6a66f956ee6265": {
     "motion_hash": "deb75635d435ceada0f66dc7bc5a9c089b2a940b48a054d33b6a66f956ee6265",
@@ -10339,6 +11029,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:52:57Z"
   },
+  "f4ae22f48402c0d75a88e07c338a7306a7121df032b59e4d312028bb223562d0": {
+    "motion_hash": "f4ae22f48402c0d75a88e07c338a7306a7121df032b59e4d312028bb223562d0",
+    "motion_text": "This House Would choose to only be able to watch the movies that have been produced up until now rather than all the movies that will be produced from now on",
+    "infoslide": "",
+    "primary_topic": "Media & Arts",
+    "secondary_topic": null,
+    "confidence": 0.95,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:17Z"
+  },
   "f4c6360dce270d6630392515fc39e155d957b4cbf3bd88b1449620ed0aeee90b": {
     "motion_hash": "f4c6360dce270d6630392515fc39e155d957b4cbf3bd88b1449620ed0aeee90b",
     "motion_text": "This House Would implement 100% inheretance tax in developed countries with high levels of income inequality (e.g. UK, South Korea, USA)",
@@ -10559,6 +11259,16 @@
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:29:57Z"
   },
+  "f9c40ab1a02bba3c3bd03802502b56fc0cfaa53296ff3c88a6ebb5193d979680": {
+    "motion_hash": "f9c40ab1a02bba3c3bd03802502b56fc0cfaa53296ff3c88a6ebb5193d979680",
+    "motion_text": "THP the mental approach to the physical approach for sports for children in primary school",
+    "infoslide": "For the purposes of this debate, the mental approach treats sport as a means\nof developing mindset, emotional resilience, and self-awareness, where\nphysical outcomes are secondary. The physical approach treats sport as a means\nof developing technical skill and performance, where psychological development\nis a by-product rather than a central objective",
+    "primary_topic": "Sports",
+    "secondary_topic": "Education & Academia",
+    "confidence": 0.93,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:17Z"
+  },
   "fa50e619ee1096c1faf5699054424fa482dc3d5d22045bc6416481c2240c86dc": {
     "motion_hash": "fa50e619ee1096c1faf5699054424fa482dc3d5d22045bc6416481c2240c86dc",
     "motion_text": "This House supports slow parenting",
@@ -10628,6 +11338,16 @@
     "confidence": 0.97,
     "model": "gemini-3.5-flash-lite",
     "tagged_at": "2026-12-23T18:29:57Z"
+  },
+  "fbeb9ab1540d10a4db730b5c6949e4c434f73bd0ccc4e01cb92883f9422ab9dc": {
+    "motion_hash": "fbeb9ab1540d10a4db730b5c6949e4c434f73bd0ccc4e01cb92883f9422ab9dc",
+    "motion_text": "This House Believes That emerging economies should pursue a policy of non-alignment",
+    "infoslide": "Non-alignment refers to a foreign policy strategy in which a state\ndeliberately avoids formal military, political and/or ideological alignment\nwith major global power-blocs.",
+    "primary_topic": "International Relations & Military",
+    "secondary_topic": "Economics",
+    "confidence": 0.97,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T23:27:17Z"
   },
   "fc0189e3b350b0a56404a034b0b1be245056b29ae143524a7e1176fc29f35b6b": {
     "motion_hash": "fc0189e3b350b0a56404a034b0b1be245056b29ae143524a7e1176fc29f35b6b",

@@ -477,3 +477,49 @@ def test_manual_only_wsdc_csv_with_manual_motions_and_deduplication(tmp_path: Pa
     # All 3 motions (2 prelims + 1 outround Final) retained for topic tagging
     assert len(t.motions) == 3
 
+
+def test_parse_tabbycat_v2_window_vue_data_tables_fallback():
+    payload = [
+        {
+            "head": [
+                {"key": "Rk", "tooltip": "Rank"},
+                {"key": "name", "tooltip": "Name"},
+                {"key": "team", "tooltip": "Team"},
+                {"key": "R1", "title": "R1"},
+                {"key": "R2", "title": "R2"},
+                {"key": "Avg", "tooltip": "Average"},
+                {"key": "Num", "tooltip": "Number of speeches"},
+            ],
+            "data": [
+                [
+                    {"text": "1", "sort": 1},
+                    {"text": "Petr Kosička"},
+                    {"text": "Team Czech Republic"},
+                    {"text": "72", "sort": 72.0},
+                    {"text": "73", "sort": 73.0},
+                    {"text": "72.5", "sort": 72.5},
+                    {"text": "2", "sort": 2},
+                ]
+            ],
+        }
+    ]
+    html_v2 = (
+        "<html><body><script>\n"
+        "// Set table data as a global from template variable\n"
+        f"window.vueData = {{\n  tablesData: {json.dumps(payload)},\n  extra: true\n}};\n"
+        "</script></body></html>"
+    )
+    results, _ = parse_speaker_tab_html(
+        html_v2,
+        tournament_name="Helsinki Schools Open 2026",
+        fmt="WSDC",
+        date_str="2026",
+        base_origin="https://tab.debates.fi",
+    )
+    assert len(results) == 1
+    assert results[0].speaker_name == "Petr Kosička"
+    assert results[0].avg_score == 72.5
+    assert results[0].speeches == 2
+    assert results[0].rank == 1
+
+

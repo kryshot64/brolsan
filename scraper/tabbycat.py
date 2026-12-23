@@ -68,17 +68,37 @@ def _strip_html(value: str) -> str:
     return html.unescape(_HTML_TAG_RE.sub("", value or "")).strip()
 
 
+_TABLES_DATA_RE = re.compile(r"\btablesData\s*:\s*")
+
+
 def _extract_vue_tables(page_html: str) -> Optional[List[Dict[str, Any]]]:
     soup = BeautifulSoup(page_html, "html.parser")
     script = soup.find("script", id="vue-tables-data")
-    if not script or not script.string:
-        return None
-    try:
-        parsed = json.loads(script.string)
-        return parsed if isinstance(parsed, list) else None
-    except json.JSONDecodeError as exc:
-        logger.warning("Failed to decode vue-tables-data JSON: %s", exc)
-        return None
+    if script and script.string:
+        try:
+            parsed = json.loads(script.string)
+            return parsed if isinstance(parsed, list) else None
+        except json.JSONDecodeError as exc:
+            logger.warning("Failed to decode vue-tables-data JSON: %s", exc)
+            return None
+
+    # Fallback for older Tabbycat 2.x hosts (e.g., tab.debates.fi) that embed
+    # `window.vueData = { tablesData: [...] }` in an inline <script> tag.
+    decoder = json.JSONDecoder()
+    for sc in soup.find_all("script"):
+        body = sc.string or sc.get_text() or ""
+        if "tablesData" not in body:
+            continue
+        m = _TABLES_DATA_RE.search(body)
+        if not m:
+            continue
+        try:
+            parsed, _end = decoder.raw_decode(body, m.end())
+            if isinstance(parsed, list):
+                return parsed
+        except json.JSONDecodeError as exc:
+            logger.warning("Failed to decode Tabbycat 2.x tablesData JSON: %s", exc)
+    return None
 
 
 def _parse_float_cell(cell: Dict[str, Any]) -> Optional[float]:
