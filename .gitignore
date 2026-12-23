@@ -1,0 +1,23 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets & local env
+.env
+
+# Scraper cache & logs
+scraper/.cache/
+scraper/unmatched.log
+data/untagged_motions.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets & local scraper cache
+.env
+.env.*
+scraper/cache/

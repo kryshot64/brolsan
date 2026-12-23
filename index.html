@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kartičky</title>
+  <meta name="description" content="Parliamentary debate ratings, cross-format KP/WSDC/BP/Reply records, and topic profiles." />
+  <link rel="icon" href="./ico.ico" type="image/x-icon" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <nav class="header-actions" aria-label="Site actions">
+        <button type="button" class="btn-link" id="open-methodology-btn">How ratings work</button>
+      </nav>
+    </div>
+    <div class="brand-rule" aria-hidden="true">
+      <span class="brand-rule-seg seg-lime"></span>
+      <span class="brand-rule-seg seg-orange"></span>
+      <span class="brand-rule-seg seg-blue"></span>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Search & Format Filters -->
+    <section class="search-panel" aria-label="Search debaters">
+      <div class="search-box">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input
+          type="search"
+          id="search-input"
+          class="search-input"
+          placeholder="Search by name (e.g. Krystof Olsa, Julie Domanská)"
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="Search debaters by name"
+        />
+        <button type="button" id="search-clear" class="search-clear hidden" aria-label="Clear search">&times;</button>
+      </div>
+
+      <div class="filter-bar" role="group" aria-label="Filter by debate format">
+        <button type="button" class="filter-pill active" data-format="ALL">All <span class="pill-count tabular" data-count="ALL"></span></button>
+        <button type="button" class="filter-pill" data-format="KP">KP <span class="pill-count tabular" data-count="KP"></span></button>
+        <button type="button" class="filter-pill" data-format="WSDC">WSDC <span class="pill-count tabular" data-count="WSDC"></span></button>
+        <button type="button" class="filter-pill" data-format="BP">BP <span class="pill-count tabular" data-count="BP"></span></button>
+      </div>
+    </section>
+
+    <!-- Status / Error Banner -->
+    <div id="status-banner" class="status-banner hidden" role="status"></div>
+
+    <!-- Discovery View (Initial / Empty Search) -->
+    <section id="discovery-view" class="view-section">
+      <!-- Read-only Badge/Border/Star Showcase (enabled via ?demo=showcase) -->
+      <div id="showcase-mount" class="showcase-section hidden"></div>
+
+      <div class="section-header">
+        <h1 class="section-title">Featured</h1>
+      </div>
+      <div id="sample-profiles" class="sample-grid"></div>
+
+      <div class="section-header leaderboard-header">
+        <h2 class="section-title-sm" id="leaderboard-title">Top rated</h2>
+      </div>
+      <div id="leaderboard-list" class="results-list"></div>
+    </section>
+
+    <!-- Live Search Results View -->
+    <section id="search-results-view" class="view-section hidden" aria-live="polite">
+      <div class="section-header">
+        <h2 class="section-title-sm" id="search-results-heading">Search results</h2>
+      </div>
+      <div id="search-results-list" class="results-list"></div>
+    </section>
+
+    <!-- Individual Debater Scouting Profile View -->
+    <section id="profile-view" class="view-section hidden" aria-live="polite">
+      <div class="profile-topbar">
+        <button type="button" id="back-btn" class="btn-ghost">
+          <span aria-hidden="true">&larr;</span>
+          <span>Back</span>
+        </button>
+        <div class="profile-topbar-actions">
+          <button type="button" id="download-card-btn" class="btn-primary">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>Download card</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="profile-mount"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span class="footer-brand">Kartičky</span>
+      <div class="footer-links">
+        <button type="button" class="footer-link-btn" id="footer-methodology-btn">How ratings work</button>
+        <span class="footer-sep" aria-hidden="true">&middot;</span>
+        <a id="removal-link" class="footer-link" href="#" target="_blank" rel="noopener noreferrer">Request Profile Removal</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Methodology Modal -->
+  <div id="methodology-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="methodology-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="methodology-title" class="modal-title">How ratings work</h2>
+        <button type="button" class="modal-close" data-close-modal="methodology-modal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body methodology-copy">
+        <div class="method-block">
+          <h3>Per-tournament z-scores</h3>
+          <p>
+            Karl Popper (<strong>KP</strong>) and British Parliamentary (<strong>BP</strong>) run on 50–100, while World Schools (<strong>WS</strong>) uses 60–80 for substantive speeches and 30–40 for Reply speeches (<strong>RP</strong>). Raw points are never averaged across formats; each speaker's tournament average is standardized against that tournament's mean and standard deviation.
+          </p>
+        </div>
+        <div class="method-block">
+          <h3>0–99 score, IB borders &amp; stars</h3>
+          <p>
+            Tournament z-scores are weighted by speech count and shrunk toward <code>0.0</code> with a 5-speech prior (<code>&Sigma;(w&middot;z) / (&Sigma;w + 5)</code>), then mapped via <code>round(72 + 10 &middot; z)</code> clamped to <code>[40, 99]</code>. Unspoken formats or replies are excluded and shown as <code>??</code>. Border splits show primary speaking role (continuous: 1st, halves: 2nd, thirds: 3rd), colored by Czech career IB: White (<code>&lt; 25</code> or non-ADK), Bronze (<code>25–49.99</code>), Silver (<code>50–99.99</code>), Gold (<code>100–249.99</code>), Ruby (<code>&ge; 250</code>). Golden stars count distinct WSDC editions spoken (overriding EuroSDC); a single silver star marks EuroSDC alumni.
+          </p>
+        </div>
+        <div class="method-block">
+          <h3>Strongest Topics &amp; Lowest Delta</h3>
+          <p>
+            Tagged speech z-scores weight primary topics at <code>1.0</code> and secondary topics at <code>0.5</code> across a 14-topic taxonomy (<em>Other</em> is excluded from suits). Same-round WSDC substantive and reply speeches combine into one observation. Deltas are measured against the debater's own baseline with Empirical Bayes shrinkage (<code>w / (w + 3)</code>), requiring at least <code>n = 3</code> debates and effective weight <code>&ge; 2.0</code>; entries with <code>n &lt; 5</code> carry a <strong>Low sample</strong> flag.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Download Card Modal -->
+  <div id="download-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="download-modal-title">
+    <div class="modal-dialog modal-dialog-card">
+      <div class="modal-header">
+        <h2 id="download-modal-title" class="modal-title">Download card</h2>
+        <button type="button" class="modal-close" data-close-modal="download-modal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <!-- Step 1: Photo Prompt -->
+        <div id="card-step-photo" class="card-step">
+          <p class="card-step-intro">
+            Optional portrait for <strong id="card-modal-debater-name"></strong>, or render without a photo using the monogram crest.
+          </p>
+
+          <label for="card-photo-input" id="photo-dropzone" class="photo-dropzone">
+            <input type="file" id="card-photo-input" accept="image/*" class="sr-only" />
+            <div id="photo-dropzone-empty" class="dropzone-content">
+              <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <polyline points="21 15 16 10 5 21"></polyline>
+              </svg>
+              <span class="dropzone-title">Select photo or drop file</span>
+              <span class="dropzone-hint">PNG, JPG, or WebP · processed locally</span>
+            </div>
+            <div id="photo-preview-wrap" class="photo-preview-wrap hidden">
+              <img id="photo-preview-img" alt="Uploaded portrait preview" />
+              <span class="photo-preview-note" id="photo-filename">Photo selected</span>
+            </div>
+          </label>
+
+          <div id="photo-adjust-controls" class="photo-adjust hidden">
+            <label class="adjust-row">
+              <span>Zoom</span>
+              <input type="range" id="photo-zoom" min="1" max="2.2" step="0.05" value="1.05" />
+            </label>
+            <label class="adjust-row">
+              <span>Vertical offset</span>
+              <input type="range" id="photo-offset-y" min="-0.35" max="0.35" step="0.02" value="-0.04" />
+            </label>
+          </div>
+
+          <div class="card-step-actions">
+            <button type="button" id="use-no-photo-btn" class="btn-secondary">No photo</button>
+            <button type="button" id="reveal-with-photo-btn" class="btn-primary" disabled>Render with photo</button>
+          </div>
+        </div>
+
+        <!-- Step 2: Reveal & PNG Download -->
+        <div id="card-step-reveal" class="card-step hidden">
+          <div class="reveal-stage" id="reveal-stage">
+            <div class="reveal-card-wrap" id="reveal-card-wrap">
+              <canvas id="fifa-card-canvas" width="832" height="1196" aria-label="Rendered debater crest"></canvas>
+            </div>
+          </div>
+
+          <div class="reveal-actions">
+            <button type="button" id="change-photo-btn" class="btn-ghost">Change photo</button>
+            <button type="button" id="replay-reveal-btn" class="btn-secondary">Replay</button>
+            <button type="button" id="save-png-btn" class="btn-primary">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>Download PNG</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./card_canvas.js" defer></script>
+  <script src="./app.js" defer></script>
+</body>
+</html>

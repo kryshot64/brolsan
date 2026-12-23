@@ -1,0 +1,5 @@
+# Optional profile-removal list (one entry per line).
+# Prefix with clovek_id: for exact Greybox IDs, or enter a normalized lowercase name.
+# Examples:
+# clovek_id:1234
+# jan novak

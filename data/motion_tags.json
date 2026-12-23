@@ -1,0 +1,362 @@
+{
+  "1c6d10add2235eacc5fcd174de13a1d8fb79e37824bac0913552dbe232e05ba2": {
+    "motion_hash": "1c6d10add2235eacc5fcd174de13a1d8fb79e37824bac0913552dbe232e05ba2",
+    "motion_text": "Na středních školách by se dva dny ze školního týdne měly nahradit samostudiem",
+    "infoslide": "",
+    "primary_topic": "Education & Academia",
+    "secondary_topic": null,
+    "confidence": 0.95,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "24dc1e893754a9b675786b0f23cc5d296902cd3118afbf76f4778025cbee17a7": {
+    "motion_hash": "24dc1e893754a9b675786b0f23cc5d296902cd3118afbf76f4778025cbee17a7",
+    "motion_text": "This House Would allow fans to veto player personnel decisions of sports clubs (e.g. acquiring, releasing, or drafting players, negotiating player contracts)",
+    "infoslide": "",
+    "primary_topic": "Sports",
+    "secondary_topic": null,
+    "confidence": 0.98,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "2cb020cdc877241584bf5217b85c17fc278fd799b942d8dc7b9f59a5036a5e81": {
+    "motion_hash": "2cb020cdc877241584bf5217b85c17fc278fd799b942d8dc7b9f59a5036a5e81",
+    "motion_text": "Je lepší být dítětem než dospělým.",
+    "infoslide": "",
+    "primary_topic": "Culture & Relationships",
+    "secondary_topic": "Philosophy & Religion",
+    "confidence": 0.85,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "2f2f1a8da46526d03f36ec4a3f525a42413d21b0bc4694de61bc6ec2e50b76f6": {
+    "motion_hash": "2f2f1a8da46526d03f36ec4a3f525a42413d21b0bc4694de61bc6ec2e50b76f6",
+    "motion_text": "Známkování na základních školách by mělo být zrušeno",
+    "infoslide": "",
+    "primary_topic": "Education & Academia",
+    "secondary_topic": null,
+    "confidence": 0.97,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "37f5c2c143ea49fbe41cc8d583bed45a531ad4a2889536db5f82d084ae5ffbbd": {
+    "motion_hash": "37f5c2c143ea49fbe41cc8d583bed45a531ad4a2889536db5f82d084ae5ffbbd",
+    "motion_text": "Evropské demokratické politické strany by měly odmítnout spolupráci s extremistickými a antisystémovými stranami",
+    "infoslide": "",
+    "primary_topic": "Politics",
+    "secondary_topic": null,
+    "confidence": 0.97,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "39cabad1f3dfd5f3a1aebdae5c3bc5e1ef4a963de65a705f105b08a0c3b1c902": {
+    "motion_hash": "39cabad1f3dfd5f3a1aebdae5c3bc5e1ef4a963de65a705f105b08a0c3b1c902",
+    "motion_text": "This House Believes That it is in the interest of AI companies to abandon sycophancy as a design strategy",
+    "infoslide": "AI sycophancy is the tendency of Large Language Models (LLMs) to agree with,\nflatter, or validate user opinions, even at the expense of occasionally being\nmisleading.",
+    "primary_topic": "Science & Technology",
+    "secondary_topic": "Economics",
+    "confidence": 0.93,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "511c5e5acf30d78cf3f4a639a3c285beb12d2cf242cae4917efb7728eead2aba": {
+    "motion_hash": "511c5e5acf30d78cf3f4a639a3c285beb12d2cf242cae4917efb7728eead2aba",
+    "motion_text": "This House Believes That animal rights organizations should encourage activists to break the law to defend animals (e.g. breaking into slaughterhouses to record and publish footage of animal abuse, freeing injured animals)",
+    "infoslide": "",
+    "primary_topic": "Law & Criminal Justice",
+    "secondary_topic": "Social Justice & Identity",
+    "confidence": 0.9,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "6632c12b7b8efa9831eb1e6438f7e27602ff7c112abedeea0448b7c51d7d0f63": {
+    "motion_hash": "6632c12b7b8efa9831eb1e6438f7e27602ff7c112abedeea0448b7c51d7d0f63",
+    "motion_text": "Narativ, že si každý člověk nakonec najde romantický vztah, přináší více škody než užitku.",
+    "infoslide": "",
+    "primary_topic": "Culture & Relationships",
+    "secondary_topic": null,
+    "confidence": 0.96,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "6863bcbff24eaa2b047338d6e75987fc4e920f127096714bb097fbc89355fce9": {
+    "motion_hash": "6863bcbff24eaa2b047338d6e75987fc4e920f127096714bb097fbc89355fce9",
+    "motion_text": "Gaučový aktivismus přináší více škody než užitku.",
+    "infoslide": "",
+    "primary_topic": "Social Justice & Identity",
+    "secondary_topic": null,
+    "confidence": 0.88,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "6bdb4069b969aa0cdff2d1c3be23c30f6d0582ff683d9d569a31829b990c5be8": {
+    "motion_hash": "6bdb4069b969aa0cdff2d1c3be23c30f6d0582ff683d9d569a31829b990c5be8",
+    "motion_text": "This house, as Samsung, would significantly invest to become FullStack",
+    "infoslide": "A FullStack company controls its entire supply chain. For example, Apples\nIphones are built using Apple's own inhouse processors and operating system,\nand so are Googles Pixel phones. In the 5 years since western sanctions on\nHauwei have forced it to create their inhouse HarmonyOS, it has now finally\nmanaged to catch back up to Vivo as the top Chinese phone brand. Two other\nphone makers, Xiaomi, and BBK Group (parent company of OPPO, Vivo, and\nOnePlus) are joining together with Huawei to create HarmonyOS³. This move\nwould leave Samsung, which uses Google's Android, as the only major phone\nmaker to rely on a competitors operating system.",
+    "primary_topic": "Economics",
+    "secondary_topic": "Science & Technology",
+    "confidence": 0.94,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "6e76f706d98ecaf99708856242e4f0f8d225742325b3e5f9e740de005d82376d": {
+    "motion_hash": "6e76f706d98ecaf99708856242e4f0f8d225742325b3e5f9e740de005d82376d",
+    "motion_text": "Média by měla informovat o ženském sportu se stejnou frekvencí jako o sportu mužském",
+    "infoslide": "",
+    "primary_topic": "Sports",
+    "secondary_topic": "Media & Arts",
+    "confidence": 0.91,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "6fa8340bb0be3ef6c7651ef87d4526dda8c9d6dd74ad8a626d83f3efb7794221": {
+    "motion_hash": "6fa8340bb0be3ef6c7651ef87d4526dda8c9d6dd74ad8a626d83f3efb7794221",
+    "motion_text": "This House Believes That Western progressives adopting cultural relativism on feminist issues* has done more harm than good\n*feminist issues include, but are not limited to, women's relationship with religious symbols such as the hijab, women's land rights, family laws and indigenous customs",
+    "infoslide": "Cultural relativism is the view that the values and practices of a culture\nmust be understood in their own cultural context and not judged according to\nthe standards of a different culture.",
+    "primary_topic": "Social Justice & Identity",
+    "secondary_topic": "Culture & Relationships",
+    "confidence": 0.92,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "7110de43d182913c96156b0b866b070b4ffe5e274c67ada053d828ed7dedb933": {
+    "motion_hash": "7110de43d182913c96156b0b866b070b4ffe5e274c67ada053d828ed7dedb933",
+    "motion_text": "The culture of biohacking brings more harm than good",
+    "infoslide": "",
+    "primary_topic": "Health & Bioethics",
+    "secondary_topic": "Science & Technology",
+    "confidence": 0.91,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "756f05b3e8fc20ae06c5020f721716398f1536b05ae455135ee66a7e486dfc09": {
+    "motion_hash": "756f05b3e8fc20ae06c5020f721716398f1536b05ae455135ee66a7e486dfc09",
+    "motion_text": "The rise of personality-led journalism is regrettable",
+    "infoslide": "",
+    "primary_topic": "Media & Arts",
+    "secondary_topic": null,
+    "confidence": 0.95,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "7748e30d58d5d2a4decd9253043cb0073b47e5abaa407f1b71c63e844c087192": {
+    "motion_hash": "7748e30d58d5d2a4decd9253043cb0073b47e5abaa407f1b71c63e844c087192",
+    "motion_text": "The secular model of celebrating Christmas is preferable to the Christian model.",
+    "infoslide": "",
+    "primary_topic": "Philosophy & Religion",
+    "secondary_topic": "Culture & Relationships",
+    "confidence": 0.9,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "7bd38527a6f9da0e1ac363b666294e556190668457eb56489e29ceb6fae3529b": {
+    "motion_hash": "7bd38527a6f9da0e1ac363b666294e556190668457eb56489e29ceb6fae3529b",
+    "motion_text": "Courts should practice judicial activism over judicial restraint",
+    "infoslide": "",
+    "primary_topic": "Law & Criminal Justice",
+    "secondary_topic": "Politics",
+    "confidence": 0.93,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "7d4ada421db47805401c5e29ae139700b3ea937468a22b9c524b91af80ebe7b1": {
+    "motion_hash": "7d4ada421db47805401c5e29ae139700b3ea937468a22b9c524b91af80ebe7b1",
+    "motion_text": "This House Prefers governments in high income countries supplying housing vouchers rather than building social housing",
+    "infoslide": "Housing vouchers give low income households a fixed periodic sum that\ncontributes to renting housing on private markets. Social housing, by\ncontrast, is a system where the state directly builds, owns, and allocates\nhousing units to low income households.",
+    "primary_topic": "Economics",
+    "secondary_topic": null,
+    "confidence": 0.95,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "85322c7e4f4134922e7fa0b3fa9df1237188cfca2092bd7ad5a051dad091ee2a": {
+    "motion_hash": "85322c7e4f4134922e7fa0b3fa9df1237188cfca2092bd7ad5a051dad091ee2a",
+    "motion_text": "Měli bychom zavést systém osobních uhlíkových povolenek",
+    "infoslide": "",
+    "primary_topic": "Environment",
+    "secondary_topic": "Economics",
+    "confidence": 0.96,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "86d9b26cc5074918d54bf80143c69c069facfa572572e143133a8b9c18e213b0": {
+    "motion_hash": "86d9b26cc5074918d54bf80143c69c069facfa572572e143133a8b9c18e213b0",
+    "motion_text": "O trestech v trestním řízení by měly namísto lidí rozhodovat počítačové algoritmy",
+    "infoslide": "",
+    "primary_topic": "Law & Criminal Justice",
+    "secondary_topic": "Science & Technology",
+    "confidence": 0.96,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "8cc18db80d53946dc57fc365d1fe07f3cab107f4744be5622764dbe70899c82d": {
+    "motion_hash": "8cc18db80d53946dc57fc365d1fe07f3cab107f4744be5622764dbe70899c82d",
+    "motion_text": "This House Supports Kenya's Special Economic Zones*\n*For the purposes of this debate, Special Economic Zones include both Special Economic Zones and Export Processing Zones",
+    "infoslide": "",
+    "primary_topic": "Economics",
+    "secondary_topic": null,
+    "confidence": 0.96,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "9b7bdb41218066278e6d4c842db59ea06e0e4d813b53feb4e2a10997c4db5df2": {
+    "motion_hash": "9b7bdb41218066278e6d4c842db59ea06e0e4d813b53feb4e2a10997c4db5df2",
+    "motion_text": "Housing assistance programmes are preferable to social housing schemes",
+    "infoslide": "",
+    "primary_topic": "Economics",
+    "secondary_topic": null,
+    "confidence": 0.95,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "9c562bf63a8bf2202762eb1aa3e65f058a8b149b50520ebbb131f87226ca3f6c": {
+    "motion_hash": "9c562bf63a8bf2202762eb1aa3e65f058a8b149b50520ebbb131f87226ca3f6c",
+    "motion_text": "This house believes that vegan activism should primarily focus on eliciting disgust rather than compassion",
+    "infoslide": "",
+    "primary_topic": "Social Justice & Identity",
+    "secondary_topic": null,
+    "confidence": 0.92,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "9f917eb0864d47e48467b5704959eafef06d003c739eacee85f7bfd801375cb3": {
+    "motion_hash": "9f917eb0864d47e48467b5704959eafef06d003c739eacee85f7bfd801375cb3",
+    "motion_text": "Czech public universities should start charging tuition fees",
+    "infoslide": "",
+    "primary_topic": "Education & Academia",
+    "secondary_topic": "Economics",
+    "confidence": 0.96,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "a3729eed65502a09757eb9033096a7c65e0b50c26618770246729266904d1721": {
+    "motion_hash": "a3729eed65502a09757eb9033096a7c65e0b50c26618770246729266904d1721",
+    "motion_text": "This house prefers remasters to remakes",
+    "infoslide": "Video game remasters are newly released versions of old games with improved\ngraphics and stability, designed to allow players to relive a classic game.\nThey seek to preserve as much of the experience as possible, applying minimal\nchanges to mechanics, content, and feel. Sometimes they even include the\noriginals exploits, bugs, and backwards mod compatibility.\nRemakes, in contrast, rebuild the game from the ground up, applying\nsignificant changes beyond just updating the graphics, reserving the core\nthemes and characters of the original game while offering a fresh experience.\nGameplay mechanics may be modernized or overhauled, and new content such as\nlevels, characters, or quests may be added. Sometimes they even change the\nstory, alter dialogues and change narratives.\nThe market for game remakes and remasters has seen significant growth in\nrecent years, driven by both consumer demand and advancements in technology.",
+    "primary_topic": "Media & Arts",
+    "secondary_topic": "Science & Technology",
+    "confidence": 0.94,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "a9c740f10f0f7f75e1a16d73ae9a202f12dc84af045a3b53a6af0f3746535d69": {
+    "motion_hash": "a9c740f10f0f7f75e1a16d73ae9a202f12dc84af045a3b53a6af0f3746535d69",
+    "motion_text": "This house believes that couples should actively decide on and designate a stay-at-home parent",
+    "infoslide": "",
+    "primary_topic": "Culture & Relationships",
+    "secondary_topic": "Economics",
+    "confidence": 0.94,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "b6f29267792c6067f356dd05d81641b8e816ad222a27ea15e0dace020cb804dd": {
+    "motion_hash": "b6f29267792c6067f356dd05d81641b8e816ad222a27ea15e0dace020cb804dd",
+    "motion_text": "This House Regrets the predominant belief that suffering builds character",
+    "infoslide": "",
+    "primary_topic": "Philosophy & Religion",
+    "secondary_topic": "Culture & Relationships",
+    "confidence": 0.89,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "c86290b28047a5eeeccb0a462db76bd47d70496a683c5e38887b306461527883": {
+    "motion_hash": "c86290b28047a5eeeccb0a462db76bd47d70496a683c5e38887b306461527883",
+    "motion_text": "Reality shows zaměřené na mezilidské vztahy přináší více škody než užitku",
+    "infoslide": "",
+    "primary_topic": "Culture & Relationships",
+    "secondary_topic": "Media & Arts",
+    "confidence": 0.95,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "c98f6e56ef2ddaaad61a781aa25accbb443074adbc93a6c82f8b2ebe898b0a83": {
+    "motion_hash": "c98f6e56ef2ddaaad61a781aa25accbb443074adbc93a6c82f8b2ebe898b0a83",
+    "motion_text": "Senát by měl být zrušen",
+    "infoslide": "",
+    "primary_topic": "Politics",
+    "secondary_topic": null,
+    "confidence": 0.98,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "cc4ba28a7ba0dec81e8074c056aaa2370fd0b58381fc3b668771203ef807650c": {
+    "motion_hash": "cc4ba28a7ba0dec81e8074c056aaa2370fd0b58381fc3b668771203ef807650c",
+    "motion_text": "Na základních školách by se měla výuka druhého cizího jazyka nahradit nabídkou volitelných předmětů",
+    "infoslide": "",
+    "primary_topic": "Education & Academia",
+    "secondary_topic": null,
+    "confidence": 0.96,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "cf28f6eed64fa4b0f2f5d7d92831c9917baf1198d78c95a162da4bbeb5ee4706": {
+    "motion_hash": "cf28f6eed64fa4b0f2f5d7d92831c9917baf1198d78c95a162da4bbeb5ee4706",
+    "motion_text": "Medical decisions regarding a patient’s treatment should be solely decided by medical professionals.",
+    "infoslide": "",
+    "primary_topic": "Health & Bioethics",
+    "secondary_topic": null,
+    "confidence": 0.95,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:51Z"
+  },
+  "d0609ba2324b044ff6ed5ee59be8674bd31800deb390dee7c636d10d38ec18c4": {
+    "motion_hash": "d0609ba2324b044ff6ed5ee59be8674bd31800deb390dee7c636d10d38ec18c4",
+    "motion_text": "AI-powered surveillance systems bring more harm than good",
+    "infoslide": "",
+    "primary_topic": "Science & Technology",
+    "secondary_topic": "Law & Criminal Justice",
+    "confidence": 0.94,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:55Z"
+  },
+  "d2e986208b964e7fdaecceda97d49db12b3d6f774151c1b7258da6146c799e4c": {
+    "motion_hash": "d2e986208b964e7fdaecceda97d49db12b3d6f774151c1b7258da6146c799e4c",
+    "motion_text": "This house supports the increasing use of private military companies in global conflict zones",
+    "infoslide": "",
+    "primary_topic": "International Relations & Military",
+    "secondary_topic": null,
+    "confidence": 0.97,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:55Z"
+  },
+  "d7780f60ed697635f88d24e2fa1f75ec1f164dcff502c93dc54872ee6feacc5c": {
+    "motion_hash": "d7780f60ed697635f88d24e2fa1f75ec1f164dcff502c93dc54872ee6feacc5c",
+    "motion_text": "Přístup na sociálni sítě by měly mít pouze osoby starší 18 let.",
+    "infoslide": "",
+    "primary_topic": "Media & Arts",
+    "secondary_topic": "Law & Criminal Justice",
+    "confidence": 0.91,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:55Z"
+  },
+  "e4a8c042e2043a8ce3093862a189bf1c0a6465018a39a198f4f13676c13c228b": {
+    "motion_hash": "e4a8c042e2043a8ce3093862a189bf1c0a6465018a39a198f4f13676c13c228b",
+    "motion_text": "Za nenásilné trestné číny by stát neměl udělovat tresty odnětí svobody",
+    "infoslide": "",
+    "primary_topic": "Law & Criminal Justice",
+    "secondary_topic": null,
+    "confidence": 0.98,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:55Z"
+  },
+  "e5c0d2d229fa963dc84457b0c1ef997254543fdd2449131c95441c13c5fdafa7": {
+    "motion_hash": "e5c0d2d229fa963dc84457b0c1ef997254543fdd2449131c95441c13c5fdafa7",
+    "motion_text": "This House Would classify all major organised crime groups as terrorist organisations",
+    "infoslide": "",
+    "primary_topic": "Law & Criminal Justice",
+    "secondary_topic": "International Relations & Military",
+    "confidence": 0.92,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:55Z"
+  },
+  "fb48bb63bbb67f6ba10cff0a40d5f0ffb4296659223cac014eb7f869dc75f295": {
+    "motion_hash": "fb48bb63bbb67f6ba10cff0a40d5f0ffb4296659223cac014eb7f869dc75f295",
+    "motion_text": "Jako rodiče bychom své dítě zapsali na individuální sport namísto týmového sportu",
+    "infoslide": "",
+    "primary_topic": "Sports",
+    "secondary_topic": "Culture & Relationships",
+    "confidence": 0.95,
+    "model": "gemini-3.5-flash-lite",
+    "tagged_at": "2026-12-23T13:53:55Z"
+  }
+}

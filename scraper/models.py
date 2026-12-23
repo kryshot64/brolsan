@@ -1,0 +1,78 @@
+"""Data models for tournaments, motions, speeches, speaker results, and debater profiles."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional
+
+
+VALID_FORMATS = ("KP", "WSDC", "BP")
+VALID_SPECIAL_EVENTS = ("wsdc", "eurosdc")
+
+
+@dataclass
+class MotionRecord:
+    """Unique debate motion with optional infoslide and deterministic SHA-256 hash."""
+
+    motion_hash: str
+    motion_text: str
+    infoslide: str = ""
+    sources: List[str] = field(default_factory=list)
+
+
+@dataclass
+class SpeechRecord:
+    """Single scored speech linked (when unambiguous) to a debate motion."""
+
+    speaker_name: str
+    tournament_name: str
+    format: str  # "KP", "WSDC", or "BP"
+    date: str
+    score: float
+    motion_id: Optional[str] = None  # SHA-256 motion_hash, or None when unlinked/ambiguous
+    is_reply: bool = False  # True for WSDC 30-40 reply speeches
+    round_label: str = ""
+    source: str = ""
+    speech_z: Optional[float] = None  # Tournament-normalized z-score for this speech
+
+
+@dataclass
+class SpeakerTournamentResult:
+    """Single speaker's performance in one tournament."""
+
+    speaker_name: str
+    tournament_name: str
+    format: str  # "KP", "WSDC", or "BP"
+    date: str  # YYYY-MM-DD or YYYY
+    avg_score: float
+    speeches: int
+    rank: Optional[int] = None
+    reply_avg_score: Optional[float] = None
+    reply_speeches: int = 0
+    source: str = ""
+    source_speaker_id: Optional[str] = None
+    club_or_team: Optional[str] = None
+    z_score: Optional[float] = None
+    substantive_z_score: Optional[float] = None
+    reply_z_score: Optional[float] = None
+
+
+@dataclass
+class TournamentData:
+    """Parsed speaker tab, optional positions, motions, and per-speech records for one tournament."""
+
+    name: str
+    format: str
+    date: str
+    source: str
+    results: List[SpeakerTournamentResult] = field(default_factory=list)
+    # Maps raw speaker name -> {position_label: count}
+    positions: Dict[str, Dict[str, int]] = field(default_factory=dict)
+    # Individual scored speeches with optional motion_id (SHA-256 hash or None)
+    speeches: List[SpeechRecord] = field(default_factory=list)
+    # Unique motions observed in this tournament: motion_hash -> MotionRecord
+    motions: Dict[str, MotionRecord] = field(default_factory=dict)
+    # Warnings about ambiguous/vetoed/hidden motion links
+    unlinked_motion_warnings: List[str] = field(default_factory=list)
+    # Explicit special championship tag from sources.json: "wsdc", "eurosdc", or None
+    special_event: Optional[str] = None

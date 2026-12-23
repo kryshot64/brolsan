@@ -1,0 +1,25 @@
+{
+  "greybox": {
+    "enabled": true,
+    "name": "Czech Debate League (Greybox)",
+    "base_url": "https://statistiky.debatovani.cz/",
+    "format": "KP",
+    "seasons": "all"
+  },
+  "tabbycat": [
+    {
+      "name": "WSDC 2026",
+      "url": "https://wsdc2026.calicotab.com/_/",
+      "format": "WSDC",
+      "year": 2026,
+      "special_event": "wsdc"
+    },
+    {
+      "name": "Zagreb Pre-EUDC 2025",
+      "url": "https://zagrebpreeudc2025.calicotab.com/_/results/",
+      "format": "BP",
+      "year": 2025,
+      "special_event": null
+    }
+  ]
+}
