@@ -659,13 +659,16 @@
       drawMonogramCrest(ctx, debater.display_name, w, h, palette);
     }
 
-    // 3. Top-left OVR + SCORE label + card metal tier
+    // 3. Top-left OVR + SCORE label + card metal tier (auto-fits 3-digit 100+ ratings)
     const leftX = w * 0.22;
+    const ovrStr = String(debater.overall_rating);
     ctx.fillStyle = palette.ink;
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
-    ctx.font = '900 124px "Outfit", system-ui, sans-serif';
-    ctx.fillText(String(debater.overall_rating), leftX, h * 0.248);
+    ctx.font = ovrStr.length >= 3
+      ? '900 98px "Outfit", system-ui, sans-serif'
+      : '900 124px "Outfit", system-ui, sans-serif';
+    ctx.fillText(ovrStr, leftX, h * 0.248);
 
     ctx.font = '800 30px "Outfit", system-ui, sans-serif';
     ctx.fillText("SCORE", leftX, h * 0.300);
@@ -721,7 +724,9 @@
       const isMissing = st.val === "??";
 
       ctx.textBaseline = "middle";
-      ctx.font = '900 56px "Outfit", system-ui, sans-serif';
+      ctx.font = st.val.length >= 3
+        ? '900 46px "Outfit", system-ui, sans-serif'
+        : '900 56px "Outfit", system-ui, sans-serif';
       ctx.fillStyle = isMissing ? palette.inkMuted : palette.ink;
       ctx.textAlign = "right";
       ctx.fillText(st.val, centerCol - 10, yPos);

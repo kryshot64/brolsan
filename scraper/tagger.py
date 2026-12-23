@@ -174,10 +174,15 @@ def load_dotenv_file(env_path: Path = Path(".env")) -> None:
 
 
 def get_gemini_config(env_path: Path = Path(".env")) -> Tuple[Optional[str], str]:
-    """Return (api_key, model_name) from environment (loading .env if present)."""
+    """Return (api_key, model_name) from environment (loading .env if present).
+
+    Treats empty or whitespace-only GEMINI_API_KEY identically to unset (None).
+    """
     load_dotenv_file(env_path)
-    api_key = os.environ.get("GEMINI_API_KEY") or None
-    model = os.environ.get("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL
+    raw_key = os.environ.get("GEMINI_API_KEY")
+    api_key = raw_key.strip() if isinstance(raw_key, str) and raw_key.strip() else None
+    raw_model = os.environ.get("GEMINI_MODEL")
+    model = raw_model.strip() if isinstance(raw_model, str) and raw_model.strip() else DEFAULT_GEMINI_MODEL
     return api_key, model
 
 
@@ -266,10 +271,13 @@ def tag_motions(
     client: Any = None,
     model: Optional[str] = None,
     sleep_fn: Callable[[float], None] = time.sleep,
+    persist_cache: bool = True,
+    status_out: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Dict[str, Any]]:
     """Tag all untagged motions via Gemini Interactions API, updating data/motion_tags.json per batch.
 
     Never re-calls the LLM for already-cached motion_hash entries unless force_retag=True.
+    When persist_cache=False (e.g., --dry-run), never writes to cache_path on disk.
     """
     cache = load_motion_tags_cache(cache_path)
 
@@ -285,6 +293,9 @@ def tag_motions(
     ]
 
     if not to_tag:
+        if status_out is not None:
+            status_out["status"] = "all_cached"
+            status_out["untagged_remaining"] = 0
         logger.info(
             "All %d motions are already cached in %s — skipping LLM calls.",
             len(by_hash),
@@ -297,6 +308,9 @@ def tag_motions(
 
     if client is None:
         if not api_key:
+            if status_out is not None:
+                status_out["status"] = "skipped_missing_api_key"
+                status_out["untagged_remaining"] = len(to_tag)
             logger.warning(
                 "GEMINI_API_KEY is not set in environment or %s; %d untagged motions skipped "
                 "(use --export-untagged for offline tagging).",
@@ -317,17 +331,34 @@ def tag_motions(
     )
 
     total_batches = (len(to_tag) + batch_size - 1) // batch_size
+    rate_limited = False
     for b_idx in range(total_batches):
         chunk = to_tag[b_idx * batch_size : (b_idx + 1) * batch_size]
         chunk_map = {m.motion_hash: m for m in chunk}
         logger.info("  Tagging batch %d/%d (%d motions)...", b_idx + 1, total_batches, len(chunk))
 
-        response = _call_gemini_interactions_batch(
-            client,
-            model=active_model,
-            batch=chunk,
-            sleep_fn=sleep_fn,
-        )
+        try:
+            response = _call_gemini_interactions_batch(
+                client,
+                model=active_model,
+                batch=chunk,
+                sleep_fn=sleep_fn,
+            )
+        except Exception as exc:
+            if _is_rate_limit_or_transient_error(exc):
+                rate_limited = True
+                logger.warning(
+                    "Gemini API rate-limit/quota exhausted on batch %d/%d (%s) — "
+                    "saving progress (%d total cached tags) and stopping tagging cleanly.",
+                    b_idx + 1,
+                    total_batches,
+                    type(exc).__name__,
+                    len(cache),
+                )
+                if persist_cache:
+                    save_motion_tags_cache(cache_path, cache)
+                break
+            raise
 
         now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         matched_in_batch = 0
@@ -348,9 +379,15 @@ def tag_motions(
             }
             matched_in_batch += 1
 
-        # Persist progress after every batch
-        save_motion_tags_cache(cache_path, cache)
+        # Persist progress after every batch (skipped during --dry-run)
+        if persist_cache:
+            save_motion_tags_cache(cache_path, cache)
         logger.info("  Saved batch %d/%d (%d/%d tagged).", b_idx + 1, total_batches, matched_in_batch, len(chunk))
+
+    if status_out is not None:
+        remaining = sum(1 for h in by_hash if h not in cache)
+        status_out["status"] = "partial_rate_limited_429" if rate_limited else "ok"
+        status_out["untagged_remaining"] = remaining
 
     return cache
 

@@ -7,9 +7,10 @@
   const SITE_CONFIG = {
     dataUrl: "./data/debaters.json",
     removalUrl: "mailto:PLACEHOLDER-privacy@example.com?subject=Karticky%20Profile%20Removal%20Request",
-    sampleIds: ["krystof-olsa", "julie-domanska", "guy-wolf"],
     maxSearchResults: 40,
+    maxGateResults: 12,
     leaderboardLimit: 12,
+    leaderboardStep: 25,
     lowSampleThreshold: 5,
     minTopicSpeeches: 3,
     minTopicWeight: 2.0,
@@ -172,20 +173,20 @@
     {
       id: "demo-ruby-4wsdc",
       display_name: "Hall of Fame",
-      overall_rating: 93,
-      format_ratings: { KP: 94, WSDC: 92, BP: 90, RP: 91 },
+      overall_rating: 102,
+      format_ratings: { KP: 96, WSDC: 101, BP: 93, RP: 97 },
       formats: ["KP", "WSDC", "BP"],
       wsdc_count: 4,
       eurosdc_count: 2,
       total_ib: 280.5,
       ib_tier: "ruby",
       positions_spoken: { A1: 30, N1: 28 },
-      stats: { KP: { rating: 94, avg_score: 85.4, z_score: 2.1, tournaments: 14, speeches: 58 } },
+      stats: { KP: { rating: 96, avg_score: 85.4, z_score: 2.1, tournaments: 14, speeches: 58 } },
       topic_stats: {},
       strong_suits: [],
       weak_suits: [],
       recent_tournaments: [],
-      _demoCaption: "Glowing Ruby border (280.5 IB) · 4 golden stars (full crown) · 1st speaker",
+      _demoCaption: "Glowing Ruby border (280.5 IB) · 4 golden stars (100+ GOAT) · 1st speaker",
     },
   ];
 
@@ -195,8 +196,14 @@
     byId: new Map(),
     demoById: new Map(SHOWCASE_MOCK_DEBATERS.map((d) => [d.id, d])),
     isShowcaseMode: new URLSearchParams(window.location.search).get("demo") === "showcase",
+    isUnlocked: false,
+    isRevealing: false,
+    revealedDebater: null,
     activeFormat: "ALL",
     query: "",
+    gateQuery: "",
+    leaderboardPool: [],
+    leaderboardShown: SITE_CONFIG.leaderboardLimit,
     selectedDebater: null,
     uploadedImage: null,
     uploadedFilename: "",
@@ -204,6 +211,15 @@
 
   // DOM References
   const dom = {
+    onboardingGate: document.getElementById("onboarding-gate"),
+    gatePrompt: document.getElementById("gate-prompt"),
+    gateSearchInput: document.getElementById("gate-search-input"),
+    gateSearchClear: document.getElementById("gate-search-clear"),
+    gateResultsList: document.getElementById("gate-results-list"),
+    packRevealOverlay: document.getElementById("pack-reveal-overlay"),
+    packRevealMover: document.getElementById("pack-reveal-mover"),
+    packRevealCard: document.getElementById("pack-reveal-card"),
+    packRevealCrestMount: document.getElementById("pack-reveal-crest-mount"),
     datasetMeta: document.getElementById("dataset-meta"),
     brandHome: document.getElementById("brand-home"),
     searchInput: document.getElementById("search-input"),
@@ -212,9 +228,14 @@
     statusBanner: document.getElementById("status-banner"),
     discoveryView: document.getElementById("discovery-view"),
     showcaseMount: document.getElementById("showcase-mount"),
-    sampleProfiles: document.getElementById("sample-profiles"),
+    personalHero: document.getElementById("personal-hero"),
+    leaderboardSection: document.getElementById("leaderboard-section"),
     leaderboardTitle: document.getElementById("leaderboard-title"),
     leaderboardList: document.getElementById("leaderboard-list"),
+    leaderboardFooter: document.getElementById("leaderboard-footer"),
+    leaderboardMoreBtn: document.getElementById("leaderboard-more-btn"),
+    leaderboardStatus: document.getElementById("leaderboard-status"),
+    leaderboardSentinel: document.getElementById("leaderboard-sentinel"),
     searchResultsView: document.getElementById("search-results-view"),
     searchResultsHeading: document.getElementById("search-results-heading"),
     searchResultsList: document.getElementById("search-results-list"),
@@ -286,20 +307,310 @@
 
   let sampleStarCounter = 0;
 
-  function renderSampleCardStars(starDisplay) {
+  function renderGateResults() {
+    if (!dom.gateResultsList) return;
+    const raw = state.gateQuery || "";
+    const norm = normalizeSearch(raw);
+    if (dom.gateSearchClear) {
+      dom.gateSearchClear.classList.toggle("hidden", !raw);
+    }
+    if (!norm) {
+      dom.gateResultsList.classList.add("hidden");
+      dom.gateResultsList.innerHTML = "";
+      return;
+    }
+
+    const queryTokens = norm.split(" ").filter(Boolean);
+    const matches = [];
+    for (const d of state.debaters) {
+      const key = d._searchKey;
+      if (!queryTokens.every((tok) => key.includes(tok))) continue;
+      let rankScore = 0;
+      if (key === norm) rankScore = 3;
+      else if (key.startsWith(norm)) rankScore = 2;
+      else if (d._tokens.some((t) => t.startsWith(queryTokens[0]))) rankScore = 1;
+      matches.push({ d, rankScore });
+    }
+    // Sort strictly by name match quality + alphabetical so scores/rankings cannot be inferred before reveal
+    matches.sort((a, b) => {
+      if (b.rankScore !== a.rankScore) return b.rankScore - a.rankScore;
+      return a.d.display_name.localeCompare(b.d.display_name, "cs");
+    });
+
+    const shown = matches.slice(0, SITE_CONFIG.maxGateResults);
+    // Count duplicate display names in shown list so identical names (e.g. Matěj Marek) can be distinguished neutrally by last active year
+    const nameCounts = new Map();
+    for (const item of shown) {
+      const k = item.d._searchKey;
+      nameCounts.set(k, (nameCounts.get(k) || 0) + 1);
+    }
+
+    dom.gateResultsList.classList.remove("hidden");
+    if (shown.length === 0) {
+      dom.gateResultsList.innerHTML = `<div class="gate-empty">No debater matched "${escapeHtml(raw)}".</div>`;
+      return;
+    }
+
+    dom.gateResultsList.innerHTML = shown
+      .map(({ d }) => {
+        const isDup = (nameCounts.get(d._searchKey) || 0) > 1;
+        const dupCue = isDup && d.last_active_year ? `<span class="gate-dup-cue tabular">active ${d.last_active_year}</span>` : "";
+        return `
+          <button type="button" class="gate-result-row" role="option" data-select-gate-debater="${escapeHtml(d.id)}">
+            <span class="gate-redacted-badge tabular" aria-hidden="true">??</span>
+            <span class="gate-result-name">${escapeHtml(d.display_name)}</span>
+            ${dupCue}
+            <span class="gate-result-action">Reveal &rarr;</span>
+          </button>
+        `;
+      })
+      .join("");
+  }
+
+  function renderPersonalHero(debater, { stagedForReveal = false } = {}) {
+    if (!dom.personalHero || !debater) return;
+    const renderer = window.FifaCardRenderer;
+    const ibTier = renderer.getIbTier(debater);
+    const starDisplay = renderer.getStarDisplay(debater);
+    const totals = totalCareerStats(debater);
+    const fr = debater.format_ratings || {};
+    const kp = renderer.formatStatValue(fr.KP);
+    const bp = renderer.formatStatValue(fr.BP);
+    const ws = renderer.formatStatValue(fr.WSDC);
+    const rp = renderer.formatStatValue(fr.RP);
+
+    const careerIbBadge =
+      typeof debater.total_ib === "number" && Number.isFinite(debater.total_ib)
+        ? `<span class="ib-pill ib-pill-${ibTier}">IB ${debater.total_ib.toFixed(1)}</span>`
+        : "";
+    const starPill =
+      starDisplay.kind === "gold"
+        ? `<span class="star-pill star-pill-gold">${"★".repeat(Math.min(starDisplay.count, 5))} ${starDisplay.count}× WSDC</span>`
+        : starDisplay.kind === "silver"
+        ? `<span class="star-pill star-pill-silver">★ EuroSDC</span>`
+        : "";
+
+    const strongText =
+      debater.strong_suits && debater.strong_suits.length > 0
+        ? debater.strong_suits.map(shortTopic).join(" · ")
+        : "Not enough tagged rounds yet";
+
+    dom.personalHero.classList.remove("hidden");
+    dom.personalHero.innerHTML = `
+      <div class="personal-hero-layout">
+        <div id="personal-crest-slot" class="personal-crest-slot ${stagedForReveal ? "is-hidden-slot" : ""}">
+          ${renderShieldMarkup(debater)}
+        </div>
+        <div id="personal-info-panel" class="panel-card personal-info-panel ${stagedForReveal ? "is-pre-pop" : "is-revealed"}">
+          <div class="personal-eyebrow">Your card</div>
+          <div class="profile-name-row">
+            <h1 class="personal-display-name">${escapeHtml(debater.display_name)}</h1>
+            <div class="format-pills">${renderFormatPills(debater.formats)}${starPill}${careerIbBadge}</div>
+          </div>
+          <div class="personal-stats-strip">
+            <div class="mini-stat-cell">
+              <span class="mini-stat-val ${kp === "??" ? "missing" : ""}">${kp}</span>
+              <span class="mini-stat-key">KP</span>
+            </div>
+            <div class="mini-stat-cell">
+              <span class="mini-stat-val ${bp === "??" ? "missing" : ""}">${bp}</span>
+              <span class="mini-stat-key">BP</span>
+            </div>
+            <div class="mini-stat-cell">
+              <span class="mini-stat-val ${ws === "??" ? "missing" : ""}">${ws}</span>
+              <span class="mini-stat-key">WS</span>
+            </div>
+            <div class="mini-stat-cell">
+              <span class="mini-stat-val ${rp === "??" ? "missing" : ""}">${rp}</span>
+              <span class="mini-stat-key">RP</span>
+            </div>
+          </div>
+          <div class="personal-summary-row">
+            <div class="personal-summary-item">
+              <span class="personal-summary-lbl">Career</span>
+              <span class="personal-summary-val tabular">${totals.tournaments} tournament${totals.tournaments === 1 ? "" : "s"} &middot; ${totals.speeches} speeches</span>
+            </div>
+            <div class="personal-summary-item">
+              <span class="personal-summary-lbl">Strongest topics</span>
+              <span class="personal-summary-val">${escapeHtml(strongText)}</span>
+            </div>
+          </div>
+          <div class="personal-actions">
+            <button type="button" class="btn-primary" data-open-debater="${escapeHtml(debater.id)}">Open full profile</button>
+            <button type="button" class="btn-secondary" data-download-personal="${escapeHtml(debater.id)}">Download card</button>
+            <button type="button" class="btn-ghost" id="switch-player-btn">Switch player</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function unlockImmediately(debater = null) {
+    state.isUnlocked = true;
+    state.isRevealing = false;
+    document.body.classList.remove("gate-locked", "reveal-staging", "reveal-chrome-in");
+    if (dom.onboardingGate) dom.onboardingGate.classList.add("hidden");
+    if (dom.packRevealOverlay) dom.packRevealOverlay.classList.add("hidden");
+    if (dom.leaderboardSection) {
+      dom.leaderboardSection.classList.remove("is-pre-slide", "is-slid-down");
+    }
+    if (debater) {
+      state.revealedDebater = debater;
+      renderPersonalHero(debater, { stagedForReveal: false });
+    }
+  }
+
+  function reopenGate() {
+    state.isUnlocked = false;
+    state.isRevealing = false;
+    state.selectedDebater = null;
+    state.query = "";
+    state.gateQuery = "";
+    if (dom.searchInput) dom.searchInput.value = "";
+    if (dom.gateSearchInput) dom.gateSearchInput.value = "";
+    if (dom.gateResultsList) {
+      dom.gateResultsList.classList.add("hidden");
+      dom.gateResultsList.innerHTML = "";
+    }
+    if (window.location.hash) {
+      history.pushState("", document.title, window.location.pathname + window.location.search);
+    }
+    document.body.classList.remove("reveal-staging", "reveal-chrome-in");
+    document.body.classList.add("gate-locked");
+    if (dom.onboardingGate) {
+      dom.onboardingGate.classList.remove("hidden", "fading-out");
+    }
+    if (dom.gatePrompt) {
+      dom.gatePrompt.classList.remove("fading-out");
+    }
+    window.scrollTo({ top: 0 });
+    if (dom.gateSearchInput) {
+      setTimeout(() => dom.gateSearchInput.focus(), 60);
+    }
+  }
+
+  function startPackReveal(debater) {
+    if (!debater || state.isRevealing) return;
+    const reducedMotion =
+      window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reducedMotion || !dom.packRevealOverlay || !dom.packRevealMover || !dom.packRevealCard) {
+      unlockImmediately(debater);
+      updateView();
+      return;
+    }
+
+    state.isRevealing = true;
+    state.revealedDebater = debater;
+
+    // 1. Fade out the name prompt cleanly
+    if (dom.gatePrompt) dom.gatePrompt.classList.add("fading-out");
+
+    setTimeout(() => {
+      if (dom.onboardingGate) dom.onboardingGate.classList.add("hidden");
+
+      // Mount full crest dead-center on dark stage & trigger 3D turn + shine + twinkle
+      dom.packRevealCrestMount.innerHTML = renderShieldMarkup(debater);
+      dom.packRevealMover.style.transition = "none";
+      dom.packRevealMover.style.transform = "translate3d(0px, 0px, 0px) scale(1)";
+      dom.packRevealCard.classList.remove("is-turning");
+      dom.packRevealOverlay.classList.remove("hidden", "is-gliding");
+      void dom.packRevealCard.offsetWidth;
+      dom.packRevealCard.classList.add("is-turning");
+
+      // 2. After turn + shine + twinkle (~1150ms), stage real page underneath & FLIP-glide crest to left slot
+      setTimeout(() => {
+        state.isUnlocked = true;
+        document.body.classList.remove("gate-locked");
+        document.body.classList.add("reveal-staging");
+
+        // Render personal hero (slot hidden, info pre-pop) + leaderboard (pre-slide)
+        dom.profileView.classList.add("hidden");
+        dom.searchResultsView.classList.add("hidden");
+        dom.discoveryView.classList.remove("hidden");
+        renderPersonalHero(debater, { stagedForReveal: true });
+        renderLeaderboard(true);
+        if (dom.leaderboardSection) {
+          dom.leaderboardSection.classList.remove("is-slid-down");
+          dom.leaderboardSection.classList.add("is-pre-slide");
+        }
+        window.scrollTo({ top: 0 });
+
+        requestAnimationFrame(() => {
+          const targetSlot = document.getElementById("personal-crest-slot");
+          const targetShield = targetSlot ? targetSlot.querySelector(".fifa-shield-wrapper") : null;
+          const movingShield = dom.packRevealCrestMount.querySelector(".fifa-shield-wrapper");
+
+          if (targetShield && movingShield) {
+            const fromRect = movingShield.getBoundingClientRect();
+            const toRect = targetShield.getBoundingClientRect();
+            const fromCx = fromRect.left + fromRect.width / 2;
+            const fromCy = fromRect.top + fromRect.height / 2;
+            const toCx = toRect.left + toRect.width / 2;
+            const toCy = toRect.top + toRect.height / 2;
+            const dx = toCx - fromCx;
+            const dy = toCy - fromCy;
+            const scale = fromRect.width > 0 ? toRect.width / fromRect.width : 1;
+
+            dom.packRevealOverlay.classList.add("is-gliding");
+            dom.packRevealMover.style.transition =
+              "transform 0.56s cubic-bezier(0.22, 1, 0.36, 1)";
+            dom.packRevealMover.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0px) scale(${scale.toFixed(4)})`;
+          }
+
+          // 3. As crest settles on the left (~460ms into glide), pop out basic info panel from its right side
+          setTimeout(() => {
+            const infoPanel = document.getElementById("personal-info-panel");
+            if (infoPanel) {
+              infoPanel.classList.remove("is-pre-pop");
+              infoPanel.classList.add("is-revealed");
+            }
+          }, 440);
+
+          // Swap floating overlay seamlessly into permanent left slot at end of glide (580ms)
+          setTimeout(() => {
+            if (targetSlot) targetSlot.classList.remove("is-hidden-slot");
+            dom.packRevealOverlay.classList.add("hidden");
+            dom.packRevealOverlay.classList.remove("is-gliding");
+            dom.packRevealCard.classList.remove("is-turning");
+            dom.packRevealCrestMount.innerHTML = "";
+          }, 580);
+
+          // 4. After info pops out (~860ms after glide start), slide down Top rated + fade in browse chrome
+          setTimeout(() => {
+            document.body.classList.add("reveal-chrome-in");
+            if (dom.leaderboardSection) {
+              dom.leaderboardSection.classList.remove("is-pre-slide");
+              dom.leaderboardSection.classList.add("is-slid-down");
+            }
+          }, 860);
+
+          // Cleanup staging classes once all transitions complete
+          setTimeout(() => {
+            document.body.classList.remove("reveal-staging", "reveal-chrome-in");
+            if (dom.leaderboardSection) {
+              dom.leaderboardSection.classList.remove("is-slid-down");
+            }
+            state.isRevealing = false;
+          }, 1450);
+        });
+      }, 1150);
+    }, 220);
+  }
+
+  function renderRowStars(starDisplay) {
     if (!starDisplay || starDisplay.kind === "none" || starDisplay.count <= 0) {
       return "";
     }
     const isGold = starDisplay.kind === "gold";
     sampleStarCounter += 1;
-    const gradId = `sample-star-grad-${sampleStarCounter}`;
+    const gradId = `row-star-grad-${sampleStarCounter}`;
     const strokeColor = isGold ? "#5a2d02" : "#1e293b";
     const stops = isGold
       ? `<stop offset="0%" stop-color="#fffbe0"/><stop offset="40%" stop-color="#facc15"/><stop offset="82%" stop-color="#d97706"/><stop offset="100%" stop-color="#92400e"/>`
       : `<stop offset="0%" stop-color="#ffffff"/><stop offset="44%" stop-color="#dbe4f0"/><stop offset="82%" stop-color="#94a3b8"/><stop offset="100%" stop-color="#475569"/>`;
 
     const starSvg = (idx) => `
-      <svg class="sample-star-icon" viewBox="0 0 36 36" aria-hidden="true">
+      <svg class="row-star-icon" viewBox="0 0 36 36" aria-hidden="true">
         ${idx === 0 ? `<defs><linearGradient id="${gradId}" x1="0%" y1="0%" x2="0%" y2="100%">${stops}</linearGradient></defs>` : ""}
         <polygon points="18,2.5 22.4,12.2 33,13.4 25,20.6 27.3,31 18,25.6 8.7,31 11,20.6 3,13.4 13.6,12.2"
           fill="url(#${gradId})" stroke="${strokeColor}" stroke-width="2.1" stroke-linejoin="round" />
@@ -311,76 +622,13 @@
       : "EuroSDC championship star";
 
     const icons = Array.from({ length: starDisplay.count }, (_, idx) => starSvg(idx)).join("");
-    const countClass = `stars-count-${Math.min(starDisplay.count, 4)}`;
-    return `<span class="mini-shield-stars star-kind-${starDisplay.kind} ${countClass}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${icons}</span>`;
-  }
-
-  function renderSampleProfiles() {
-    const picked = [];
-    for (const id of SITE_CONFIG.sampleIds) {
-      const found = state.byId.get(id);
-      if (found) picked.push(found);
-    }
-    for (const d of state.debaters) {
-      if (picked.length >= 3) break;
-      if (!picked.includes(d)) picked.push(d);
-    }
-
-    dom.sampleProfiles.innerHTML = picked
-      .map((d) => {
-        const tier = window.FifaCardRenderer.getTierKey(d.overall_rating);
-        const starDisplay = window.FifaCardRenderer.getStarDisplay(d);
-        const starsHtml = renderSampleCardStars(starDisplay);
-        const fr = d.format_ratings || {};
-        const kp = window.FifaCardRenderer.formatStatValue(fr.KP);
-        const ws = window.FifaCardRenderer.formatStatValue(fr.WSDC);
-        const bp = window.FifaCardRenderer.formatStatValue(fr.BP);
-        const rp = window.FifaCardRenderer.formatStatValue(fr.RP);
-        const hintText =
-          d.strong_suits && d.strong_suits.length > 0
-            ? `Strongest: ${d.strong_suits.map(shortTopic).join(", ")}`
-            : "Not enough tagged rounds yet";
-
-        return `
-          <button type="button" class="sample-card" data-open-debater="${escapeHtml(d.id)}" data-stars="${starDisplay.kind}:${starDisplay.count}">
-            <div class="sample-card-top">
-              <div class="mini-shield tier-${tier}">
-                ${starsHtml}
-                <span class="ovr-num">${d.overall_rating}</span>
-                <span class="ovr-lbl">OVR</span>
-              </div>
-              <div class="sample-meta">
-                <div class="sample-name">${escapeHtml(d.display_name)}</div>
-                <div class="format-pills">${renderFormatPills(d.formats)}</div>
-              </div>
-            </div>
-            <div class="sample-mini-stats">
-              <div class="mini-stat-cell">
-                <span class="mini-stat-val ${kp === "??" ? "missing" : ""}">${kp}</span>
-                <span class="mini-stat-key">KP</span>
-              </div>
-              <div class="mini-stat-cell">
-                <span class="mini-stat-val ${bp === "??" ? "missing" : ""}">${bp}</span>
-                <span class="mini-stat-key">BP</span>
-              </div>
-              <div class="mini-stat-cell">
-                <span class="mini-stat-val ${ws === "??" ? "missing" : ""}">${ws}</span>
-                <span class="mini-stat-key">WS</span>
-              </div>
-              <div class="mini-stat-cell">
-                <span class="mini-stat-val ${rp === "??" ? "missing" : ""}">${rp}</span>
-                <span class="mini-stat-key">RP</span>
-              </div>
-            </div>
-            <div class="sample-hint">${escapeHtml(hintText)}</div>
-          </button>
-        `;
-      })
-      .join("");
+    return `<span class="row-stars star-kind-${starDisplay.kind}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${icons}</span>`;
   }
 
   function renderDebaterRow(d) {
     const tier = window.FifaCardRenderer.getTierKey(d.overall_rating);
+    const starDisplay = window.FifaCardRenderer.getStarDisplay(d);
+    const rowStarsHtml = renderRowStars(starDisplay);
     const totals = totalCareerStats(d);
     const speechLabel =
       totals.replies > 0
@@ -388,11 +636,14 @@
         : `${totals.speeches} speeches`;
 
     return `
-      <button type="button" class="result-row" data-open-debater="${escapeHtml(d.id)}">
+      <button type="button" class="result-row" data-open-debater="${escapeHtml(d.id)}" data-stars="${starDisplay.kind}:${starDisplay.count}">
         <div class="result-left">
-          <span class="row-ovr tier-${tier}">${d.overall_rating}</span>
+          <span class="row-ovr tier-${tier} ${d.overall_rating >= 100 ? "ovr-triple" : ""}">${d.overall_rating}</span>
           <div class="sample-meta">
-            <div class="result-name">${escapeHtml(d.display_name)}</div>
+            <div class="result-name-row">
+              <div class="result-name">${escapeHtml(d.display_name)}</div>
+              ${rowStarsHtml}
+            </div>
             <div class="result-sub">${totals.tournaments} tournament${totals.tournaments === 1 ? "" : "s"} &middot; ${speechLabel}</div>
           </div>
         </div>
@@ -403,14 +654,81 @@
     `;
   }
 
-  function renderLeaderboard() {
-    const filtered = filterByFormat(state.debaters).slice(0, SITE_CONFIG.leaderboardLimit);
+  function updateLeaderboardFooter() {
+    if (!dom.leaderboardFooter) return;
+    const total = state.leaderboardPool.length;
+    if (total === 0) {
+      dom.leaderboardFooter.classList.add("hidden");
+      return;
+    }
+    dom.leaderboardFooter.classList.remove("hidden");
+    const shown = Math.min(state.leaderboardShown, total);
+    const hasMore = shown < total;
+    if (dom.leaderboardMoreBtn) {
+      dom.leaderboardMoreBtn.classList.toggle("hidden", !hasMore);
+      if (hasMore) {
+        const remaining = total - shown;
+        const nextBatch = Math.min(SITE_CONFIG.leaderboardStep, remaining);
+        dom.leaderboardMoreBtn.textContent = `Show ${nextBatch} more`;
+      }
+    }
+    if (dom.leaderboardStatus) {
+      dom.leaderboardStatus.textContent = hasMore
+        ? `Showing ${shown} of ${total} Gold & Silver crests`
+        : `Showing all ${total} Gold & Silver crests`;
+    }
+  }
+
+  function renderLeaderboard(reset = true) {
+    // Exclude bronze-tier crests (< 75) from the Top rated leaderboard
+    const eligible = filterByFormat(state.debaters).filter(
+      (d) => window.FifaCardRenderer.getTierKey(d.overall_rating) !== "bronze"
+    );
+    state.leaderboardPool = eligible;
+    if (reset) {
+      state.leaderboardShown = SITE_CONFIG.leaderboardLimit;
+    }
+
     dom.leaderboardTitle.textContent =
       state.activeFormat === "ALL" ? "Top rated" : `Top rated · ${state.activeFormat}`;
-    dom.leaderboardList.innerHTML =
-      filtered.length > 0
-        ? filtered.map(renderDebaterRow).join("")
-        : `<div class="empty-state-box">No profiles found for ${escapeHtml(state.activeFormat)}.</div>`;
+
+    if (eligible.length === 0) {
+      dom.leaderboardList.innerHTML = `<div class="empty-state-box">No Gold or Silver crests found for ${escapeHtml(state.activeFormat)}.</div>`;
+      updateLeaderboardFooter();
+      return;
+    }
+
+    const slice = eligible.slice(0, state.leaderboardShown);
+    dom.leaderboardList.innerHTML = slice.map(renderDebaterRow).join("");
+    updateLeaderboardFooter();
+  }
+
+  function expandLeaderboard() {
+    const total = state.leaderboardPool.length;
+    if (state.leaderboardShown >= total) return;
+    const prev = state.leaderboardShown;
+    state.leaderboardShown = Math.min(total, prev + SITE_CONFIG.leaderboardStep);
+    const nextSlice = state.leaderboardPool.slice(prev, state.leaderboardShown);
+    if (nextSlice.length > 0) {
+      dom.leaderboardList.insertAdjacentHTML("beforeend", nextSlice.map(renderDebaterRow).join(""));
+    }
+    updateLeaderboardFooter();
+  }
+
+  function setupLeaderboardInfiniteScroll() {
+    if (!dom.leaderboardSentinel || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (dom.discoveryView.classList.contains("hidden")) return;
+        for (const entry of entries) {
+          if (entry.isIntersecting && state.leaderboardShown < state.leaderboardPool.length) {
+            expandLeaderboard();
+          }
+        }
+      },
+      { rootMargin: "220px 0px" }
+    );
+    observer.observe(dom.leaderboardSentinel);
   }
 
   function searchDebaters(rawQuery) {
@@ -726,7 +1044,7 @@
           <div class="shield-content">
             <div class="shield-upper">
               <div class="shield-ovr-block">
-                <span class="shield-ovr-num">${debater.overall_rating}</span>
+                <span class="shield-ovr-num ${debater.overall_rating >= 100 ? "ovr-triple" : ""}">${debater.overall_rating}</span>
                 <span class="shield-primary-fmt">SCORE</span>
                 <span class="shield-tier-tag">${tier.toUpperCase()}</span>
               </div>
@@ -1061,6 +1379,7 @@
     for (const pill of dom.filterPills) {
       pill.addEventListener("click", () => {
         state.activeFormat = pill.getAttribute("data-format") || "ALL";
+        state.leaderboardShown = SITE_CONFIG.leaderboardLimit;
         for (const p of dom.filterPills) {
           p.classList.toggle("active", p === pill);
         }
@@ -1072,7 +1391,47 @@
       });
     }
 
+    if (dom.leaderboardMoreBtn) {
+      dom.leaderboardMoreBtn.addEventListener("click", expandLeaderboard);
+    }
+    setupLeaderboardInfiniteScroll();
+
+    if (dom.gateSearchInput) {
+      dom.gateSearchInput.addEventListener("input", () => {
+        state.gateQuery = dom.gateSearchInput.value;
+        renderGateResults();
+      });
+    }
+
+    if (dom.gateSearchClear) {
+      dom.gateSearchClear.addEventListener("click", () => {
+        state.gateQuery = "";
+        dom.gateSearchInput.value = "";
+        dom.gateSearchInput.focus();
+        renderGateResults();
+      });
+    }
+
     document.addEventListener("click", (e) => {
+      const gateBtn = e.target.closest("[data-select-gate-debater]");
+      if (gateBtn) {
+        const chosen = findDebaterById(gateBtn.getAttribute("data-select-gate-debater"));
+        if (chosen) startPackReveal(chosen);
+        return;
+      }
+      if (e.target.closest("#switch-player-btn")) {
+        reopenGate();
+        return;
+      }
+      const dlPersonal = e.target.closest("[data-download-personal]");
+      if (dlPersonal) {
+        const chosen = findDebaterById(dlPersonal.getAttribute("data-download-personal"));
+        if (chosen) {
+          state.selectedDebater = chosen;
+          openDownloadModal();
+        }
+        return;
+      }
       const openBtn = e.target.closest("[data-open-debater]");
       if (openBtn) {
         openDebater(openBtn.getAttribute("data-open-debater"), true);
@@ -1172,9 +1531,20 @@
 
       updateFilterCounts();
       renderShowcaseSection();
-      renderSampleProfiles();
       hideBanner();
-      syncFromHash();
+
+      const hasDeepHash = /^#debater=([^&]+)/.test(window.location.hash || "");
+      if (state.isShowcaseMode || hasDeepHash) {
+        unlockImmediately(null);
+        syncFromHash();
+      } else {
+        // Initial gate: prompt user to find & reveal their own card before browsing
+        document.body.classList.add("gate-locked");
+        if (dom.onboardingGate) dom.onboardingGate.classList.remove("hidden");
+        if (dom.gateSearchInput) {
+          setTimeout(() => dom.gateSearchInput.focus(), 40);
+        }
+      }
     } catch (err) {
       if (dom.datasetMeta) {
         dom.datasetMeta.textContent = "Dataset unavailable";

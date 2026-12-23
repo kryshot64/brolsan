@@ -1,0 +1,209 @@
+name: Weekly Data Update & Pages Deploy
+
+on:
+  schedule:
+    # Quiet off-peak Monday morning in Prague (avoids 02:00-03:00 DST window and :00 traffic spikes)
+    - cron: '17 5 * * 1'
+      timezone: 'Europe/Prague'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (scrape, test, validate & print summary without committing or deploying)'
+        type: boolean
+        required: false
+        default: true
+      allow_shrink:
+        description: 'Allow >10% debater/IB drop or star decrease (e.g. after bulk opt-out)'
+        type: boolean
+        required: false
+        default: false
+
+jobs:
+  update_data:
+    name: Update debate data
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: weekly-update
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    outputs:
+      data_changed: ${{ steps.commit_step.outputs.data_changed }}
+      commit_sha: ${{ steps.commit_step.outputs.commit_sha }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+
+      - name: Run unit tests before scraping
+        run: pytest scraper/tests -q
+
+      - name: Run incremental scraper & selective tagger
+        id: scrape
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_ALLOW_SHRINK: ${{ inputs.allow_shrink }}
+        run: |
+          set -euo pipefail
+          ARGS=(--incremental --greybox-motions-only --summary-json /tmp/run_summary.json)
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ "${INPUT_DRY_RUN}" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          if [ "${INPUT_ALLOW_SHRINK}" = "true" ]; then
+            ARGS+=(--allow-shrink)
+          fi
+          python -m scraper.run "${ARGS[@]}"
+
+      - name: Verify CNAME and JSON integrity
+        run: |
+          set -euo pipefail
+          git diff --exit-code -- CNAME
+          python -c "import json; d=json.load(open('data/debaters.json', encoding='utf-8')); m=json.load(open('data/motion_tags.json', encoding='utf-8')); assert isinstance(d.get('debaters'), list) and len(d['debaters']) > 0; assert isinstance(m, dict); print(f'Verified JSON: {len(d[\"debaters\"])} debaters, {len(m.get(\"tags\", m))} motion tags')"
+
+      - name: Commit and push updated data
+        id: commit_step
+        env:
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ "${INPUT_DRY_RUN}" = "true" ]; then
+            echo "data_changed=false" >> "$GITHUB_OUTPUT"
+            echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            echo "commit_status=Dry run (no commit or deploy)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git add data/debaters.json data/motion_tags.json scraper/archive_snapshot.json.gz
+
+          # Verify ONLY the 3 expected data/archive files are staged
+          STAGED=$(git diff --staged --name-only)
+          if [ -z "$STAGED" ]; then
+            echo "data_changed=false" >> "$GITHUB_OUTPUT"
+            echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            echo "commit_status=No data changes detected" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          while IFS= read -r path; do
+            case "$path" in
+              data/debaters.json|data/motion_tags.json|scraper/archive_snapshot.json.gz) ;;
+              *)
+                echo "::error::Refusing to commit unexpected staged file: $path"
+                exit 1
+                ;;
+            esac
+          done <<< "$STAGED"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(data): weekly incremental debate stats update"
+          git push
+          echo "data_changed=true" >> "$GITHUB_OUTPUT"
+          echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "commit_status=Committed and pushed to main" >> "$GITHUB_OUTPUT"
+
+      - name: Write job summary
+        if: always()
+        env:
+          COMMIT_STATUS: ${{ steps.commit_step.outputs.commit_status }}
+          SCRAPE_OUTCOME: ${{ steps.scrape.outcome }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          summary_path = Path("/tmp/run_summary.json")
+          lines = ["## Weekly Kartičky Data Update", ""]
+          if not summary_path.is_file():
+              lines.append(f"- **Scrape status**: `{os.environ.get('SCRAPE_OUTCOME', 'unknown')}` (summary JSON not generated)")
+          else:
+              meta = json.loads(summary_path.read_text(encoding="utf-8"))
+              cb = meta.get("circuit_breaker") or {}
+              prev = cb.get("previous") or {}
+              curr = cb.get("current") or {}
+              tag_status = meta.get("tagging_status", "unknown")
+
+              if tag_status == "skipped_missing_api_key":
+                  lines.append("> [!WARNING]")
+                  lines.append(f"> `GEMINI_API_KEY` secret is missing or empty — {meta.get('tagging_untagged_remaining', 0)} new motion(s) left untagged.")
+                  lines.append("")
+              elif tag_status == "partial_rate_limited_429":
+                  lines.append("> [!WARNING]")
+                  lines.append(f"> Gemini API hit HTTP 429 daily quota — partial progress saved ({meta.get('tagging_untagged_remaining', 0)} motion(s) remaining).")
+                  lines.append("")
+
+              deb_mb = meta.get("debaters_json_bytes", 0) / (1024 * 1024)
+              lines.extend([
+                  "| Metric | Value |",
+                  "|---|---|",
+                  f"| Mode | `{meta.get('mode')}` (dry_run=`{meta.get('dry_run')}`) |",
+                  f"| Active Greybox season | `{meta.get('active_season_label') or 'n/a'}` ({meta.get('greybox_new_or_updated_tournaments', 0)} new/updated tournaments) |",
+                  f"| Debaters (before -> after) | `{prev.get('total_debaters', 'n/a')}` -> **`{curr.get('total_debaters', 'n/a')}`** |",
+                  f"| WSDC / EuroSDC stars | `{curr.get('total_wsdc_stars', 'n/a')}` WSDC / `{curr.get('total_eurosdc_stars', 'n/a')}` EuroSDC |",
+                  f"| Career IB coverage | `{curr.get('ib_non_null', 'n/a')}` / `{curr.get('total_debaters', 'n/a')}` |",
+                  f"| Motions (new / cached / skipped) | `{meta.get('motions_newly_tagged', 0)}` / `{meta.get('motions_cache_hits', 0)}` / `{meta.get('motions_skipped_non_greybox', 0)}` |",
+                  f"| Tagging status | `{tag_status}` |",
+                  f"| Unmatched / collision warnings | `{meta.get('unmatched_warnings_total', 0)}` (`{meta.get('collision_warnings', 0)}` collisions) |",
+                  f"| `data/debaters.json` size | `{meta.get('debaters_json_bytes', 0):,}` B (`{deb_mb:.2f}` MB) |",
+                  f"| Commit status | {os.environ.get('COMMIT_STATUS') or 'Did not run'} |",
+              ])
+
+          gh_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if gh_summary:
+              with open(gh_summary, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(lines) + "\n")
+          else:
+              print("\n".join(lines))
+          PY
+
+  build_and_upload_pages:
+    name: Stage & upload Pages artifact
+    needs: update_data
+    if: >-
+      (github.event_name == 'schedule' && needs.update_data.outputs.data_changed == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.dry_run != true)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout updated commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.update_data.outputs.commit_sha || 'main' }}
+
+      - name: Stage public static site files
+        run: python3 scraper/stage_pages.py --output _site
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy_pages:
+    name: Deploy to GitHub Pages
+    needs: build_and_upload_pages
+    runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages-deploy
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

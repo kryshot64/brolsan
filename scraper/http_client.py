@@ -7,7 +7,7 @@ import json
 import logging
 import time
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, Optional, Set, Tuple, Union
 from urllib.parse import urlparse
 from urllib.robotparser import RobotFileParser
 
@@ -29,9 +29,10 @@ class CachedHttpClient:
         use_cache: bool = True,
         delay: float = 0.15,
         host_delays: Optional[Dict[str, float]] = None,
-        timeout: float = 15.0,
+        timeout: Union[float, Tuple[float, float]] = 15.0,
         max_retries: int = 2,
         respect_robots: bool = True,
+        fast_fail_dead_hosts: bool = False,
     ) -> None:
         self.cache_dir = cache_dir or Path("scraper/.cache")
         self.use_cache = use_cache
@@ -42,10 +43,12 @@ class CachedHttpClient:
         self.timeout = timeout
         self.max_retries = max_retries
         self.respect_robots = respect_robots
+        self.fast_fail_dead_hosts = fast_fail_dead_hosts
         self.session = requests.Session()
         self.session.headers.update({"User-Agent": DEFAULT_USER_AGENT})
         self._last_live_request_by_host: Dict[str, float] = {}
         self._robots_by_origin: Dict[str, Optional[RobotFileParser]] = {}
+        self._dead_hosts: Set[str] = set()
         self.live_requests: int = 0
         self.cache_hits: int = 0
 
@@ -96,8 +99,17 @@ class CachedHttpClient:
             robots_text = self._read_cache(f"robots::{robots_url}")
 
         if robots_text is None:
+            host = (parsed.hostname or "").lower()
+            if self.fast_fail_dead_hosts and host in self._dead_hosts:
+                self._robots_by_origin[origin] = None
+                return None
+            robots_timeout = (
+                (min(self.timeout[0], 5.0), min(self.timeout[1], 8.0))
+                if isinstance(self.timeout, tuple)
+                else min(self.timeout, 8.0)
+            )
             try:
-                resp = self.session.get(robots_url, timeout=min(self.timeout, 10.0))
+                resp = self.session.get(robots_url, timeout=robots_timeout)
                 if resp.status_code == 200:
                     robots_text = resp.text
                     if self.use_cache:
@@ -105,7 +117,11 @@ class CachedHttpClient:
                 else:
                     self._robots_by_origin[origin] = None
                     return None
-            except requests.RequestException:
+            except requests.RequestException as exc:
+                if self.fast_fail_dead_hosts and isinstance(
+                    exc, (requests.exceptions.ConnectTimeout, requests.exceptions.ConnectionError)
+                ):
+                    self._dead_hosts.add(host)
                 self._robots_by_origin[origin] = None
                 return None
 
@@ -151,9 +167,15 @@ class CachedHttpClient:
             if cached is not None:
                 return cached
 
+        host = (urlparse(url).hostname or "").lower()
+        if self.fast_fail_dead_hosts and host in self._dead_hosts:
+            return None
+
         rp: Optional[RobotFileParser] = None
         if self.respect_robots:
             rp = self._get_robots(url)
+            if self.fast_fail_dead_hosts and host in self._dead_hosts:
+                return None
             if rp is not None and not rp.can_fetch(DEFAULT_USER_AGENT, url):
                 logger.warning("Disallowed by robots.txt for %s — skipping.", url)
                 return None
@@ -195,6 +217,13 @@ class CachedHttpClient:
                 return None
 
             except requests.RequestException as exc:
+                is_connect_fail = isinstance(
+                    exc, (requests.exceptions.ConnectTimeout, requests.exceptions.ConnectionError)
+                )
+                if self.fast_fail_dead_hosts and is_connect_fail:
+                    self._dead_hosts.add(host)
+                    logger.warning("Host unreachable (%s) for %s — marking dead for this run.", type(exc).__name__, host)
+                    return None
                 if attempt < self.max_retries:
                     backoff = 1.0 * (2**attempt)
                     logger.warning(

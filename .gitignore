@@ -7,17 +7,23 @@ __pycache__/
 
 # Secrets & local env
 .env
+.env.*
 
-# Scraper cache & logs
+# Scraper caches, local spreadsheets & scratch logs
 scraper/.cache/
+scraper/cache/
+scraper/manual_tabs/
+scraper/review_queue.csv
 scraper/unmatched.log
+scraper/probe_cache.json
+scraper/skipped_sources.log
+scraper/*.tmp
 data/untagged_motions.json
+data/*.tmp
+
+# Local Pages staging output
+_site/
 
 # OS
 .DS_Store
 Thumbs.db
-
-# Secrets & local scraper cache
-.env
-.env.*
-scraper/cache/

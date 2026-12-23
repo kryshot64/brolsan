@@ -8,10 +8,58 @@
   <link rel="icon" href="./ico.ico" type="image/x-icon" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Inter:wght@600&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
-<body>
+<body class="gate-locked">
+  <!-- Initial Identity Gate & Pack Reveal Stage -->
+  <section id="onboarding-gate" class="onboarding-gate" aria-label="Find your debater card">
+    <div id="gate-prompt" class="gate-prompt-card">
+      <div class="brand-rule gate-brand-rule" aria-hidden="true">
+        <span class="brand-rule-seg seg-lime"></span>
+        <span class="brand-rule-seg seg-orange"></span>
+        <span class="brand-rule-seg seg-blue"></span>
+      </div>
+      <div class="gate-prompt-body">
+        <h1 class="gate-title">Kartičky</h1>
+        <p class="gate-subtitle">Enter your name to reveal your card</p>
+        <div class="search-box gate-search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            type="search"
+            id="gate-search-input"
+            class="search-input"
+            placeholder="Type your name..."
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="Enter your name"
+          />
+          <button type="button" id="gate-search-clear" class="search-clear hidden" aria-label="Clear name">&times;</button>
+        </div>
+        <div id="gate-results-list" class="gate-results-list hidden" role="listbox" aria-label="Matching debaters"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Full-viewport 3D Pack Reveal Overlay -->
+  <div id="pack-reveal-overlay" class="pack-reveal-overlay hidden" aria-hidden="true">
+    <div id="pack-reveal-mover" class="pack-reveal-mover">
+      <div id="pack-reveal-card" class="pack-reveal-card">
+        <div id="pack-reveal-crest-mount"></div>
+        <div class="pack-shine-sweep" aria-hidden="true"></div>
+        <div class="pack-twinkles" aria-hidden="true">
+          <svg class="pack-twinkle t1" viewBox="0 0 24 24"><path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4Z"/></svg>
+          <svg class="pack-twinkle t2" viewBox="0 0 24 24"><path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4Z"/></svg>
+          <svg class="pack-twinkle t3" viewBox="0 0 24 24"><path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4Z"/></svg>
+          <svg class="pack-twinkle t4" viewBox="0 0 24 24"><path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4Z"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <header class="site-header">
     <div class="container header-inner">
       <nav class="header-actions" aria-label="Site actions">
@@ -61,15 +109,20 @@
       <!-- Read-only Badge/Border/Star Showcase (enabled via ?demo=showcase) -->
       <div id="showcase-mount" class="showcase-section hidden"></div>
 
-      <div class="section-header">
-        <h1 class="section-title">Featured</h1>
-      </div>
-      <div id="sample-profiles" class="sample-grid"></div>
+      <!-- Revealed Personal Debater Hero (replaces Featured) -->
+      <div id="personal-hero" class="personal-hero hidden"></div>
 
-      <div class="section-header leaderboard-header">
-        <h2 class="section-title-sm" id="leaderboard-title">Top rated</h2>
+      <div id="leaderboard-section" class="leaderboard-section">
+        <div class="section-header leaderboard-header">
+          <h2 class="section-title-sm" id="leaderboard-title">Top rated</h2>
+        </div>
+        <div id="leaderboard-list" class="results-list"></div>
+        <div id="leaderboard-footer" class="leaderboard-footer hidden">
+          <button type="button" id="leaderboard-more-btn" class="btn-secondary leaderboard-more-btn hidden">Show more</button>
+          <div id="leaderboard-status" class="leaderboard-status tabular"></div>
+          <div id="leaderboard-sentinel" class="leaderboard-sentinel" aria-hidden="true"></div>
+        </div>
       </div>
-      <div id="leaderboard-list" class="results-list"></div>
     </section>
 
     <!-- Live Search Results View -->
@@ -129,9 +182,9 @@
           </p>
         </div>
         <div class="method-block">
-          <h3>0–99 score, IB borders &amp; stars</h3>
+          <h3>Rating scale, versatility, stars &amp; GOAT mechanic</h3>
           <p>
-            Tournament z-scores are weighted by speech count and shrunk toward <code>0.0</code> with a 5-speech prior (<code>&Sigma;(w&middot;z) / (&Sigma;w + 5)</code>), then mapped via <code>round(72 + 10 &middot; z)</code> clamped to <code>[40, 99]</code>. Unspoken formats or replies are excluded and shown as <code>??</code>. Border splits show primary speaking role (continuous: 1st, halves: 2nd, thirds: 3rd), colored by Czech career IB: White (<code>&lt; 25</code> or non-ADK), Bronze (<code>25–49.99</code>), Silver (<code>50–99.99</code>), Gold (<code>100–249.99</code>), Ruby (<code>&ge; 250</code>). Golden stars count distinct WSDC editions spoken (overriding EuroSDC); a single silver star marks EuroSDC alumni.
+            Tournament z-scores are speech-weighted with per-format exponential recency weighting (<code>0.60</code> per year relative to a speaker's latest active year in that format, floored at <code>0.15</code>) and shrunk toward <code>0.0</code> (<code>&Sigma;(w&middot;z) / (&Sigma;w + 5)</code>), then mapped via <code>round(74 + 13 &middot; z)</code> with a floor at <code>40</code> and <strong>no 99 cap</strong> so exceptional debaters can break <code>100</code>. <strong>WSDC</strong> (<code>5&times;</code> weight, <code>+1.10&sigma;</code> field prestige) and <strong>EuroSDC</strong> (<code>3&times;</code> weight, <code>+0.65&sigma;</code> prestige) count far higher than domestic rounds. Competing across <code>2</code> formats adds up to <code>+2.5</code> and all <code>3</code> formats adds up to <code>+5.5</code> (ramping smoothly to 10 speeches per additional format); championship stars add <code>+3</code> per WSDC star (or <code>+1.5</code> for EuroSDC). Inactive debaters without a WSDC gold star regress progressively each inactive year (up to <code>&minus;16</code>), while <strong>WSDC gold-starred debaters never fade (GOAT mechanic)</strong>. Unspoken formats or replies are excluded and shown as <code>??</code>. Border splits show primary speaking role (continuous: 1st, halves: 2nd, thirds: 3rd), colored by lifetime Czech IB: White (<code>&lt; 25</code>), Bronze (<code>25–49.99</code>), Silver (<code>50–99.99</code>), Gold (<code>100–249.99</code>), Ruby (<code>&ge; 250</code>).
           </p>
         </div>
         <div class="method-block">

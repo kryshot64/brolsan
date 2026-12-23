@@ -11,9 +11,24 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
-from scraper.greybox import scrape_greybox
+from scraper.archive import (
+    DEFAULT_ARCHIVE_PATH,
+    build_archive_payload,
+    deserialize_tabbycat_tournament,
+    load_archive_snapshot,
+    purge_speaker_from_archive,
+    save_archive_snapshot,
+    tabbycat_archive_key,
+    validate_and_commit_output,
+)
+from scraper.greybox import GreyboxScrapeResult, scrape_greybox, scrape_greybox_incremental
 from scraper.http_client import CachedHttpClient
-from scraper.merge import build_debaters_dataset, load_opt_out_keys, write_unmatched_log
+from scraper.merge import (
+    build_debaters_dataset,
+    collect_greybox_matched_motion_hashes,
+    load_opt_out_rules,
+    write_unmatched_log,
+)
 from scraper.models import MotionRecord, TournamentData
 from scraper.motions import export_untagged_motions, load_motion_tags_cache
 from scraper.scoring import MIN_TOPIC_EFFECTIVE_WEIGHT, MIN_TOPIC_SPEECHES
@@ -44,6 +59,7 @@ def format_audit_report(
     motion_tags: Dict[str, Dict[str, Any]],
     *,
     sample_size: int = 10,
+    audit_meta: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Build a concise taxonomy audit report: 10 EN/CZ tagged motion samples + coverage + topic counts."""
     lines: List[str] = ["", "=== MOTION TAGGING & TOPIC SUITS AUDIT REPORT ==="]
@@ -169,6 +185,39 @@ def format_audit_report(
         f"  Special stars: WSDC gold={wsdc_starred}, EuroSDC silver-only={eurosdc_only}"
     )
 
+    if audit_meta:
+        lines.append("\nPhase 2.5a Pipeline & Export Summary:")
+        lines.append(f"  Exported Greybox debaters:        {total_debaters}")
+        lines.append(
+            f"  Pre-window (pre-2010) excluded:   {audit_meta.get('pre_window_excluded_speakers', 0)}"
+        )
+        lines.append(
+            f"  Non-Greybox Tabbycat excluded:    {audit_meta.get('excluded_non_greybox_speakers', 0)}"
+        )
+        lines.append(
+            f"  Opt-out excluded:                 {audit_meta.get('excluded_opt_out_speakers', 0)}"
+        )
+        lines.append(
+            f"  unmatched.log warnings total:     {audit_meta.get('unmatched_warnings_total', 0)} "
+            f"(collisions: {audit_meta.get('collision_warnings', 0)})"
+        )
+        lines.append(
+            f"  Motions tagged/cached/skipped:    "
+            f"newly_tagged={audit_meta.get('motions_newly_tagged', 0)}, "
+            f"cache_hits={audit_meta.get('motions_cache_hits', 0)}, "
+            f"skipped_non_greybox={audit_meta.get('motions_skipped_non_greybox', 0)}"
+        )
+        if audit_meta.get("ib_reconciliation_note"):
+            lines.append(f"  IB reconciliation:                {audit_meta['ib_reconciliation_note']}")
+        if "debaters_json_bytes" in audit_meta:
+            deb_mb = audit_meta["debaters_json_bytes"] / (1024 * 1024)
+            tag_kb = audit_meta.get("motion_tags_json_bytes", 0) / 1024
+            lines.append(
+                f"  File sizes:                       "
+                f"data/debaters.json={audit_meta['debaters_json_bytes']:,} B ({deb_mb:.2f} MB), "
+                f"data/motion_tags.json={audit_meta.get('motion_tags_json_bytes', 0):,} B ({tag_kb:.1f} KB)"
+            )
+
     lines.append("=================================================")
     return "\n".join(lines)
 
@@ -180,6 +229,7 @@ def run_pipeline(
     motion_tags_path: Path = Path("data/motion_tags.json"),
     unmatched_log_path: Path = Path("scraper/unmatched.log"),
     cache_dir: Path = Path("scraper/.cache"),
+    archive_path: Path = DEFAULT_ARCHIVE_PATH,
     use_cache: bool = True,
     fetch_positions: bool = True,
     greybox_seasons: Optional[str] = None,
@@ -192,9 +242,29 @@ def run_pipeline(
     batch_size: int = DEFAULT_BATCH_SIZE,
     print_audit: bool = True,
     pretty_output: bool = False,
+    greybox_only: bool = True,
+    tag_all_motions: bool = True,
+    incremental: bool = False,
+    build_archive: bool = False,
+    dry_run: bool = False,
+    allow_shrink: bool = False,
+    summary_json_path: Optional[Path] = None,
+    cname_path: Optional[Path] = Path("CNAME"),
+    opt_out_txt_path: Path = Path("scraper/opt_out.txt"),
+    opt_out_json_path: Path = Path("scraper/opt_out.json"),
 ) -> Dict[str, Any]:
-    """Execute full offline pipeline: fetch -> motion tag/cache -> score -> merge -> JSON export."""
+    """Execute offline pipeline (full or stateless-CI --incremental) with circuit-breaker safety."""
     sources = load_sources(sources_path)
+    name_disambiguation = sources.get("name_disambiguation") or {}
+
+    archive: Optional[Dict[str, Any]] = None
+    if incremental:
+        archive = load_archive_snapshot(archive_path)
+        if archive is None:
+            raise FileNotFoundError(
+                f"--incremental requires an existing archive snapshot at {archive_path}. "
+                "Generate one locally first with --build-archive."
+            )
 
     greybox_cfg = sources.get("greybox", {})
     gb_host = (urlparse(str(greybox_cfg.get("base_url", "https://statistiky.debatovani.cz/"))).hostname or "").lower()
@@ -202,7 +272,7 @@ def run_pipeline(
 
     client = CachedHttpClient(
         cache_dir=cache_dir,
-        use_cache=use_cache,
+        use_cache=use_cache and not incremental,
         delay=delay,
         host_delays=host_delays,
     )
@@ -210,38 +280,83 @@ def run_pipeline(
     all_tournaments: List[TournamentData] = []
     sources_summary: List[Dict[str, Any]] = []
     extra_positions: Dict[str, Dict[str, int]] = {}
+    extra_positions_by_source_id: Dict[str, Dict[str, int]] = {}
     ib_by_source_id: Dict[str, float] = {}
     ib_by_speaker: Dict[str, float] = {}
+    gb_res = GreyboxScrapeResult()
+    tabbycat_keyed_tournaments: List[tuple[str, TournamentData]] = []
 
     # 1. Czech Debate League (Greybox)
     if greybox_cfg.get("enabled", True):
-        gb_tournaments, gb_positions, gb_ib_by_id, gb_ib_by_name = scrape_greybox(
-            client,
-            greybox_cfg,
-            seasons_override=greybox_seasons,
-            fetch_positions=fetch_positions,
-        )
-        all_tournaments.extend(gb_tournaments)
-        extra_positions.update(gb_positions)
-        ib_by_source_id.update(gb_ib_by_id)
-        ib_by_speaker.update(gb_ib_by_name)
+        if incremental and archive is not None:
+            gb_res = scrape_greybox_incremental(
+                client,
+                greybox_cfg,
+                archive,
+                fetch_positions=fetch_positions,
+                refresh_active_season=not use_cache or incremental,
+            )
+        else:
+            gb_res = scrape_greybox(
+                client,
+                greybox_cfg,
+                seasons_override=greybox_seasons,
+                fetch_positions=fetch_positions,
+            )
+        all_tournaments.extend(gb_res.tournaments)
+        extra_positions.update(gb_res.positions_by_speaker)
+        extra_positions_by_source_id.update(gb_res.positions_by_source_id)
+        ib_by_source_id.update(gb_res.ib_by_source_id)
+        ib_by_speaker.update(gb_res.ib_by_speaker)
         sources_summary.append(
             {
                 "name": greybox_cfg.get("name", "Czech Debate League (Greybox)"),
                 "format": str(greybox_cfg.get("format", "KP")).upper(),
-                "tournaments": len(gb_tournaments),
+                "tournaments": len(gb_res.tournaments),
             }
         )
 
-    # 2. Configurable Tabbycat tournaments
+    # 2. Configurable Tabbycat tournaments (archive-backed in --incremental with live fallback)
+    archived_tabs = (archive.get("tabbycat_tournaments") or {}) if archive is not None else {}
+    tabbycat_refreshed_live = 0
+    tabbycat_from_archive = 0
+    tabbycat_fallback_archive = 0
+
     for tab_cfg in sources.get("tabbycat", []):
-        tournament = scrape_tabbycat_tournament(
-            client,
-            tab_cfg,
-            fetch_positions=fetch_positions,
-        )
+        tab_key = tabbycat_archive_key(tab_cfg)
+        archived_obj = archived_tabs.get(tab_key)
+        wants_live_refresh = bool(tab_cfg.get("refresh_weekly", False))
+        tournament: Optional[TournamentData] = None
+
+        if incremental and archived_obj is not None and not wants_live_refresh:
+            # Reuse archived pre-scored tournament & overlay live special_event from sources.json
+            tournament = deserialize_tabbycat_tournament(
+                archived_obj,
+                special_event_overlay=tab_cfg.get("special_event"),
+            )
+            tabbycat_from_archive += 1
+        else:
+            tournament = scrape_tabbycat_tournament(
+                client,
+                tab_cfg,
+                fetch_positions=fetch_positions,
+            )
+            if tournament is not None:
+                tabbycat_refreshed_live += 1
+            elif incremental and archived_obj is not None:
+                logger.warning(
+                    "Live refresh failed for '%s' — falling back cleanly to archived snapshot copy.",
+                    tab_cfg.get("name", tab_key),
+                )
+                tournament = deserialize_tabbycat_tournament(
+                    archived_obj,
+                    special_event_overlay=tab_cfg.get("special_event"),
+                )
+                tabbycat_fallback_archive += 1
+
         if tournament is not None:
             all_tournaments.append(tournament)
+            tabbycat_keyed_tournaments.append((tab_key, tournament))
             sources_summary.append(
                 {
                     "name": tournament.name,
@@ -259,47 +374,75 @@ def run_pipeline(
                 }
             )
 
-    # 3. Collect unique motions across all tournaments
-    motions_by_hash: Dict[str, MotionRecord] = {}
+    # 3. Collect unique motions across tournaments
+    all_motions_by_hash: Dict[str, MotionRecord] = {}
     for t in all_tournaments:
         for m_hash, m_rec in t.motions.items():
-            if m_hash not in motions_by_hash:
-                motions_by_hash[m_hash] = MotionRecord(
+            if m_hash not in all_motions_by_hash:
+                all_motions_by_hash[m_hash] = MotionRecord(
                     motion_hash=m_rec.motion_hash,
                     motion_text=m_rec.motion_text,
                     infoslide=m_rec.infoslide,
                     sources=list(m_rec.sources),
                 )
             else:
-                existing = motions_by_hash[m_hash]
+                existing = all_motions_by_hash[m_hash]
                 for src in m_rec.sources:
                     if src not in existing.sources:
                         existing.sources.append(src)
                 if not existing.infoslide and m_rec.infoslide:
                     existing.infoslide = m_rec.infoslide
 
-    # 4. Motion tagging / cache / export-untagged / import-tags
+    if not tag_all_motions and greybox_only and greybox_cfg.get("enabled", True):
+        matched_hashes, skipped_tabbycat_hashes = collect_greybox_matched_motion_hashes(
+            all_tournaments,
+            name_disambiguation=name_disambiguation,
+        )
+        motions_by_hash = {h: m for h, m in all_motions_by_hash.items() if h in matched_hashes}
+        skipped_non_greybox_motions = len(skipped_tabbycat_hashes)
+        if skipped_non_greybox_motions:
+            logger.info(
+                "Skipping %d Tabbycat motion(s) with zero Greybox-matched speeches from Gemini tagging.",
+                skipped_non_greybox_motions,
+            )
+    else:
+        motions_by_hash = all_motions_by_hash
+        skipped_non_greybox_motions = 0
+
+    # 4. Motion tagging / cache (persist_cache=False on --dry-run so dry runs are 100% side-effect free)
+    pre_existing_tags = load_motion_tags_cache(motion_tags_path)
+    motions_cache_hits = sum(1 for h in motions_by_hash if h in pre_existing_tags)
+    tagging_status_info: Dict[str, Any] = {"status": "skipped", "untagged_remaining": 0}
+
     if import_tags_path is not None:
-        motion_tags = import_motion_tags(
-            import_tags_path,
-            cache_path=motion_tags_path,
-            motions_by_hash=motions_by_hash,
-        )
+        if dry_run:
+            motion_tags = pre_existing_tags
+        else:
+            motion_tags = import_motion_tags(
+                import_tags_path,
+                cache_path=motion_tags_path,
+                motions_by_hash=motions_by_hash,
+            )
+        tagging_status_info["status"] = "imported"
     elif export_untagged_path is not None:
-        motion_tags = load_motion_tags_cache(motion_tags_path)
-        exported = export_untagged_motions(
-            motions_by_hash.values(),
-            motion_tags,
-            export_untagged_path,
-            force_retag=force_retag,
-        )
-        logger.info(
-            "Exported %d untagged motions to %s (offline mode — LLM API skipped).",
-            len(exported),
-            export_untagged_path,
-        )
+        motion_tags = pre_existing_tags
+        if not dry_run:
+            exported = export_untagged_motions(
+                motions_by_hash.values(),
+                motion_tags,
+                export_untagged_path,
+                force_retag=force_retag,
+            )
+            logger.info(
+                "Exported %d untagged motions to %s (offline mode — LLM API skipped).",
+                len(exported),
+                export_untagged_path,
+            )
+        tagging_status_info["status"] = "exported_untagged"
     elif skip_tagging:
-        motion_tags = load_motion_tags_cache(motion_tags_path)
+        motion_tags = pre_existing_tags
+        tagging_status_info["status"] = "skipped_flag"
+        tagging_status_info["untagged_remaining"] = sum(1 for h in motions_by_hash if h not in pre_existing_tags)
         logger.info("Skipping LLM tagging (--skip-tagging); using %d cached motion tags.", len(motion_tags))
     else:
         motion_tags = tag_motions(
@@ -307,31 +450,86 @@ def run_pipeline(
             cache_path=motion_tags_path,
             force_retag=force_retag,
             batch_size=batch_size,
+            persist_cache=not dry_run,
+            status_out=tagging_status_info,
         )
 
-    # 5. Merge, score, compute strong/weak suits, and write output JSON
-    opt_out_ids = load_opt_out_keys(Path("scraper/opt_out.json"))
+    motions_newly_tagged = sum(
+        1 for h in motions_by_hash if h in motion_tags and h not in pre_existing_tags
+    )
+
+    # 5. Merge, score, compute strong/weak suits, apply opt-out & greybox_only export
+    opt_out_cids, opt_out_names = load_opt_out_rules(
+        txt_path=opt_out_txt_path,
+        json_path=opt_out_json_path,
+    )
     dataset, warnings = build_debaters_dataset(
         all_tournaments,
         extra_positions=extra_positions,
+        extra_positions_by_source_id=extra_positions_by_source_id,
         motion_tags=motion_tags,
         sources_summary=sources_summary,
-        opt_out_ids=opt_out_ids,
+        opt_out_ids=opt_out_names,
+        opt_out_clovek_ids=opt_out_cids,
         ib_by_source_id=ib_by_source_id,
         ib_by_speaker=ib_by_speaker,
+        greybox_only=greybox_only,
+        name_disambiguation=name_disambiguation,
+        manual_special_events=sources.get("manual_special_events"),
     )
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    if pretty_output:
-        serialized = json.dumps(dataset, ensure_ascii=False, indent=2) + "\n"
-    else:
-        serialized = json.dumps(dataset, ensure_ascii=False, separators=(",", ":"))
-    output_path.write_text(serialized, encoding="utf-8")
-    write_unmatched_log(warnings, unmatched_log_path)
+    internal_audit = dataset.pop("_audit", {})
+
+    # Preserve existing generated_at when semantic dataset content is unchanged (prevents fake weekly commits)
+    data_semantically_changed = True
+    if output_path.is_file():
+        try:
+            prev_dataset = json.loads(output_path.read_text(encoding="utf-8"))
+            prev_cmp = {k: v for k, v in prev_dataset.items() if k != "generated_at"}
+            curr_cmp = {k: v for k, v in dataset.items() if k != "generated_at"}
+            if prev_cmp == curr_cmp and isinstance(prev_dataset.get("generated_at"), str):
+                dataset["generated_at"] = prev_dataset["generated_at"]
+                data_semantically_changed = False
+        except Exception:
+            pass
+
+    # 6. Circuit breaker & atomic write (skipped on disk when dry_run=True)
+    cb_result = validate_and_commit_output(
+        dataset,
+        output_path,
+        pretty_output=pretty_output,
+        allow_shrink=allow_shrink,
+        dry_run=dry_run,
+        cname_path=cname_path,
+    )
+
+    if not dry_run:
+        write_unmatched_log(warnings, unmatched_log_path)
+
+    # 7. Save deterministic archive snapshot after circuit breaker passes (skipped on --dry-run)
+    archive_bytes = 0
+    if not dry_run and (build_archive or incremental):
+        archive_payload = build_archive_payload(
+            greybox_tournaments=gb_res.tournaments,
+            greybox_positions_by_source_id=gb_res.positions_by_source_id,
+            greybox_ib_by_season=gb_res.ib_by_season,
+            tabbycat_entries=tabbycat_keyed_tournaments,
+            name_disambiguation=name_disambiguation,
+        )
+        archive_bytes = save_archive_snapshot(archive_payload, archive_path)
+        logger.info(
+            "Saved deterministic archive snapshot to %s (%s bytes).",
+            archive_path,
+            f"{archive_bytes:,}",
+        )
+
+    debaters_bytes = cb_result["bytes"]
+    tags_bytes = motion_tags_path.stat().st_size if motion_tags_path.is_file() else 0
 
     logger.info(
-        "Done! Exported %d debaters across %d tournaments to %s "
+        "Done! %s %d debaters across %d tournaments (%s) "
         "(live HTTP requests: %d, cache hits: %d, warnings: %d).",
+        "Validated (dry-run)" if dry_run else "Exported",
         dataset["total_debaters"],
         len(all_tournaments),
         output_path,
@@ -340,8 +538,47 @@ def run_pipeline(
         len(warnings),
     )
 
+    audit_meta = {
+        "mode": "incremental" if incremental else "full",
+        "dry_run": dry_run,
+        "data_changed": data_semantically_changed,
+        "active_season_label": gb_res.active_season_label,
+        "greybox_new_or_updated_tournaments": gb_res.new_or_updated_tournaments,
+        "tabbycat_from_archive": tabbycat_from_archive,
+        "tabbycat_refreshed_live": tabbycat_refreshed_live,
+        "tabbycat_fallback_archive": tabbycat_fallback_archive,
+        "pre_window_excluded_speakers": gb_res.pre_window_excluded_speakers,
+        "excluded_non_greybox_speakers": internal_audit.get("excluded_non_greybox_speakers", 0),
+        "excluded_opt_out_speakers": internal_audit.get("excluded_opt_out_speakers", 0),
+        "collision_warnings": internal_audit.get("collision_warnings", 0),
+        "unmatched_warnings_total": len(warnings),
+        "motions_newly_tagged": motions_newly_tagged,
+        "motions_cache_hits": motions_cache_hits,
+        "motions_skipped_non_greybox": skipped_non_greybox_motions,
+        "tagging_status": tagging_status_info.get("status", "unknown"),
+        "tagging_untagged_remaining": tagging_status_info.get("untagged_remaining", 0),
+        "ib_reconciliation_note": gb_res.ib_reconciliation_note,
+        "debaters_json_bytes": debaters_bytes,
+        "motion_tags_json_bytes": tags_bytes,
+        "archive_bytes": archive_bytes,
+        "circuit_breaker": cb_result,
+    }
+
+    if summary_json_path is not None:
+        summary_json_path.parent.mkdir(parents=True, exist_ok=True)
+        summary_json_path.write_text(
+            json.dumps(audit_meta, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
     if print_audit and motions_by_hash:
-        report = format_audit_report(dataset, all_tournaments, motions_by_hash, motion_tags)
+        report = format_audit_report(
+            dataset,
+            all_tournaments,
+            motions_by_hash,
+            motion_tags,
+            audit_meta=audit_meta,
+        )
         print(report)
 
     return dataset
@@ -450,6 +687,54 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Suppress printing the motion taxonomy audit report.",
     )
     parser.add_argument(
+        "--include-non-greybox",
+        action="store_true",
+        help="Include international Tabbycat speakers without Greybox debates in data/debaters.json.",
+    )
+    parser.add_argument(
+        "--greybox-motions-only",
+        action="store_true",
+        help="Skip tagging Tabbycat motions that have zero Greybox-matched speeches (default: tag all debated motions).",
+    )
+    parser.add_argument(
+        "--incremental",
+        action="store_true",
+        help="Stateless CI incremental mode: load historical archive, refresh active Greybox season & unarchived Tabbycat tabs only.",
+    )
+    parser.add_argument(
+        "--build-archive",
+        action="store_true",
+        help="Write/refresh the deterministic historical archive snapshot after a full run.",
+    )
+    parser.add_argument(
+        "--archive-path",
+        type=Path,
+        default=DEFAULT_ARCHIVE_PATH,
+        help=f"Path to historical archive snapshot (default: {DEFAULT_ARCHIVE_PATH}).",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Validate scrape, tagging, and circuit breaker without writing debaters.json, motion_tags.json, or archive.",
+    )
+    parser.add_argument(
+        "--allow-shrink",
+        action="store_true",
+        help="Override circuit-breaker shrink protection (e.g. after intentional bulk opt-out).",
+    )
+    parser.add_argument(
+        "--summary-json",
+        type=Path,
+        default=None,
+        help="Write structured run summary metrics to JSON (used by GitHub Actions Job Summary).",
+    )
+    parser.add_argument(
+        "--purge-archive-speaker",
+        type=str,
+        default=None,
+        help="GDPR purge helper: permanently scrub 'clovek_id:<id>' or a speaker name from archive_snapshot and exit.",
+    )
+    parser.add_argument(
         "--verbose",
         action="store_true",
         help="Enable debug logging.",
@@ -465,12 +750,34 @@ def main(argv: Optional[List[str]] = None) -> int:
         format="%(asctime)s [%(levelname)s] %(message)s",
         datefmt="%H:%M:%S",
     )
+    if args.purge_archive_speaker:
+        archive = load_archive_snapshot(args.archive_path)
+        if archive is None:
+            logger.error("Archive not found at %s", args.archive_path)
+            return 1
+        target = args.purge_archive_speaker.strip()
+        if target.lower().startswith("clovek_id:"):
+            removed = purge_speaker_from_archive(archive, clovek_id=target.split(":", 1)[1].strip())
+        else:
+            removed = purge_speaker_from_archive(archive, speaker_name=target)
+        if not args.dry_run:
+            save_archive_snapshot(archive, args.archive_path)
+        logger.info(
+            "Purged %d record(s) matching '%s' from %s%s.",
+            removed,
+            target,
+            args.archive_path,
+            " (dry-run, not saved)" if args.dry_run else "",
+        )
+        return 0
+
     run_pipeline(
         sources_path=args.sources,
         output_path=args.output,
         motion_tags_path=args.motion_tags,
         unmatched_log_path=args.unmatched_log,
         cache_dir=args.cache_dir,
+        archive_path=args.archive_path,
         use_cache=not args.no_cache,
         fetch_positions=not args.fast,
         greybox_seasons=args.greybox_seasons,
@@ -483,6 +790,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         batch_size=args.batch_size,
         print_audit=not args.no_audit,
         pretty_output=args.pretty,
+        greybox_only=not args.include_non_greybox,
+        tag_all_motions=not args.greybox_motions_only,
+        incremental=args.incremental,
+        build_archive=args.build_archive,
+        dry_run=args.dry_run,
+        allow_shrink=args.allow_shrink,
+        summary_json_path=args.summary_json,
     )
     return 0
 

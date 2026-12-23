@@ -6,6 +6,7 @@ import logging
 import math
 import re
 from collections import defaultdict
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 from urllib.parse import urljoin
 
@@ -23,6 +24,24 @@ _CLOVEK_ID_RE = re.compile(r"clovek_id=(\d+)")
 _DEBATA_ID_RE = re.compile(r"debata_id=(\d+)")
 _KP_POSITIONS = frozenset({"A1", "A2", "A3", "N1", "N2", "N3"})
 _WHITESPACE_ALL_RE = re.compile(r"[\s\u00a0\u202f]+")
+_YEAR_4_RE = re.compile(r"(19\d{2}|20\d{2})")
+
+
+@dataclass
+class GreyboxScrapeResult:
+    """Structured result of scraping Greybox across selected seasons + lifetime IB."""
+
+    tournaments: List[TournamentData] = field(default_factory=list)
+    positions_by_speaker: Dict[str, Dict[str, int]] = field(default_factory=dict)
+    positions_by_source_id: Dict[str, Dict[str, int]] = field(default_factory=dict)
+    ib_by_source_id: Dict[str, float] = field(default_factory=dict)
+    ib_by_speaker: Dict[str, float] = field(default_factory=dict)
+    ib_by_season: Dict[str, Dict[str, Tuple[str, float]]] = field(default_factory=dict)
+    pre_window_excluded_speakers: int = 0
+    ib_seasons_parsed: int = 0
+    ib_reconciliation_note: str = ""
+    active_season_label: str = ""
+    new_or_updated_tournaments: int = 0
 
 
 def _parse_ib_float(raw_text: str) -> Optional[float]:
@@ -37,6 +56,36 @@ def _parse_ib_float(raw_text: str) -> Optional[float]:
     except ValueError:
         return None
     return val if math.isfinite(val) else None
+
+
+def parse_lide_vsichni_html(page_html: str) -> Dict[str, Tuple[str, float]]:
+    """Parse ?page=lide&kdo=vsichni (ADK + non-ADK active season IB) into {clovek_id: (raw_name, season_ib)}."""
+    soup = BeautifulSoup(page_html, "html.parser")
+    mainbody = soup.find("div", id="mainbody") or soup
+    table = mainbody.find("table")
+    if not table:
+        return {}
+
+    entries: Dict[str, Tuple[str, float]] = {}
+    for tr in table.find_all("tr"):
+        tds = tr.find_all("td")
+        if len(tds) < 4:
+            continue
+        speaker_link = tds[0].find("a", href=True)
+        if not speaker_link:
+            continue
+        match = _CLOVEK_ID_RE.search(speaker_link["href"])
+        if not match:
+            continue
+        clovek_id = match.group(1)
+        raw_name = speaker_link.get_text().strip()
+        if not raw_name:
+            continue
+        ib_val = _parse_ib_float(tds[3].get_text(strip=True))
+        if ib_val is None:
+            continue
+        entries[clovek_id] = (raw_name, ib_val)
+    return entries
 
 
 def parse_lide_ibody_html(page_html: str) -> Dict[str, Tuple[str, float]]:
@@ -254,6 +303,7 @@ def parse_clovek_debaty_speeches(
     speaker_name: str,
     debata_to_tournament: Dict[str, TournamentData],
     fmt: str = "KP",
+    source_speaker_id: Optional[str] = None,
 ) -> Tuple[List[Tuple[TournamentData, SpeechRecord]], Dict[str, MotionRecord], List[str]]:
     """Extract scored speeches and linked motions from ?page=clovek.debaty&clovek_id=<id>.
 
@@ -330,11 +380,17 @@ def parse_clovek_debaty_speeches(
                     is_reply=False,
                     round_label=f"debata:{debata_id}",
                     source="greybox",
+                    source_speaker_id=source_speaker_id,
                 ),
             )
         )
 
     return linked, motions, warnings
+
+
+def _season_start_year(label: str) -> Optional[int]:
+    match = _YEAR_4_RE.search(label or "")
+    return int(match.group(1)) if match else None
 
 
 def _select_seasons(
@@ -344,13 +400,25 @@ def _select_seasons(
     if not filter_spec or filter_spec == "all":
         return all_seasons
     if isinstance(filter_spec, str):
-        if filter_spec.startswith("latest:"):
+        spec = filter_spec.strip()
+        if spec.startswith("latest:"):
             try:
-                n = int(filter_spec.split(":", 1)[1])
+                n = int(spec.split(":", 1)[1])
                 return all_seasons[-n:] if n > 0 else []
             except ValueError:
                 return all_seasons
-        wanted = {s.strip() for s in filter_spec.split(",") if s.strip()}
+        if "-" in spec and "," not in spec:
+            left, _, right = spec.partition("-")
+            start_y = _season_start_year(left)
+            end_y = _season_start_year(right)
+            if start_y is not None and end_y is not None:
+                lo, hi = min(start_y, end_y), max(start_y, end_y)
+                return [
+                    (sid, label)
+                    for sid, label in all_seasons
+                    if (sy := _season_start_year(label)) is not None and lo <= sy <= hi
+                ]
+        wanted = {s.strip() for s in spec.split(",") if s.strip()}
     else:
         wanted = {str(s).strip() for s in filter_spec if str(s).strip()}
 
@@ -367,17 +435,10 @@ def scrape_greybox(
     *,
     seasons_override: Optional[Sequence[str] | str] = None,
     fetch_positions: bool = True,
-) -> Tuple[List[TournamentData], Dict[str, Dict[str, int]], Dict[str, float], Dict[str, float]]:
-    """Scrape Greybox across configured seasons, including exact debate->tournament motion links & IB.
-
-    Returns:
-      - tournaments: list of TournamentData objects (one per Greybox tournament with scores)
-      - positions_by_speaker: {raw_speaker_name: {position: count}} from clovek.debaty
-      - ib_by_source_id: {clovek_id: total_ib} from ?page=lide&kdo=ibody (1 request, all-time celkem)
-      - ib_by_speaker: {raw_speaker_name: total_ib} fallback lookup from ?page=lide&kdo=ibody
-    """
+) -> GreyboxScrapeResult:
+    """Scrape Greybox across configured seasons, including exact debate->tournament motion links & lifetime IB."""
     if not greybox_cfg.get("enabled", True):
-        return [], {}, {}, {}
+        return GreyboxScrapeResult()
 
     base_url = str(greybox_cfg.get("base_url", "https://statistiky.debatovani.cz/"))
     if not base_url.endswith("/"):
@@ -388,13 +449,14 @@ def scrape_greybox(
     season_html = client.get_text(season_page_url)
     if not season_html:
         logger.warning("Could not fetch Greybox seasons list (%s) — skipping Greybox.", season_page_url)
-        return [], {}, {}, {}
+        return GreyboxScrapeResult()
 
     all_seasons = parse_seasons_html(season_html)
     selected_seasons = _select_seasons(
         all_seasons,
         seasons_override if seasons_override is not None else greybox_cfg.get("seasons", "all"),
     )
+    selected_ids = {sid for sid, _ in selected_seasons}
     logger.info("Scraping Greybox (%s): %d/%d seasons selected.", fmt, len(selected_seasons), len(all_seasons))
 
     seen_tournament_ids: Set[str] = set()
@@ -423,6 +485,7 @@ def scrape_greybox(
                 continue
             seen_tournament_ids.add(t["id"])
             t["season"] = season_label
+            t["season_id"] = season_id
             discovered_tournaments.append(t)
 
     logger.info("Discovered %d Greybox tournaments with debates.", len(discovered_tournaments))
@@ -458,25 +521,65 @@ def scrape_greybox(
             date=date_str,
             source="greybox",
             results=results,
+            greybox_turnaj_id=str(t["id"]),
+            greybox_season_id=str(t.get("season_id") or "") or None,
+            greybox_debates_count=int(t.get("debates") or 0),
         )
         tournaments.append(t_data)
         tournaments_by_id[t["id"]] = t_data
 
+    # Count excluded pre-window speakers strictly from already-cached files (0 extra HTTP requests)
+    pre_window_ids: Set[str] = set()
+    for season_id, season_label in all_seasons:
+        if season_id in selected_ids:
+            continue
+        turnaje_url = urljoin(base_url, "?page=turnaje")
+        t_key = f"{turnaje_url}#season={season_id}"
+        if not client.has_cache(t_key):
+            continue
+        t_html = client.get_text(turnaje_url, cache_key=t_key)
+        if not t_html:
+            continue
+        for t in parse_tournaments_html(t_html):
+            if t["debates"] <= 0:
+                continue
+            k_url = urljoin(base_url, f"?page=turnaj.kidy&turnaj_id={t['id']}")
+            if not client.has_cache(k_url):
+                continue
+            k_html = client.get_text(k_url)
+            if not k_html:
+                continue
+            for r in parse_tournament_kidy_html(
+                k_html, tournament_name=t["name"], fmt=fmt, date_str=t["start_date"]
+            ):
+                if r.source_speaker_id and r.source_speaker_id not in speaker_ids:
+                    pre_window_ids.add(r.source_speaker_id)
+
     positions_by_speaker: Dict[str, Dict[str, int]] = {}
+    positions_by_source_id: Dict[str, Dict[str, int]] = {}
     if fetch_positions and speaker_ids:
         # Build exact debata_id -> TournamentData index from ?page=turnaj&turnaj_id=<id>
         debata_to_tournament: Dict[str, TournamentData] = {}
-        logger.info(
-            "Fetching Greybox tournament debate indexes (?page=turnaj) for %d tournaments...",
-            len(tournaments_by_id),
+        turnaj_items = list(tournaments_by_id.items())
+        uncached_turnaj = sum(
+            1
+            for tid, _ in turnaj_items
+            if not client.has_cache(urljoin(base_url, f"?page=turnaj&turnaj_id={tid}"))
         )
-        for turnaj_id, t_data in tournaments_by_id.items():
+        logger.info(
+            "Fetching Greybox tournament debate indexes (?page=turnaj) for %d tournaments (%d uncached)...",
+            len(turnaj_items),
+            uncached_turnaj,
+        )
+        for idx, (turnaj_id, t_data) in enumerate(turnaj_items, start=1):
             turnaj_url = urljoin(base_url, f"?page=turnaj&turnaj_id={turnaj_id}")
             turnaj_html = client.get_text(turnaj_url)
             if not turnaj_html:
                 continue
             for debata_id in parse_tournament_debate_ids(turnaj_html):
                 debata_to_tournament[debata_id] = t_data
+            if idx % 25 == 0 or idx == len(turnaj_items):
+                logger.info("  ?page=turnaj progress: %d/%d tournaments...", idx, len(turnaj_items))
 
         logger.info(
             "Mapped %d Greybox tournament debates; parsing speaking positions & speeches for %d speakers...",
@@ -489,6 +592,7 @@ def scrape_greybox(
             if debaty_html:
                 pos_counts = parse_clovek_debaty_positions(debaty_html)
                 if pos_counts:
+                    positions_by_source_id[clovek_id] = pos_counts
                     positions_by_speaker[raw_name] = pos_counts
 
                 linked_speeches, found_motions, warnings = parse_clovek_debaty_speeches(
@@ -496,6 +600,7 @@ def scrape_greybox(
                     speaker_name=raw_name,
                     debata_to_tournament=debata_to_tournament,
                     fmt=fmt,
+                    source_speaker_id=clovek_id,
                 )
                 for t_data, speech in linked_speeches:
                     t_data.speeches.append(speech)
@@ -507,18 +612,305 @@ def scrape_greybox(
             if idx % 250 == 0:
                 logger.info("  Greybox speaker history progress: %d/%d speakers...", idx, len(speaker_ids))
 
-    # Fetch career IB leaderboard (?page=lide&kdo=ibody) in 1 single cached request
-    ib_by_source_id: Dict[str, float] = {}
-    ib_by_speaker: Dict[str, float] = {}
+    # Lifetime career IB for ALL Greybox people (ADK + non-ADK) by summing ?page=lide&kdo=vsichni across all 24 seasons
+    ib_sum_by_id: Dict[str, float] = defaultdict(float)
+    ib_name_by_id: Dict[str, str] = {}
+    ib_by_season: Dict[str, Dict[str, Tuple[str, float]]] = {}
+    vsichni_url = urljoin(base_url, "?page=lide&kdo=vsichni")
+    uncached_vsichni = sum(
+        1 for sid, _ in all_seasons if not client.has_cache(f"{vsichni_url}#season={sid}")
+    )
+    logger.info(
+        "Collecting lifetime career IB (?page=lide&kdo=vsichni across %d seasons, %d uncached)...",
+        len(all_seasons),
+        uncached_vsichni,
+    )
+    seasons_parsed = 0
+    for idx, (season_id, season_label) in enumerate(all_seasons, start=1):
+        v_key = f"{vsichni_url}#season={season_id}"
+        if not client.has_cache(v_key):
+            set_season_url = urljoin(base_url, f"?page=season&set_season={season_id}")
+            if client.get_text(set_season_url, skip_cache=True) is None:
+                logger.warning("Failed to switch Greybox season to %s for IB — skipping.", season_label)
+                continue
+        v_html = client.get_text(vsichni_url, cache_key=v_key)
+        if not v_html:
+            continue
+        parsed_season_ib = parse_lide_vsichni_html(v_html)
+        ib_by_season[str(season_id)] = {
+            cid: (raw_name, val) for cid, (raw_name, val) in parsed_season_ib.items() if val > 0.0
+        }
+        for cid, (raw_name, val) in parsed_season_ib.items():
+            ib_sum_by_id[cid] += val
+            ib_name_by_id[cid] = raw_name
+        seasons_parsed += 1
+        if idx % 6 == 0 or idx == len(all_seasons):
+            logger.info("  ?page=lide&kdo=vsichni progress: %d/%d seasons...", idx, len(all_seasons))
+
+    ib_by_source_id: Dict[str, float] = {
+        cid: round(val, 3) for cid, val in ib_sum_by_id.items() if val > 0.0
+    }
+    ib_by_speaker: Dict[str, float] = {
+        ib_name_by_id[cid]: val for cid, val in ib_by_source_id.items() if cid in ib_name_by_id
+    }
+
+    # Cross-check summed seasonal IB against cached ?page=lide&kdo=ibody (ADK members, 0 live requests if cached)
+    reconciliation_note = ""
     ibody_url = urljoin(base_url, "?page=lide&kdo=ibody")
     ibody_html = client.get_text(ibody_url)
     if ibody_html:
-        parsed_ib = parse_lide_ibody_html(ibody_html)
-        for clovek_id, (raw_name, ib_val) in parsed_ib.items():
-            ib_by_source_id[clovek_id] = ib_val
-            ib_by_speaker[raw_name] = ib_val
-        logger.info("Parsed %d career IB totals from Greybox ?page=lide&kdo=ibody.", len(parsed_ib))
-    else:
-        logger.warning("Could not fetch Greybox career IB leaderboard (%s).", ibody_url)
+        ibody_map = parse_lide_ibody_html(ibody_html)
+        exact_matches = 0
+        mismatches = 0
+        for cid, (raw_name, adk_total) in ibody_map.items():
+            if cid in ib_by_source_id:
+                if abs(ib_by_source_id[cid] - adk_total) < 0.01:
+                    exact_matches += 1
+                else:
+                    mismatches += 1
+            else:
+                # Fallback if seasonal pages were partially unavailable
+                ib_by_source_id[cid] = round(adk_total, 3)
+                ib_by_speaker[raw_name] = round(adk_total, 3)
+        c3394_sum = ib_by_source_id.get("3394")
+        c3394_adk = ibody_map.get("3394", ("", None))[1]
+        reconciliation_note = (
+            f"clovek_id=3394 summed={c3394_sum} vs ibody={c3394_adk}; "
+            f"ADK cross-check: {exact_matches}/{len(ibody_map)} exact matches, {mismatches} diffs; "
+            f"total people with >0 IB (ADK+non-ADK): {len(ib_by_source_id)}"
+        )
+        logger.info("Career IB reconciliation: %s", reconciliation_note)
 
-    return tournaments, positions_by_speaker, ib_by_source_id, ib_by_speaker
+    return GreyboxScrapeResult(
+        tournaments=tournaments,
+        positions_by_speaker=positions_by_speaker,
+        positions_by_source_id=positions_by_source_id,
+        ib_by_source_id=ib_by_source_id,
+        ib_by_speaker=ib_by_speaker,
+        ib_by_season=ib_by_season,
+        pre_window_excluded_speakers=len(pre_window_ids),
+        ib_seasons_parsed=seasons_parsed,
+        ib_reconciliation_note=reconciliation_note,
+    )
+
+
+def scrape_greybox_incremental(
+    client: CachedHttpClient,
+    greybox_cfg: Dict[str, Any],
+    archive: Dict[str, Any],
+    *,
+    fetch_positions: bool = True,
+    refresh_active_season: bool = True,
+) -> GreyboxScrapeResult:
+    """Stateless-CI incremental Greybox refresh backed by archive_snapshot.
+
+    - Restores all archived Greybox tournaments, positions, and explicit per-season IB maps.
+    - Probes ONLY the active season (auto-detected latest season on ?page=season, or explicit
+      greybox_cfg['active_season']).
+    - Skips already-archived tournaments whose debate count has not increased (0 requests!).
+    - Fetches ?page=turnaj.kidy, ?page=turnaj, and ?page=clovek.debaty ONLY for newly added
+      or updated tournaments and their speakers.
+    - Refreshes ONLY greybox_ib_by_season[active_season_id] via ?page=lide&kdo=vsichni so
+      season rollovers (e.g. 2026/2027 -> 2027/2028) never drop or double-count IB.
+    """
+    from scraper.archive import deserialize_greybox_tournament, sum_ib_by_season
+
+    tournaments_by_id: Dict[str, TournamentData] = {
+        str(tid): deserialize_greybox_tournament(str(tid), t_obj)
+        for tid, t_obj in (archive.get("greybox_tournaments") or {}).items()
+    }
+    positions_by_source_id: Dict[str, Dict[str, int]] = {
+        str(cid): {str(p): int(c) for p, c in pmap.items()}
+        for cid, pmap in (archive.get("greybox_positions_by_source_id") or {}).items()
+    }
+    ib_by_season: Dict[str, Dict[str, Tuple[str, float]]] = {
+        str(sid): {
+            str(cid): (str(entry[0]), float(entry[1]))
+            for cid, entry in season_map.items()
+            if isinstance(entry, (list, tuple)) and len(entry) >= 2 and float(entry[1]) > 0.0
+        }
+        for sid, season_map in (archive.get("greybox_ib_by_season") or {}).items()
+    }
+
+    if not greybox_cfg.get("enabled", True):
+        ib_by_id, ib_by_spk = sum_ib_by_season(ib_by_season)
+        return GreyboxScrapeResult(
+            tournaments=list(tournaments_by_id.values()),
+            positions_by_source_id=positions_by_source_id,
+            ib_by_source_id=ib_by_id,
+            ib_by_speaker=ib_by_spk,
+            ib_by_season=ib_by_season,
+            ib_seasons_parsed=len(ib_by_season),
+        )
+
+    base_url = str(greybox_cfg.get("base_url", "https://statistiky.debatovani.cz/"))
+    if not base_url.endswith("/"):
+        base_url += "/"
+    fmt = str(greybox_cfg.get("format", "KP")).upper()
+
+    season_page_url = urljoin(base_url, "?page=season")
+    season_html = client.get_text(season_page_url, skip_cache=refresh_active_season)
+    active_season_label = ""
+    new_or_updated_count = 0
+
+    if not season_html:
+        logger.warning(
+            "Incremental Greybox: could not reach %s — preserving %d archived tournaments intact.",
+            season_page_url,
+            len(tournaments_by_id),
+        )
+    else:
+        all_seasons = parse_seasons_html(season_html)
+        active_spec = greybox_cfg.get("active_season") or "latest:1"
+        selected = _select_seasons(all_seasons, active_spec)
+        if not selected and all_seasons:
+            selected = [all_seasons[-1]]
+
+        for active_sid, active_label in selected:
+            active_season_label = active_label
+            logger.info(
+                "Incremental Greybox: probing active season %s (season_id=%s)...",
+                active_label,
+                active_sid,
+            )
+            set_season_url = urljoin(base_url, f"?page=season&set_season={active_sid}")
+            if client.get_text(set_season_url, skip_cache=True) is None:
+                logger.warning(
+                    "Incremental Greybox: failed switching to season %s — preserving archived data.",
+                    active_label,
+                )
+                continue
+
+            # 1. Refresh active-season IB table (replaces ONLY this season_id bucket -> rollover-safe!)
+            vsichni_url = urljoin(base_url, "?page=lide&kdo=vsichni")
+            v_html = client.get_text(vsichni_url, skip_cache=refresh_active_season)
+            if v_html:
+                parsed_active_ib = parse_lide_vsichni_html(v_html)
+                if parsed_active_ib:
+                    ib_by_season[str(active_sid)] = {
+                        cid: (raw_name, val)
+                        for cid, (raw_name, val) in parsed_active_ib.items()
+                        if val > 0.0
+                    }
+                    logger.info(
+                        "Incremental Greybox: refreshed active-season IB for %d speakers in %s.",
+                        len(ib_by_season[str(active_sid)]),
+                        active_label,
+                    )
+
+            # 2. Probe active-season tournaments and fetch ONLY new or updated tournaments
+            turnaje_url = urljoin(base_url, "?page=turnaje")
+            turnaje_html = client.get_text(turnaje_url, skip_cache=refresh_active_season)
+            if not turnaje_html:
+                continue
+
+            live_tournaments = parse_tournaments_html(turnaje_html)
+            pending_tournaments: List[Dict[str, Any]] = []
+            for t in live_tournaments:
+                if t["debates"] <= 0:
+                    continue
+                tid = str(t["id"])
+                existing = tournaments_by_id.get(tid)
+                if existing is not None and existing.greybox_debates_count >= t["debates"]:
+                    continue
+                t["season"] = active_label
+                t["season_id"] = active_sid
+                pending_tournaments.append(t)
+
+            logger.info(
+                "Incremental Greybox: %d/%d active-season tournaments need live refresh (%d unchanged archived).",
+                len(pending_tournaments),
+                sum(1 for t in live_tournaments if t["debates"] > 0),
+                sum(1 for t in live_tournaments if t["debates"] > 0) - len(pending_tournaments),
+            )
+
+            fresh_tournaments_by_id: Dict[str, TournamentData] = {}
+            fresh_speaker_ids: Dict[str, str] = {}
+            for t in pending_tournaments:
+                tid = str(t["id"])
+                kidy_url = urljoin(base_url, f"?page=turnaj.kidy&turnaj_id={tid}")
+                kidy_html = client.get_text(kidy_url, skip_cache=refresh_active_season)
+                if not kidy_html:
+                    continue
+                date_str = t["start_date"] or active_label[:4]
+                results = parse_tournament_kidy_html(
+                    kidy_html,
+                    tournament_name=t["name"],
+                    fmt=fmt,
+                    date_str=date_str,
+                )
+                if not results:
+                    continue
+                for r in results:
+                    if r.source_speaker_id and r.source_speaker_id not in fresh_speaker_ids:
+                        fresh_speaker_ids[r.source_speaker_id] = r.speaker_name
+
+                t_data = TournamentData(
+                    name=t["name"],
+                    format=fmt,
+                    date=date_str,
+                    source="greybox",
+                    results=results,
+                    greybox_turnaj_id=tid,
+                    greybox_season_id=str(active_sid),
+                    greybox_debates_count=int(t["debates"]),
+                )
+                fresh_tournaments_by_id[tid] = t_data
+
+            if fetch_positions and fresh_tournaments_by_id and fresh_speaker_ids:
+                debata_to_tournament: Dict[str, TournamentData] = {}
+                for tid, t_data in fresh_tournaments_by_id.items():
+                    turnaj_url = urljoin(base_url, f"?page=turnaj&turnaj_id={tid}")
+                    turnaj_html = client.get_text(turnaj_url, skip_cache=refresh_active_season)
+                    if not turnaj_html:
+                        continue
+                    for debata_id in parse_tournament_debate_ids(turnaj_html):
+                        debata_to_tournament[debata_id] = t_data
+
+                logger.info(
+                    "Incremental Greybox: fetching ?page=clovek.debaty for %d speakers across %d new/updated tournaments...",
+                    len(fresh_speaker_ids),
+                    len(fresh_tournaments_by_id),
+                )
+                for cid, raw_name in sorted(fresh_speaker_ids.items()):
+                    debaty_url = urljoin(base_url, f"?page=clovek.debaty&clovek_id={cid}")
+                    debaty_html = client.get_text(debaty_url, skip_cache=refresh_active_season)
+                    if not debaty_html:
+                        continue
+                    pos_counts = parse_clovek_debaty_positions(debaty_html)
+                    if pos_counts:
+                        positions_by_source_id[cid] = pos_counts
+                    linked_speeches, found_motions, warnings = parse_clovek_debaty_speeches(
+                        debaty_html,
+                        speaker_name=raw_name,
+                        debata_to_tournament=debata_to_tournament,
+                        fmt=fmt,
+                        source_speaker_id=cid,
+                    )
+                    for t_data, speech in linked_speeches:
+                        t_data.speeches.append(speech)
+                        if speech.motion_id and speech.motion_id in found_motions:
+                            t_data.motions[speech.motion_id] = found_motions[speech.motion_id]
+                    if warnings and linked_speeches:
+                        linked_speeches[0][0].unlinked_motion_warnings.extend(warnings)
+
+            for tid, t_data in fresh_tournaments_by_id.items():
+                tournaments_by_id[tid] = t_data
+                new_or_updated_count += 1
+
+    ib_by_source_id, ib_by_speaker = sum_ib_by_season(ib_by_season)
+    ordered_tournaments = [
+        tournaments_by_id[tid]
+        for tid in sorted(tournaments_by_id, key=lambda x: (int(x) if x.isdigit() else 0, x))
+    ]
+    return GreyboxScrapeResult(
+        tournaments=ordered_tournaments,
+        positions_by_speaker={},
+        positions_by_source_id=positions_by_source_id,
+        ib_by_source_id=ib_by_source_id,
+        ib_by_speaker=ib_by_speaker,
+        ib_by_season=ib_by_season,
+        ib_seasons_parsed=len(ib_by_season),
+        active_season_label=active_season_label,
+        new_or_updated_tournaments=new_or_updated_count,
+    )

@@ -52,6 +52,12 @@ def test_nickname_stripping_and_whitespace_collapsing():
     assert clean_display_name("Liam O'Brien") == "Liam O'Brien"
     assert normalize_name("Liam O'Brien") == "liam o brien"
 
+    # Tabbycat ESL/category trailing footnote markers must be stripped
+    assert clean_display_name("Petr Kosička*") == "Petr Kosička"
+    assert clean_display_name("Kryštof Olša * ") == "Kryštof Olša"
+    assert clean_display_name("Julie Domanská†‡") == "Julie Domanská"
+    assert pick_best_display_name(["Petr Kosička*", "Petr Kosicka"]) == "Petr Kosička"
+
 
 def test_pick_best_display_name_prefers_diacritics_and_mixed_case():
     variants = ["Krystof Olsa", "KRYŠTOF OLŠA", "Kryštof Olša", "krystof olsa"]

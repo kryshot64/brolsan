@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import csv
 import html
 import json
 import logging
 import re
 from collections import defaultdict
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import urljoin, urlparse
 
@@ -634,6 +636,261 @@ def extract_team_record_speeches(
     return speeches, discovered_motions, warnings
 
 
+def parse_manual_speaker_csv(
+    csv_path: Path,
+    *,
+    tournament_name: str,
+    fmt: str,
+    date_str: str,
+    motion_index: Optional[Dict[str, Any]] = None,
+) -> Tuple[List[SpeakerTournamentResult], List[SpeechRecord], List[str]]:
+    """Parse a manual Tabbycat/Sheets speaker tab CSV fallback with strict multi-table deduplication.
+
+    - Supports dynamic column positions (Rank, Name, Team, R1..R8, Avg, Num).
+    - Deduplicates repeated speakers across multi-table sheets (e.g. Overall + ESL + EFL) by
+      normalized (name, team), keeping the entry with the most speeches (or first on tie).
+    - Skips blank lines, repeated headers, and non-speaking rows (Num == 0 or Avg missing/'—').
+    - When motion_index is provided, links R1..Rn scores to unambiguously released single-motion rounds.
+    """
+    if not csv_path.is_file():
+        logger.warning("Manual speaker CSV not found: %s", csv_path)
+        return [], [], []
+
+    raw_rows = list(csv.reader(csv_path.read_text(encoding="utf-8-sig").splitlines()))
+    if not raw_rows:
+        return [], [], []
+
+    def _parse_float_str(val: str) -> Optional[float]:
+        s = (val or "").strip().replace(",", ".")
+        if not s or s in ("—", "-", "–", "N/A", "n/a"):
+            return None
+        try:
+            return float(s)
+        except ValueError:
+            return None
+
+    def _parse_int_str(val: str) -> Optional[int]:
+        m = _DIGITS_RE.search(val or "")
+        return int(m.group(0)) if m else None
+
+    def _locate_columns(hdr: List[str]) -> Optional[Dict[str, Any]]:
+        norm_hdr = [c.strip().lower() for c in hdr]
+        if "name" not in norm_hdr or "avg" not in norm_hdr:
+            return None
+        rank_i: Optional[int] = None
+        name_i: Optional[int] = None
+        team_i: Optional[int] = None
+        avg_i: Optional[int] = None
+        num_i: Optional[int] = None
+        round_cols: List[Tuple[int, str, int]] = []
+
+        for idx, col in enumerate(norm_hdr):
+            if col in ("rank", "rk") and rank_i is None:
+                rank_i = idx
+            elif col == "name" and name_i is None:
+                name_i = idx
+            elif col in ("team", "institution", "country") and team_i is None:
+                team_i = idx
+            elif col in ("avg", "average") and avg_i is None:
+                avg_i = idx
+            elif col in ("num", "speeches", "count") and num_i is None:
+                num_i = idx
+            else:
+                rm = _ROUND_COL_RE.match(col)
+                if rm:
+                    round_cols.append((idx, hdr[idx].strip().upper(), int(rm.group(1))))
+
+        if name_i is None or avg_i is None:
+            return None
+        return {
+            "rank_i": rank_i,
+            "name_i": name_i,
+            "team_i": team_i,
+            "avg_i": avg_i,
+            "num_i": num_i,
+            "round_cols": round_cols,
+        }
+
+    cols: Optional[Dict[str, Any]] = None
+    # Deduplicate by (normalize_name(name), normalize_name(team)) -> (SpeakerTournamentResult, [(round_label, seq, score)])
+    dedup_records: Dict[Tuple[str, str], Tuple[SpeakerTournamentResult, List[Tuple[str, int, float]]]] = {}
+    dedup_order: List[Tuple[str, str]] = []
+
+    for row in raw_rows:
+        if not row or not any(cell.strip() for cell in row):
+            continue
+        maybe_cols = _locate_columns(row)
+        if maybe_cols is not None:
+            cols = maybe_cols
+            continue
+        if cols is None:
+            continue
+
+        name_i = cols["name_i"]
+        avg_i = cols["avg_i"]
+        if len(row) <= max(name_i, avg_i):
+            continue
+
+        raw_name = row[name_i].strip()
+        if not raw_name or raw_name.lower() == "name":
+            continue
+
+        avg_val = _parse_float_str(row[avg_i])
+        if avg_val is None:
+            continue
+
+        team_i = cols["team_i"]
+        team_name = row[team_i].strip() if team_i is not None and team_i < len(row) and row[team_i].strip() else None
+
+        rank_i = cols["rank_i"]
+        rank_val = _parse_int_str(row[rank_i]) if rank_i is not None and rank_i < len(row) else None
+
+        round_scores: List[Tuple[str, int, float]] = []
+        for r_idx, r_label, r_seq in cols["round_cols"]:
+            if r_idx < len(row):
+                sc = _parse_float_str(row[r_idx])
+                if sc is not None:
+                    round_scores.append((r_label, r_seq, sc))
+
+        num_i = cols["num_i"]
+        speeches = 0
+        if num_i is not None and num_i < len(row):
+            num_val = _parse_float_str(row[num_i])
+            if num_val is not None:
+                speeches = int(round(num_val))
+        if speeches <= 0:
+            speeches = len(round_scores)
+        if speeches <= 0:
+            continue
+
+        dedup_key = (normalize_name(raw_name), normalize_name(team_name or ""))
+        if not dedup_key[0]:
+            continue
+
+        candidate = SpeakerTournamentResult(
+            speaker_name=raw_name,
+            tournament_name=tournament_name,
+            format=fmt,
+            date=date_str,
+            avg_score=avg_val,
+            speeches=speeches,
+            rank=rank_val,
+            source="tabbycat",
+            club_or_team=team_name,
+        )
+
+        if dedup_key not in dedup_records:
+            dedup_records[dedup_key] = (candidate, round_scores)
+            dedup_order.append(dedup_key)
+        else:
+            prev_res, prev_rounds = dedup_records[dedup_key]
+            # Keep whichever table entry has more recorded speeches/rounds (first wins on tie)
+            if (candidate.speeches, len(round_scores)) > (prev_res.speeches, len(prev_rounds)):
+                dedup_records[dedup_key] = (candidate, round_scores)
+
+    results = [dedup_records[k][0] for k in dedup_order]
+
+    # Link round-by-round scores to unambiguously released API v1 motions when available
+    speeches_out: List[SpeechRecord] = []
+    warnings: List[str] = []
+    if motion_index:
+        round_info_by_seq = motion_index.get("round_info_by_seq", {})
+        motions_by_round_seq = motion_index.get("motions_by_round_seq", {})
+        round_motion_id: Dict[int, Optional[str]] = {}
+        observed_seqs = sorted({seq for k in dedup_order for _, seq, _ in dedup_records[k][1]})
+        for seq in observed_seqs:
+            r_info = round_info_by_seq.get(seq)
+            r_motions = motions_by_round_seq.get(seq, [])
+            if r_info is not None and not r_info.get("motions_released", False):
+                round_motion_id[seq] = None
+                warnings.append(
+                    f"[UNLINKED_MOTION] {tournament_name} R{seq}: motions_released=False; setting motion_id=null."
+                )
+            elif len(r_motions) == 1:
+                round_motion_id[seq] = r_motions[0].motion_hash
+            elif len(r_motions) > 1:
+                round_motion_id[seq] = None
+                warnings.append(
+                    f"[UNLINKED_MOTION] {tournament_name} R{seq}: {len(r_motions)} motions in round "
+                    "(multi-motion/veto round on CSV fallback); setting motion_id=null."
+                )
+            else:
+                round_motion_id[seq] = None
+
+        for k in dedup_order:
+            res, round_scores = dedup_records[k]
+            for r_label, seq, sc in round_scores:
+                speeches_out.append(
+                    SpeechRecord(
+                        speaker_name=res.speaker_name,
+                        tournament_name=tournament_name,
+                        format=fmt,
+                        date=date_str,
+                        score=sc,
+                        motion_id=round_motion_id.get(seq),
+                        is_reply=False,
+                        round_label=r_label,
+                        source="tabbycat",
+                    )
+                )
+
+    return results, speeches_out, warnings
+
+
+def build_manual_motion_index(
+    manual_motions: Optional[Any],
+    *,
+    tournament_name: str,
+) -> Dict[str, Any]:
+    """Build a Tabbycat-compatible motion_index from explicit manual_motions config entries.
+
+    Each entry is a dict with:
+      - text (str): motion wording
+      - round (int | None): 1-based preliminary round number (links R1..Rn CSV scores), or None for outrounds
+      - infoslide (str | None): optional infoslide text
+    """
+    round_info_by_seq: Dict[int, Dict[str, Any]] = {}
+    round_seq_by_label: Dict[str, int] = {}
+    motions_by_hash: Dict[str, MotionRecord] = {}
+    motions_by_round_seq: Dict[int, List[MotionRecord]] = defaultdict(list)
+    motion_by_norm_text: Dict[str, MotionRecord] = {}
+
+    if isinstance(manual_motions, list):
+        for item in manual_motions:
+            if not isinstance(item, dict):
+                continue
+            raw_text = str(item.get("text") or "")
+            raw_info = str(item.get("infoslide") or "")
+            record = make_motion_record(raw_text, raw_info, source=f"tabbycat:{tournament_name}")
+            if record is None:
+                continue
+
+            if record.motion_hash in motions_by_hash:
+                record = motions_by_hash[record.motion_hash]
+            else:
+                motions_by_hash[record.motion_hash] = record
+
+            norm_text = normalize_motion_field(raw_text)
+            if norm_text:
+                motion_by_norm_text[norm_text] = record
+
+            r_seq = item.get("round")
+            if isinstance(r_seq, int) and r_seq > 0:
+                round_info_by_seq[r_seq] = {"seq": r_seq, "motions_released": True}
+                round_seq_by_label[f"r{r_seq}"] = r_seq
+                if record not in motions_by_round_seq[r_seq]:
+                    motions_by_round_seq[r_seq].append(record)
+
+    return {
+        "round_info_by_seq": round_info_by_seq,
+        "round_seq_by_label": round_seq_by_label,
+        "motions_by_hash": motions_by_hash,
+        "motions_by_round_seq": dict(motions_by_round_seq),
+        "motion_by_norm_text": motion_by_norm_text,
+        "motion_by_round_and_ref": {},
+    }
+
+
 def parse_special_event(raw_value: Any) -> Optional[str]:
     """Validate explicit special_event config ('wsdc' | 'eurosdc' | None); never guess from names."""
     if not isinstance(raw_value, str):
@@ -650,47 +907,88 @@ def scrape_tabbycat_tournament(
 ) -> Optional[TournamentData]:
     """Scrape one configured Tabbycat tournament (speaker tab, API v1 motions, and optional team records)."""
     name = str(source_cfg["name"])
-    url = str(source_cfg["url"])
+    raw_url = source_cfg.get("url")
+    url = str(raw_url).strip() if raw_url else ""
     fmt = str(source_cfg["format"]).upper()
     year = source_cfg.get("year")
     date_str = str(year) if year is not None else ""
     special_event = parse_special_event(source_cfg.get("special_event"))
+    manual_motions = source_cfg.get("manual_motions")
 
-    root_url = resolve_tabbycat_root(url)
-    parsed_root = urlparse(root_url)
-    origin = f"{parsed_root.scheme}://{parsed_root.netloc}"
-    speaker_tab_url = urljoin(root_url, "tab/speaker/")
+    tab_html: Optional[str] = None
+    speaker_tab_url = ""
+    origin = ""
+    if url:
+        root_url = resolve_tabbycat_root(url)
+        parsed_root = urlparse(root_url)
+        origin = f"{parsed_root.scheme}://{parsed_root.netloc}"
+        speaker_tab_url = urljoin(root_url, "tab/speaker/")
 
-    logger.info("Fetching Tabbycat %s speaker tab: %s", fmt, speaker_tab_url)
-    tab_html = client.get_text(speaker_tab_url)
-    if not tab_html:
-        logger.warning("Tabbycat speaker tab unavailable for '%s' (%s) — skipping.", name, speaker_tab_url)
-        return None
+        logger.info("Fetching Tabbycat %s speaker tab: %s", fmt, speaker_tab_url)
+        tab_html = client.get_text(speaker_tab_url)
 
-    results, team_urls = parse_speaker_tab_html(
-        tab_html,
-        tournament_name=name,
-        fmt=fmt,
-        date_str=date_str,
-        base_origin=origin,
-    )
+        # Fetch public Tabbycat REST API v1 motions + rounds metadata (for infoslides & release/veto checks)
+        api_base = resolve_tabbycat_api_base(root_url)
+        motions_json = client.get_json(f"{api_base}/motions")
+        rounds_json = client.get_json(f"{api_base}/rounds")
+        motion_index = build_tabbycat_motion_index(motions_json, rounds_json, tournament_name=name)
+    else:
+        motion_index = build_manual_motion_index(manual_motions, tournament_name=name)
+
+    # Merge explicit manual_motions when provided alongside or instead of API v1 motions
+    if url and manual_motions:
+        manual_idx = build_manual_motion_index(manual_motions, tournament_name=name)
+        motion_index["motions_by_hash"].update(manual_idx["motions_by_hash"])
+        for seq, m_list in manual_idx["motions_by_round_seq"].items():
+            if seq not in motion_index["motions_by_round_seq"]:
+                motion_index["motions_by_round_seq"][seq] = m_list
+                motion_index["round_info_by_seq"].setdefault(seq, {"seq": seq, "motions_released": True})
+
+    results: List[SpeakerTournamentResult] = []
+    team_urls: Set[str] = set()
+    used_manual_csv = False
+    manual_speeches: List[SpeechRecord] = []
+    manual_warnings: List[str] = []
+
+    if tab_html:
+        results, team_urls = parse_speaker_tab_html(
+            tab_html,
+            tournament_name=name,
+            fmt=fmt,
+            date_str=date_str,
+            base_origin=origin,
+        )
+
     if not results:
-        logger.warning("No speaker rows parsed for Tabbycat tournament '%s'.", name)
-        return None
+        manual_csv = source_cfg.get("manual_speaker_csv")
+        if manual_csv:
+            csv_path = Path(str(manual_csv))
+            logger.info(
+                "Live speaker tab unavailable for '%s' (%s) — deferring to manual CSV fallback: %s",
+                name,
+                speaker_tab_url,
+                csv_path,
+            )
+            results, manual_speeches, manual_warnings = parse_manual_speaker_csv(
+                csv_path,
+                tournament_name=name,
+                fmt=fmt,
+                date_str=date_str,
+                motion_index=motion_index,
+            )
+            used_manual_csv = bool(results)
 
-    # Fetch public Tabbycat REST API v1 motions + rounds metadata (for infoslides & release/veto checks)
-    api_base = resolve_tabbycat_api_base(root_url)
-    motions_json = client.get_json(f"{api_base}/motions")
-    rounds_json = client.get_json(f"{api_base}/rounds")
-    motion_index = build_tabbycat_motion_index(motions_json, rounds_json, tournament_name=name)
+    if not results:
+        logger.warning("Tabbycat speaker tab unavailable or empty for '%s' (%s) — skipping.", name, speaker_tab_url)
+        return None
 
     combined_positions: Dict[str, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
     combined_replies: Dict[str, List[float]] = defaultdict(list)
-    combined_speeches: List[SpeechRecord] = []
+    combined_speeches: List[SpeechRecord] = list(manual_speeches)
     combined_motions: Dict[str, MotionRecord] = dict(motion_index.get("motions_by_hash", {}))
-    unlinked_warnings: List[str] = []
+    unlinked_warnings: List[str] = list(manual_warnings)
 
-    if fetch_positions and team_urls:
+    if not used_manual_csv and fetch_positions and team_urls:
         logger.info(
             "Fetching %d Tabbycat team record pages for '%s' (positions, motions%s)...",
             len(team_urls),
@@ -753,7 +1051,7 @@ def scrape_tabbycat_tournament(
                             source="tabbycat",
                         )
                     )
-    else:
+    elif not used_manual_csv and tab_html:
         # --fast mode: extract round-by-round scores from speaker tab and link only unambiguous 1-motion rounds
         fast_speeches, fast_warnings = extract_speaker_tab_round_speeches(
             tab_html,
@@ -765,10 +1063,8 @@ def scrape_tabbycat_tournament(
         combined_speeches.extend(fast_speeches)
         unlinked_warnings.extend(fast_warnings)
 
-    # Keep only motions actually referenced by linked speeches in this tournament
-    referenced_hashes = {s.motion_id for s in combined_speeches if s.motion_id}
-    used_motions = {h: m for h, m in combined_motions.items() if h in referenced_hashes}
-
+    # Retain ALL debated motions from this tournament (prelims + outrounds) so motion topic
+    # analysis covers every motion debated across admitted tournaments.
     return TournamentData(
         name=name,
         format=fmt,
@@ -777,7 +1073,7 @@ def scrape_tabbycat_tournament(
         results=results,
         positions={spk: dict(pos_map) for spk, pos_map in combined_positions.items()},
         speeches=combined_speeches,
-        motions=used_motions,
+        motions=combined_motions,
         unlinked_motion_warnings=sorted(set(unlinked_warnings)),
         special_event=special_event,
     )

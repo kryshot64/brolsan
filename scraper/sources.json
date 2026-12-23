@@ -4,8 +4,38 @@
     "name": "Czech Debate League (Greybox)",
     "base_url": "https://statistiky.debatovani.cz/",
     "format": "KP",
-    "seasons": "all"
+    "seasons": "2010/2011-2026/2027"
   },
+  "name_disambiguation": {
+    "matej marek": "2991",
+    "charlotte mireya comstock": "3270"
+  },
+  "manual_special_events": [
+    {
+      "name": "WSDC 2022",
+      "year": 2022,
+      "special_event": "wsdc",
+      "speakers": [
+        "Adam Černička",
+        "Tomáš Galnor",
+        "Nicolas Ivanov",
+        "Václav Kuboň",
+        "Vojtěch Pokorný"
+      ]
+    },
+    {
+      "name": "WSDC 2021",
+      "year": 2021,
+      "special_event": "wsdc",
+      "speakers": [
+        "Adam Černička",
+        "Nicolas Ivanov",
+        "Matěj Marek",
+        "Barbora Pospíšilová",
+        "Viktor Říha"
+      ]
+    }
+  ],
   "tabbycat": [
     {
       "name": "WSDC 2026",
@@ -17,6 +47,355 @@
     {
       "name": "Zagreb Pre-EUDC 2025",
       "url": "https://zagrebpreeudc2025.calicotab.com/_/results/",
+      "format": "BP",
+      "year": 2025,
+      "special_event": null
+    },
+    {
+      "name": "Austrian Autumn Cup 2024",
+      "url": "https://brinatabby.calicotab.com/autumn2024/",
+      "format": "WSDC",
+      "year": 2024,
+      "special_event": null
+    },
+    {
+      "name": "European Schools Debating Championship 2025",
+      "url": "https://eurosdc25.calicotab.com/eurosdc-25/",
+      "format": "WSDC",
+      "year": 2025,
+      "special_event": "eurosdc"
+    },
+    {
+      "name": "Zimbabwe International World Schools Debating Championships 2026",
+      "url": "https://mace.calicotab.com/zimbabwewsdc2026/",
+      "format": "WSDC",
+      "year": 2026,
+      "special_event": null
+    },
+    {
+      "name": "Nordic Schools Debating Championships 2025",
+      "url": "https://nsdc25.calicotab.com/NordicSDC2025/",
+      "format": "WSDC",
+      "year": 2025,
+      "special_event": null
+    },
+    {
+      "name": "Western World Schools Debating Championships 2025",
+      "url": "https://westernhighschools.calicotab.com/westernwsdc2025/",
+      "format": "WSDC",
+      "year": 2025,
+      "special_event": null
+    },
+    {
+      "name": "Serbia World Schools Debating Championship 2024",
+      "url": "https://wsdc2024.calicotab.com/wsdc2024/",
+      "format": "WSDC",
+      "year": 2024,
+      "special_event": "wsdc",
+      "manual_speaker_csv": "scraper/manual_tabs/WSDC 2024 Tab - Speaker Tab.csv"
+    },
+    {
+      "name": "World Schools Debating Championships 2025",
+      "url": "https://wsdc2025.calicotab.com/_/",
+      "format": "WSDC",
+      "year": 2025,
+      "special_event": "wsdc",
+      "manual_speaker_csv": "scraper/manual_tabs/WSDC 2025 Tab - Speaker Tab.csv"
+    },
+    {
+      "name": "World Schools Debating Championships 2023",
+      "url": null,
+      "format": "WSDC",
+      "year": 2023,
+      "special_event": "wsdc",
+      "manual_speaker_csv": "scraper/manual_tabs/WSDC 2023 Tab - Speaker Rankings.csv",
+      "manual_motions": [
+        {
+          "round": 1,
+          "text": "This House believes that the World Bank Group should adopt a one-country-one-vote system"
+        },
+        {
+          "round": 2,
+          "text": "This House Supports the use of the nine planetary boundaries framework"
+        },
+        {
+          "round": 3,
+          "text": "This House Opposes internet gurus* selling their own products and services"
+        },
+        {
+          "round": 4,
+          "text": "This House believes that the feminist movement should promote the maximization of individual development and empowerment over solidarity among women"
+        },
+        {
+          "round": 5,
+          "text": "This House believes that African countries should recognise the sovereignty of Somaliland"
+        },
+        {
+          "round": 6,
+          "text": "This House Regrets the professionalisation of sports"
+        },
+        {
+          "round": 7,
+          "text": "This House Would replace agricultural companies with farmers' cooperatives"
+        },
+        {
+          "round": 8,
+          "text": "This House believes that developing countries should drop local languages in favor of a world language* as the primary medium of instruction in schools"
+        },
+        {
+          "round": null,
+          "label": "Partial double-octofinals",
+          "text": "This House Regrets depictions of veganism as trendy"
+        },
+        {
+          "round": null,
+          "label": "Octofinals",
+          "text": "This House believes that it is against the interest of organized religion to emphasize strict requirements for personal religious commitments (e.g. not being allowed to work on Sabbath, not eating during Ramadan, restraining from premarital relationships, etc.)"
+        },
+        {
+          "round": null,
+          "label": "Quarterfinals",
+          "text": "This House believes that offensive art should not be commissioned for public spaces (Museums, Parks, Squares, etc.)"
+        },
+        {
+          "round": null,
+          "label": "Semifinals",
+          "text": "This House believes that the LGBTQ+ community should actively embrace the nuclear family ideal"
+        },
+        {
+          "round": null,
+          "label": "Final",
+          "text": "This House Prefers a world ruled by a benevolent AI programmed to maximize utility by calculating the actions most guaranteed to reduce the greatest global suffering"
+        }
+      ]
+    },
+    {
+      "name": "International debate tournament Ljutomer 2026",
+      "url": "https://zip.calicotab.com/idtl2026/",
+      "format": "WSDC",
+      "year": 2026,
+      "special_event": null
+    },
+    {
+      "name": "Amsterdam Open 2023",
+      "url": "https://amsterdamopen.calicotab.com/AmsterdamOpen2023/",
+      "format": "BP",
+      "year": 2023,
+      "special_event": null
+    },
+    {
+      "name": "Budapest Open 2023",
+      "url": "https://bo2023.calicotab.com/bo2023/",
+      "format": "BP",
+      "year": 2023,
+      "special_event": null
+    },
+    {
+      "name": "Columbia World Schools Debating Championships 2025",
+      "url": "https://columbiawsdc2025.calicotab.com/columbiawsdc2025/",
+      "format": "WSDC",
+      "year": 2025,
+      "special_event": null
+    },
+    {
+      "name": "Cracow Schools Cup 2024",
+      "url": "https://cracowschools2024.calicotab.com/cracowschools2024/",
+      "format": "WSDC",
+      "year": 2024,
+      "special_event": null
+    },
+    {
+      "name": "Doxbridge Pre-WUDC 2022: So Long, and Thanks for All The Fish",
+      "url": "https://doxbridge-prewudc.calicotab.com/prewudc/",
+      "format": "BP",
+      "year": 2022,
+      "special_event": null
+    },
+    {
+      "name": "EurOpen 2026",
+      "url": "https://europen2026.calicotab.com/europen2026/",
+      "format": "WSDC",
+      "year": 2026,
+      "special_event": null
+    },
+    {
+      "name": "Imperial Online Open 2025",
+      "url": "https://imperialonlineopen2025.calicotab.com/imperialonlineopen2025/",
+      "format": "BP",
+      "year": 2025,
+      "special_event": null
+    },
+    {
+      "name": "Imperial Pre-WUDC Open 2025",
+      "url": "https://imperialprewudc.calicotab.com/imperialprewudc2025/",
+      "format": "BP",
+      "year": 2025,
+      "special_event": null
+    },
+    {
+      "name": "India WUDC Fundraiser",
+      "url": "https://indiawudcfundraiser.calicotab.com/_/",
+      "format": "BP",
+      "year": null,
+      "special_event": null
+    },
+    {
+      "name": "Nijmegen Open 2023",
+      "url": "https://nijmegen2023.calicotab.com/nijmegen2023/",
+      "format": "BP",
+      "year": 2023,
+      "special_event": null
+    },
+    {
+      "name": "Nordic Schools Debating Championship 2026",
+      "url": "https://nordicschools26.calicotab.com/nordicschools2026/",
+      "format": "WSDC",
+      "year": 2026,
+      "special_event": null
+    },
+    {
+      "name": "Nordic Schools Debating Championship",
+      "url": "https://nordicsdc2024.calicotab.com/nordicsdc2024/",
+      "format": "WSDC",
+      "year": 2024,
+      "special_event": null
+    },
+    {
+      "name": "Ottawa Open 2025",
+      "url": "https://ottawa27wudc.calicotab.com/ottawaopen2025/",
+      "format": "BP",
+      "year": 2025,
+      "special_event": null
+    },
+    {
+      "name": "Oxford Charity Open 2025",
+      "url": "https://oxfordcharity25.calicotab.com/_/",
+      "format": "BP",
+      "year": 2025,
+      "special_event": null
+    },
+    {
+      "name": "Oxford Intervarsity 2025",
+      "url": "https://oxfordiv2025.calicotab.com/_/",
+      "format": "BP",
+      "year": 2025,
+      "special_event": null
+    },
+    {
+      "name": "Oxford WSDC 2025",
+      "url": "https://oxfordwsdc2025.calicotab.com/2025/",
+      "format": "WSDC",
+      "year": 2025,
+      "special_event": null
+    },
+    {
+      "name": "Oxford Intervarsity 2024",
+      "url": "https://oxiv2024.calicotab.com/_/",
+      "format": "BP",
+      "year": 2024,
+      "special_event": null
+    },
+    {
+      "name": "Prague Debate Spring 2024",
+      "url": "https://pds2024.calicotab.com/pds2024/",
+      "format": "WSDC",
+      "year": 2024,
+      "special_event": null
+    },
+    {
+      "name": "Penn Online World Schools Debating Championship 2024",
+      "url": "https://pennwsdc2024.calicotab.com/pennwsdc2024/",
+      "format": "WSDC",
+      "year": 2024,
+      "special_event": null
+    },
+    {
+      "name": "Paris World Schools Championship 2023",
+      "url": "https://pwsc2023.calicotab.com/_/",
+      "format": "WSDC",
+      "year": 2023,
+      "special_event": null
+    },
+    {
+      "name": "Sofia Open 2022",
+      "url": "https://sofiaopen2022.calicotab.com/sofia2022/",
+      "format": "BP",
+      "year": 2022,
+      "special_event": null
+    },
+    {
+      "name": "St Andrews pre-EUDC 2025",
+      "url": "https://standrewspreeudc2025.calicotab.com/_/",
+      "format": "BP",
+      "year": 2025,
+      "special_event": null
+    },
+    {
+      "name": "Technion Open 2026",
+      "url": "https://technionopen26.calicotab.com/Technion26/",
+      "format": "BP",
+      "year": 2026,
+      "special_event": null
+    },
+    {
+      "name": "Thistle Cup 2026",
+      "url": "https://thistlecup.calicotab.com/thistlecup2026/",
+      "format": "WSDC",
+      "year": 2026,
+      "special_event": null
+    },
+    {
+      "name": "Thistle Cup Pre-WSDC 2024",
+      "url": "https://thistlecup2024.calicotab.com/thistlecup2024/",
+      "format": "WSDC",
+      "year": 2024,
+      "special_event": null
+    },
+    {
+      "name": "Uhuru Worlds 2025",
+      "url": "https://uhuru2025.calicotab.com/_/",
+      "format": "BP",
+      "year": 2025,
+      "special_event": null
+    },
+    {
+      "name": "Vienna IV 2026",
+      "url": "https://viennaiv2026.calicotab.com/_/",
+      "format": "BP",
+      "year": 2026,
+      "special_event": null
+    },
+    {
+      "name": "Vienna IV 2024",
+      "url": "https://viennaiv24.calicotab.com/viv24/",
+      "format": "BP",
+      "year": 2024,
+      "special_event": null
+    },
+    {
+      "name": "Pre-WUDC Vienna Online Open 2025",
+      "url": "https://viennaonline2025.calicotab.com/viennaonline025/",
+      "format": "BP",
+      "year": 2025,
+      "special_event": null
+    },
+    {
+      "name": "pre-WUDC Vienna Online Open",
+      "url": "https://viennaprewudc2024.calicotab.com/prewudcvoo2024/",
+      "format": "BP",
+      "year": 2024,
+      "special_event": null
+    },
+    {
+      "name": "Vocara Winter WSDC 2025",
+      "url": "https://vocara.calicotab.com/winterwsdc/",
+      "format": "WSDC",
+      "year": 2025,
+      "special_event": null
+    },
+    {
+      "name": "Zagreb Pre-WUDC 2025",
+      "url": "https://zagrebprewudc2025.calicotab.com/zagreb2025/",
       "format": "BP",
       "year": 2025,
       "special_event": null

@@ -3,19 +3,32 @@
 import math
 import pytest
 
-from scraper.merge import build_debaters_dataset
+from scraper.merge import (
+    build_debaters_dataset,
+    collect_greybox_matched_motion_hashes,
+    load_opt_out_rules,
+)
 from scraper.models import SpeakerTournamentResult, SpeechRecord, TournamentData
 from scraper.scoring import (
+    EUROSDC_EVENT_WEIGHT_MULT,
+    EUROSDC_EVENT_Z_BOOST,
     MIN_TOPIC_SPEECHES,
-    RATING_CEILING,
+    RATING_BASE,
     RATING_FLOOR,
+    RATING_SCALE,
     SHRINKAGE_PRIOR,
+    WSDC_EVENT_WEIGHT_MULT,
+    WSDC_EVENT_Z_BOOST,
     WSDC_REPLY_WEIGHT,
     aggregate_z_score,
     compute_debater_ratings,
     compute_debater_topic_suits,
+    compute_format_versatility_bonus,
     compute_ib_tier,
+    compute_inactivity_penalty,
+    compute_recency_multiplier,
     compute_special_stars,
+    compute_star_rating_bonus,
     compute_tournament_z_scores,
     z_to_fifa_rating,
 )
@@ -132,13 +145,67 @@ def test_bayesian_shrinkage_dampens_low_sample_size():
     assert z_to_fifa_rating(z_vet) > z_to_fifa_rating(z_new)
 
 
-def test_fifa_rating_mapping_and_clamping():
-    assert z_to_fifa_rating(0.0) == 72
-    assert z_to_fifa_rating(2.0) == 92
-    assert z_to_fifa_rating(2.7) == 99
-    assert z_to_fifa_rating(5.0) == RATING_CEILING  # clamped at 99
-    assert z_to_fifa_rating(-3.2) == RATING_FLOOR   # clamped at 40
-    assert z_to_fifa_rating(-10.0) == RATING_FLOOR  # clamped at 40
+def test_fifa_rating_mapping_breaks_100_and_clamps_floor():
+    assert z_to_fifa_rating(0.0) == int(round(RATING_BASE))  # 74
+    assert z_to_fifa_rating(1.0) == int(round(RATING_BASE + RATING_SCALE))  # 87
+    assert z_to_fifa_rating(2.0) == 100
+    assert z_to_fifa_rating(2.5) > 100  # 100+ bar is breakable (no 99 cap!)
+    assert z_to_fifa_rating(1.5, bonus=8.5) > 100
+    assert z_to_fifa_rating(-3.2) == RATING_FLOOR  # clamped at 40
+    assert z_to_fifa_rating(-10.0) == RATING_FLOOR
+
+
+def test_versatility_star_bonuses_wsdc_eurosdc_weights_and_goat_inactivity_mechanic():
+    # 1. Multi-format versatility edge: 3 formats > 2 formats > 1 format,
+    #    and smooth scaling rewards full experience (>=10 speeches) over tiny 1-tournament cameos
+    assert compute_format_versatility_bonus(3) > compute_format_versatility_bonus(2) > compute_format_versatility_bonus(1) == 0.0
+    assert compute_format_versatility_bonus(3, format_speech_counts=[70, 4, 5]) < compute_format_versatility_bonus(3, format_speech_counts=[70, 20, 20])
+    assert compute_format_versatility_bonus(3, format_speech_counts=[70, 20, 20]) == pytest.approx(5.5)
+
+    # 2. Star bonuses: WSDC stars scale linearly and override EuroSDC
+    assert compute_star_rating_bonus(0, 0) == 0.0
+    assert compute_star_rating_bonus(0, 2) == 1.5
+    assert compute_star_rating_bonus(1, 3) == 3.0
+    assert compute_star_rating_bonus(3, 0) == 9.0
+
+    # 3. Progressive inactivity decay starting immediately in 2025 (grace=0) vs. WSDC GOAT mechanic
+    assert compute_inactivity_penalty(2026, reference_year=2026, has_star=False) == 0.0
+    p_2025 = compute_inactivity_penalty(2025, reference_year=2026, has_star=False)
+    p_2024 = compute_inactivity_penalty(2024, reference_year=2026, has_star=False)
+    p_2020 = compute_inactivity_penalty(2020, reference_year=2026, has_star=False)
+    assert 0.0 < p_2025 < p_2024 < p_2020 <= 16.0
+    # GOAT mechanic: even 12 years inactive, a WSDC gold-starred debater has ZERO decay
+    assert compute_inactivity_penalty(2014, reference_year=2026, has_star=True) == 0.0
+
+    # 4. End-to-end comparison: WSDC/EuroSDC weight & prestige + 3-format bonus break 100,
+    #    while inactive KP-only and EuroSDC-only speakers fade and a retired WSDC GOAT does not!
+    kp_only_active = [
+        SpeakerTournamentResult("KPOnly", "DL", "KP", "2026", 82.0, 40, z_score=1.2)
+    ]
+    two_fmt_eurosdc = [
+        SpeakerTournamentResult("Euro", "DL", "KP", "2026", 82.0, 40, z_score=1.2),
+        SpeakerTournamentResult("Euro", "EuroSDC", "WSDC", "2026", 72.0, 6, z_score=0.4, special_event="eurosdc"),
+    ]
+    three_fmt_wsdc_goat = [
+        SpeakerTournamentResult("Goat", "DL", "KP", "2018", 82.0, 40, z_score=1.2),
+        SpeakerTournamentResult("Goat", "WSDC 1", "WSDC", "2018", 73.0, 12, z_score=0.6, special_event="wsdc"),
+        SpeakerTournamentResult("Goat", "BP", "BP", "2018", 80.0, 12, z_score=1.0),
+    ]
+
+    r_kp_active, _, _ = compute_debater_ratings(kp_only_active, last_active_year=2026, reference_year=2026)
+    r_kp_retired, _, _ = compute_debater_ratings(kp_only_active, last_active_year=2018, reference_year=2026)
+    r_euro_2026, _, _ = compute_debater_ratings(two_fmt_eurosdc, eurosdc_count=1, last_active_year=2026, reference_year=2026)
+    r_euro_2025, _, _ = compute_debater_ratings(two_fmt_eurosdc, eurosdc_count=1, last_active_year=2025, reference_year=2026)
+    r_goat_retired, _, _ = compute_debater_ratings(
+        three_fmt_wsdc_goat, wsdc_count=2, last_active_year=2018, reference_year=2026
+    )
+
+    assert WSDC_EVENT_WEIGHT_MULT > EUROSDC_EVENT_WEIGHT_MULT > 1.0
+    assert WSDC_EVENT_Z_BOOST > EUROSDC_EVENT_Z_BOOST > 0.0
+    assert r_kp_retired < r_kp_active  # retired KP-only decays
+    assert r_euro_2026 > r_kp_active   # active EuroSDC + 2-format versatility + star beats KP-only
+    assert r_euro_2025 < r_euro_2026   # EuroSDC-only feels the 2025 recency dropoff
+    assert r_goat_retired >= 100       # 3-format 2x WSDC GOAT breaks 100 and does NOT fade!
 
 
 def test_four_fifa_ratings_and_cross_source_merge():
@@ -513,4 +580,323 @@ def test_ib_lookup_prefers_exact_source_speaker_id_over_name_collision():
     jan = dataset["debaters"][0]
     assert jan["total_ib"] == pytest.approx(87.8)
     assert jan["ib_tier"] == "silver"
+
+
+def test_greybox_only_keeps_international_opponents_in_z_scores_but_strips_from_export():
+    kp = TournamentData(
+        name="Czech League 1",
+        format="KP",
+        date="2026-10-16",
+        source="greybox",
+        results=[
+            SpeakerTournamentResult(
+                "Kryštof Olša", "Czech League 1", "KP", "2026-10-16", 82.0, 4,
+                source="greybox", source_speaker_id="3619",
+            ),
+            SpeakerTournamentResult(
+                "Jan Novák", "Czech League 1", "KP", "2026-10-16", 74.0, 4,
+                source="greybox", source_speaker_id="4000",
+            ),
+        ],
+    )
+    # WSDC field: 1 Czech speaker (73.0) + 2 international opponents (71.0, 69.0) -> mean=71.0, std=sqrt(8/3)
+    wsdc = TournamentData(
+        name="WSDC 2026",
+        format="WSDC",
+        date="2026",
+        source="tabbycat",
+        special_event="wsdc",
+        results=[
+            SpeakerTournamentResult("Krystof Olsa", "WSDC 2026", "WSDC", "2026", 73.0, 6, source="tabbycat"),
+            SpeakerTournamentResult("International One", "WSDC 2026", "WSDC", "2026", 71.0, 6, source="tabbycat"),
+            SpeakerTournamentResult("International Two", "WSDC 2026", "WSDC", "2026", 69.0, 6, source="tabbycat"),
+        ],
+    )
+
+    dataset, _ = build_debaters_dataset([kp, wsdc], greybox_only=True)
+
+    # International opponents MUST be excluded from exported debaters.json
+    exported_names = {d["display_name"] for d in dataset["debaters"]}
+    assert exported_names == {"Kryštof Olša", "Jan Novák"}
+    assert dataset["_audit"]["excluded_non_greybox_speakers"] == 2
+
+    # Yet Kryštof's WSDC z-score MUST have been computed against all 3 speakers (not 0.0 from a 1-speaker field!)
+    krystof = next(d for d in dataset["debaters"] if d["id"] == "krystof-olsa")
+    expected_wsdc_z = 2.0 / math.sqrt(8.0 / 3.0)
+    wsdc_entry = next(t for t in krystof["recent_tournaments"] if t["name"] == "WSDC 2026")
+    assert wsdc_entry["z_score"] == pytest.approx(expected_wsdc_z, abs=1e-3)
+    assert krystof["wsdc_count"] == 1
+    assert krystof["last_active_year"] == 2026
+
+
+def test_collision_guard_blocks_over_4_year_span_and_duplicate_greybox_names():
+    # Old Greybox speaker active only in 2012-2014 + two distinct Greybox speakers both named "Jan Novotný"
+    kp_2014 = TournamentData(
+        name="DL 2014",
+        format="KP",
+        date="2014-03-10",
+        source="greybox",
+        results=[
+            SpeakerTournamentResult("Petr Starý", "DL 2014", "KP", "2014-03-10", 78.0, 4, source="greybox", source_speaker_id="101"),
+            SpeakerTournamentResult("Karel Mladý", "DL 2014", "KP", "2014-03-10", 74.0, 4, source="greybox", source_speaker_id="102"),
+        ],
+    )
+    kp_2025 = TournamentData(
+        name="DL 2025",
+        format="KP",
+        date="2025-10-15",
+        source="greybox",
+        results=[
+            SpeakerTournamentResult('Jan "Mensa" Novotný', "DL 2025", "KP", "2025-10-15", 80.0, 4, source="greybox", source_speaker_id="2317"),
+            SpeakerTournamentResult("Jan Novotný", "DL 2025", "KP", "2025-10-15", 76.0, 4, source="greybox", source_speaker_id="3559"),
+        ],
+    )
+    # Tabbycat 2026:
+    # - "Petr Stary" is 12 years after 2014 (> 4 years) -> MUST NOT auto-merge!
+    # - "Jan Novotny" matches 2 distinct Greybox profiles -> MUST NOT auto-merge!
+    tab_2026 = TournamentData(
+        name="WSDC 2026",
+        format="WSDC",
+        date="2026",
+        source="tabbycat",
+        special_event="wsdc",
+        results=[
+            SpeakerTournamentResult("Petr Stary", "WSDC 2026", "WSDC", "2026", 73.0, 6, source="tabbycat"),
+            SpeakerTournamentResult("Jan Novotny", "WSDC 2026", "WSDC", "2026", 72.0, 6, source="tabbycat"),
+        ],
+    )
+
+    dataset, warnings = build_debaters_dataset([kp_2014, kp_2025, tab_2026], greybox_only=True)
+    by_id = {d["id"]: d for d in dataset["debaters"]}
+
+    # Petr Starý stays KP-only (no WSDC merged, last_active_year=2014)
+    assert by_id["petr-stary"]["formats"] == ["KP"]
+    assert by_id["petr-stary"]["wsdc_count"] == 0
+    assert by_id["petr-stary"]["last_active_year"] == 2014
+
+    # Both Jan Novotný profiles stay distinct and neither gets WSDC merged
+    jan_profiles = [d for d in dataset["debaters"] if d["display_name"] == "Jan Novotný"]
+    assert len(jan_profiles) == 2
+    assert all(d["formats"] == ["KP"] and d["wsdc_count"] == 0 for d in jan_profiles)
+
+    joined = "\n".join(warnings)
+    assert "[COLLISION_CAREER_SPAN]" in joined
+    assert "[COLLISION_DUPLICATE_GREYBOX_NAME]" in joined
+    assert dataset["_audit"]["collision_warnings"] == 2
+
+
+def test_opt_out_txt_excludes_clovek_id_and_normalized_name_ignoring_comments(tmp_path):
+    opt_file = tmp_path / "opt_out.txt"
+    opt_file.write_text(
+        "# Comment line to ignore\n"
+        "\n"
+        "clovek_id:3619\n"
+        "   # Indented comment\n"
+        "julie domanska\n",
+        encoding="utf-8",
+    )
+    cids, names = load_opt_out_rules(txt_path=opt_file, json_path=tmp_path / "missing.json")
+    assert cids == {"3619"}
+    assert "julie domanska" in names
+
+    kp = TournamentData(
+        name="DL 2026",
+        format="KP",
+        date="2026-10-16",
+        source="greybox",
+        results=[
+            SpeakerTournamentResult("Kryštof Olša", "DL 2026", "KP", "2026-10-16", 83.0, 4, source="greybox", source_speaker_id="3619"),
+            SpeakerTournamentResult("Julie Domanská", "DL 2026", "KP", "2026-10-16", 80.0, 4, source="greybox", source_speaker_id="3538"),
+            SpeakerTournamentResult("Jonáš Houdek", "DL 2026", "KP", "2026-10-16", 79.0, 4, source="greybox", source_speaker_id="4393"),
+        ],
+    )
+    dataset, _ = build_debaters_dataset(
+        [kp],
+        opt_out_ids=names,
+        opt_out_clovek_ids=cids,
+        greybox_only=True,
+    )
+    assert [d["display_name"] for d in dataset["debaters"]] == ["Jonáš Houdek"]
+    assert dataset["_audit"]["excluded_opt_out_speakers"] == 2
+
+
+def test_collect_greybox_matched_motion_hashes_skips_non_greybox_tabbycat_rooms():
+    kp = TournamentData(
+        name="DL 2026",
+        format="KP",
+        date="2026-10-16",
+        source="greybox",
+        results=[
+            SpeakerTournamentResult("Kryštof Olša", "DL 2026", "KP", "2026-10-16", 83.0, 4, source="greybox", source_speaker_id="3619"),
+        ],
+        speeches=[
+            SpeechRecord("Kryštof Olša", "DL 2026", "KP", "2026-10-16", 83.0, motion_id="h_kp", source="greybox", source_speaker_id="3619"),
+        ],
+    )
+    wsdc = TournamentData(
+        name="WSDC 2026",
+        format="WSDC",
+        date="2026",
+        source="tabbycat",
+        results=[
+            SpeakerTournamentResult("Krystof Olsa", "WSDC 2026", "WSDC", "2026", 73.0, 4, source="tabbycat"),
+            SpeakerTournamentResult("International Only", "WSDC 2026", "WSDC", "2026", 71.0, 4, source="tabbycat"),
+        ],
+        speeches=[
+            SpeechRecord("Krystof Olsa", "WSDC 2026", "WSDC", "2026", 73.0, motion_id="h_tab_matched", source="tabbycat"),
+            SpeechRecord("International Only", "WSDC 2026", "WSDC", "2026", 71.0, motion_id="h_tab_unused", source="tabbycat"),
+        ],
+    )
+    matched, skipped = collect_greybox_matched_motion_hashes([kp, wsdc])
+    assert matched == {"h_kp", "h_tab_matched"}
+    assert skipped == {"h_tab_unused"}
+
+
+def test_name_disambiguation_pins_duplicate_greybox_name_without_loosening_guard():
+    kp = TournamentData(
+        name="DL 2024",
+        format="KP",
+        date="2024-03-24",
+        source="greybox",
+        results=[
+            SpeakerTournamentResult("Matěj Marek", "DL 2024", "KP", "2024-03-24", 82.0, 4, source="greybox", source_speaker_id="2991"),
+            SpeakerTournamentResult("Matěj Marek", "DL 2024", "KP", "2024-03-24", 77.0, 4, source="greybox", source_speaker_id="4224"),
+            SpeakerTournamentResult("Jan Novotný", "DL 2024", "KP", "2024-03-24", 79.0, 4, source="greybox", source_speaker_id="2317"),
+            SpeakerTournamentResult("Jan Novotný", "DL 2024", "KP", "2024-03-24", 75.0, 4, source="greybox", source_speaker_id="3559"),
+        ],
+    )
+    tab = TournamentData(
+        name="Prague Debate Spring 2024",
+        format="WSDC",
+        date="2024",
+        source="tabbycat",
+        results=[
+            SpeakerTournamentResult("Matej Marek", "Prague Debate Spring 2024", "WSDC", "2024", 73.0, 6, source="tabbycat"),
+            SpeakerTournamentResult("Jan Novotny", "Prague Debate Spring 2024", "WSDC", "2024", 71.0, 6, source="tabbycat"),
+        ],
+    )
+
+    dataset, warnings = build_debaters_dataset(
+        [kp, tab],
+        ib_by_source_id={"2991": 258.15, "4224": 49.6},
+        greybox_only=True,
+        name_disambiguation={"matej marek": "2991"},
+    )
+    mareks = [d for d in dataset["debaters"] if d["display_name"] == "Matěj Marek"]
+    open_gate = next(d for d in mareks if d["total_ib"] == pytest.approx(258.15))
+    kepler = next(d for d in mareks if d["total_ib"] == pytest.approx(49.6))
+
+    assert open_gate["formats"] == ["KP", "WSDC"]
+    assert kepler["formats"] == ["KP"]
+
+    # Unpinned duplicate name (Jan Novotný) MUST still be blocked by the collision guard!
+    jans = [d for d in dataset["debaters"] if d["display_name"] == "Jan Novotný"]
+    assert all(d["formats"] == ["KP"] for d in jans)
+    assert any("[COLLISION_DUPLICATE_GREYBOX_NAME]" in w and "Jan Novotny" in w for w in warnings)
+    assert not any("Matej Marek" in w for w in warnings)
+
+
+def test_name_disambiguation_supports_middle_name_alias_pin():
+    kp = TournamentData(
+        name="DL 2022",
+        format="KP",
+        date="2022-03-20",
+        source="greybox",
+        results=[
+            SpeakerTournamentResult("Charlotte Comstock", "DL 2022", "KP", "2022-03-20", 78.0, 4, source="greybox", source_speaker_id="3270"),
+        ],
+    )
+    wsdc = TournamentData(
+        name="WSDC 2023",
+        format="WSDC",
+        date="2023",
+        source="tabbycat",
+        special_event="wsdc",
+        results=[
+            SpeakerTournamentResult("Charlotte Mireya Comstock", "WSDC 2023", "WSDC", "2023", 71.28, 3, source="tabbycat"),
+        ],
+    )
+    dataset, _ = build_debaters_dataset(
+        [kp, wsdc],
+        greybox_only=True,
+        name_disambiguation={"charlotte mireya comstock": "3270"},
+    )
+    assert len(dataset["debaters"]) == 1
+    charlotte = dataset["debaters"][0]
+    assert charlotte["formats"] == ["KP", "WSDC"]
+    assert charlotte["wsdc_count"] == 1
+    assert charlotte["last_active_year"] == 2023
+
+
+def test_per_format_recency_weighting_reduces_novice_year_drag():
+    # Multiplier decays by 0.60 per year within a format and floors at 0.15
+    assert compute_recency_multiplier(2026, 2026) == pytest.approx(1.0)
+    assert compute_recency_multiplier(2025, 2026) == pytest.approx(0.60)
+    assert compute_recency_multiplier(2024, 2026) == pytest.approx(0.36)
+    assert compute_recency_multiplier(2020, 2026) == pytest.approx(0.15)
+
+    # A rising speaker (2021 novice at -0.5 -> 2026 peak at +1.8) must score much higher
+    # than an unweighted lifetime average (+0.65), and higher than a declining speaker with swapped years.
+    rising = [
+        SpeakerTournamentResult("Rising", "DL 2021", "KP", "2021-10-01", 72.0, 20, z_score=-0.5),
+        SpeakerTournamentResult("Rising", "DL 2026", "KP", "2026-10-01", 83.0, 20, z_score=1.8),
+    ]
+    declining = [
+        SpeakerTournamentResult("Declining", "DL 2021", "KP", "2021-10-01", 83.0, 20, z_score=1.8),
+        SpeakerTournamentResult("Declining", "DL 2026", "KP", "2026-10-01", 72.0, 20, z_score=-0.5),
+    ]
+    shrunk_rising, raw_rising = aggregate_z_score(rising)
+    shrunk_declining, raw_declining = aggregate_z_score(declining)
+    assert raw_rising > 1.3  # well above unweighted +0.65
+    assert shrunk_rising > shrunk_declining
+
+    # Format-relative: a retired KP veteran (2023 peak) who later enters 2025 BP keeps full 1.0 weight on 2023 KP!
+    retired_kp_then_bp = [
+        SpeakerTournamentResult("Vet", "DL 2023", "KP", "2023-04-01", 83.0, 20, z_score=1.5),
+        SpeakerTournamentResult("Vet", "BP 2025", "BP", "2025", 77.0, 5, z_score=0.2),
+    ]
+    _, raw_vet = aggregate_z_score(retired_kp_then_bp)
+    # 2023 KP weight=20*1.0, 2025 BP weight=5*1.0 -> exact (20*1.5 + 5*0.2)/25 = 1.24
+    assert raw_vet == pytest.approx(1.24)
+
+
+def test_manual_special_events_stack_distinct_wsdc_stars_and_respect_disambiguation():
+    kp = TournamentData(
+        name="DL 2022",
+        format="KP",
+        date="2022-03-20",
+        source="greybox",
+        results=[
+            SpeakerTournamentResult("Nicolas Ivanov", "DL 2022", "KP", "2022-03-20", 83.0, 4, source="greybox", source_speaker_id="2500"),
+            SpeakerTournamentResult("Matěj Marek", "DL 2022", "KP", "2022-03-20", 82.0, 4, source="greybox", source_speaker_id="2991"),
+            SpeakerTournamentResult("Matěj Marek", "DL 2022", "KP", "2024-03-20", 78.0, 4, source="greybox", source_speaker_id="4224"),
+        ],
+    )
+    wsdc_2023 = TournamentData(
+        name="WSDC 2023",
+        format="WSDC",
+        date="2023",
+        source="tabbycat",
+        special_event="wsdc",
+        results=[
+            SpeakerTournamentResult("Nicolas Ivanov", "WSDC 2023", "WSDC", "2023", 71.8, 8, source="tabbycat"),
+        ],
+    )
+    manual_events = [
+        {"name": "WSDC 2022", "year": 2022, "special_event": "wsdc", "speakers": ["Nicolas Ivanov"]},
+        {"name": "WSDC 2021", "year": 2021, "special_event": "wsdc", "speakers": ["Nicolas Ivanov", "Matej Marek", "Viktor Riha"]},
+    ]
+    dataset, _ = build_debaters_dataset(
+        [kp, wsdc_2023],
+        ib_by_source_id={"2500": 469.9, "2991": 258.15, "4224": 49.6},
+        greybox_only=True,
+        name_disambiguation={"matej marek": "2991"},
+        manual_special_events=manual_events,
+    )
+    by_ib = {d["total_ib"]: d for d in dataset["debaters"]}
+    # Nicolas gets WSDC 2021 + 2022 + 2023 = 3 distinct WSDC stars
+    assert by_ib[469.9]["wsdc_count"] == 3
+    # Open Gate Matěj Marek (2991) gets 1 WSDC star; Kepler (4224) gets 0
+    assert by_ib[258.15]["wsdc_count"] == 1
+    assert by_ib[49.6]["wsdc_count"] == 0
 

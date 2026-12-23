@@ -5,10 +5,12 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 from scraper.greybox import (
+    _select_seasons,
     parse_clovek_debaty_positions,
     parse_clovek_debaty_speeches,
     parse_clovek_total_ib,
     parse_lide_ibody_html,
+    parse_lide_vsichni_html,
     parse_seasons_html,
     parse_tournament_debate_ids,
     parse_tournament_kidy_html,
@@ -402,4 +404,76 @@ def test_parse_special_event_explicit_config_only():
     assert parse_special_event("") is None
     assert parse_special_event("wsdc_open") is None
     assert parse_special_event("eudc") is None
+
+
+def test_parse_lide_vsichni_includes_non_adk_and_season_range_selector():
+    vsichni_html = (
+        '<div id="mainbody"><table>'
+        "<tr><th>jméno</th><th>klub</th><th>člen ADK</th><th>IB</th></tr>"
+        '<tr class="inactive"><td><a href="./?page=clovek&amp;clovek_id=3357">Petr Kosička</a></td>'
+        "<td>Klub</td><td>ne</td><td> 35,500 </td></tr>"
+        '<tr><td><a href="./?page=clovek&amp;clovek_id=3394">Markéta Ambrozková</a></td>'
+        "<td>JCMM</td><td>ano</td><td>64.060</td></tr>"
+        '<tr class="inactive"><td><a href="./?page=clovek&amp;clovek_id=1480">Zero IB</a></td>'
+        "<td>Open Gate</td><td>ne</td><td></td></tr>"
+        "</table></div>"
+    )
+    parsed = parse_lide_vsichni_html(vsichni_html)
+    assert parsed == {
+        "3357": ("Petr Kosička", 35.5),
+        "3394": ("Markéta Ambrozková", 64.06),
+    }
+
+    seasons = [
+        ("9", "2009/2010"),
+        ("10", "2010/2011"),
+        ("25", "2025/2026"),
+        ("26", "2026/2027"),
+    ]
+    assert _select_seasons(seasons, "2010/2011-2026/2027") == [
+        ("10", "2010/2011"),
+        ("25", "2025/2026"),
+        ("26", "2026/2027"),
+    ]
+
+
+def test_manual_only_wsdc_csv_with_manual_motions_and_deduplication(tmp_path: Path):
+    csv_file = tmp_path / "wsdc2023.csv"
+    csv_file.write_text(
+        "Rank,Name,Team,R1,R2,Avg,Stdev,Num\n"
+        "89,Nicolas Ivanov,Czech Republic,70.5,72.0,71.25,0.75,2\n"
+        "244=,Zero Speaker,Canada,—,—,—,—,0\n"
+        "\n"
+        "Rank,Name,Team,R1,R2,Avg,Stdev,Num\n"
+        "1,Nicolas Ivanov,Czech Republic,70.5,72.0,71.25,0.75,2\n",
+        encoding="utf-8",
+    )
+    client = CachedHttpClient(cache_dir=tmp_path, use_cache=False, delay=0.0)
+    client.get_text = MagicMock(side_effect=AssertionError("Should not make HTTP calls when url is None"))
+    client.get_json = MagicMock(side_effect=AssertionError("Should not make HTTP calls when url is None"))
+
+    t = scrape_tabbycat_tournament(
+        client,
+        {
+            "name": "WSDC 2023",
+            "url": None,
+            "format": "WSDC",
+            "year": 2023,
+            "special_event": "wsdc",
+            "manual_speaker_csv": str(csv_file),
+            "manual_motions": [
+                {"round": 1, "text": "THBT the World Bank should reform"},
+                {"round": 2, "text": "THS nine planetary boundaries"},
+                {"round": None, "label": "Final", "text": "THP a benevolent AI"},
+            ],
+        },
+    )
+    assert t is not None
+    assert t.special_event == "wsdc"
+    assert len(t.results) == 1  # deduplicated + zero-speech skipped
+    assert t.results[0].speaker_name == "Nicolas Ivanov"
+    assert len(t.speeches) == 2
+    assert all(sp.motion_id is not None for sp in t.speeches)
+    # All 3 motions (2 prelims + 1 outround Final) retained for topic tagging
+    assert len(t.motions) == 3
 

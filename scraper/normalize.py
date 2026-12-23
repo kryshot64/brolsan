@@ -49,6 +49,7 @@ def clean_display_name(raw_name: str) -> str:
     cleaned = _DOUBLE_QUOTED_NICKNAME_RE.sub(" ", raw_name)
     cleaned = _SINGLE_QUOTED_NICKNAME_RE.sub(" ", cleaned)
     cleaned = _WHITESPACE_RE.sub(" ", cleaned).strip()
+    cleaned = cleaned.rstrip("*†‡ ").strip()
     if not cleaned:
         # Fallback if the entire input was inside quotes
         cleaned = _WHITESPACE_RE.sub(" ", raw_name.strip("\"'„“”«» ")).strip()

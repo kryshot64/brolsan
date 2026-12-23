@@ -1,0 +1,53 @@
+name: Deploy Frontend & Data to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'index.html'
+      - 'styles.css'
+      - 'app.js'
+      - 'card_canvas.js'
+      - 'ico.ico'
+      - 'CNAME'
+      - 'assets/**'
+      - 'data/debaters.json'
+      - 'data/motion_tags.json'
+  workflow_dispatch:
+
+jobs:
+  build_and_upload_pages:
+    name: Stage & upload Pages artifact
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Stage public static site files
+        run: python3 scraper/stage_pages.py --output _site
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy_pages:
+    name: Deploy to GitHub Pages
+    needs: build_and_upload_pages
+    runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages-deploy
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

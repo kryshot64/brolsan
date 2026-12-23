@@ -33,6 +33,7 @@ class SpeechRecord:
     is_reply: bool = False  # True for WSDC 30-40 reply speeches
     round_label: str = ""
     source: str = ""
+    source_speaker_id: Optional[str] = None
     speech_z: Optional[float] = None  # Tournament-normalized z-score for this speech
 
 
@@ -55,6 +56,7 @@ class SpeakerTournamentResult:
     z_score: Optional[float] = None
     substantive_z_score: Optional[float] = None
     reply_z_score: Optional[float] = None
+    special_event: Optional[str] = None
 
 
 @dataclass
@@ -76,3 +78,9 @@ class TournamentData:
     unlinked_motion_warnings: List[str] = field(default_factory=list)
     # Explicit special championship tag from sources.json: "wsdc", "eurosdc", or None
     special_event: Optional[str] = None
+    # True for archived Tabbycat tournaments whose full-field z_score & speech_z are already computed
+    pre_scored: bool = False
+    # Optional Greybox metadata used by --incremental archive diffing
+    greybox_turnaj_id: Optional[str] = None
+    greybox_season_id: Optional[str] = None
+    greybox_debates_count: int = 0
