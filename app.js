@@ -114,7 +114,7 @@
       strong_suits: [],
       weak_suits: [],
       recent_tournaments: [],
-      _demoCaption: "White border (IB null / <25) · 0 stars · 1st speaker",
+      _demoCaption: "Black / no border (IB null / <25) · 0 stars · 1st speaker",
     },
     {
       id: "demo-bronze-euro",
@@ -186,7 +186,43 @@
       strong_suits: [],
       weak_suits: [],
       recent_tournaments: [],
-      _demoCaption: "Glowing Ruby border (280.5 IB) · 4 golden stars (100+ GOAT) · 1st speaker",
+      _demoCaption: "Glowing Ruby 1-ring (280.5 IB) · 4 golden stars · 1st speaker",
+    },
+    {
+      id: "demo-ruby-2ring",
+      display_name: "Double Ruby",
+      overall_rating: 90,
+      format_ratings: { KP: 89, WSDC: null, BP: 76, RP: null },
+      formats: ["KP", "BP"],
+      wsdc_count: 0,
+      eurosdc_count: 0,
+      total_ib: 550.0,
+      ib_tier: "ruby",
+      positions_spoken: { A2: 24, N2: 22 },
+      stats: { KP: { rating: 89, avg_score: 83.2, z_score: 1.4, tournaments: 22, speeches: 96 } },
+      topic_stats: {},
+      strong_suits: [],
+      weak_suits: [],
+      recent_tournaments: [],
+      _demoCaption: "Glowing Ruby 2-ring (550.0 IB) · 0 stars · 2nd speaker",
+    },
+    {
+      id: "demo-ruby-3ring",
+      display_name: "Triple Ruby",
+      overall_rating: 96,
+      format_ratings: { KP: 94, WSDC: 91, BP: 88, RP: 90 },
+      formats: ["KP", "WSDC", "BP"],
+      wsdc_count: 2,
+      eurosdc_count: 0,
+      total_ib: 1252.5,
+      ib_tier: "ruby",
+      positions_spoken: { A1: 40, N1: 38 },
+      stats: { KP: { rating: 94, avg_score: 84.5, z_score: 1.8, tournaments: 48, speeches: 190 } },
+      topic_stats: {},
+      strong_suits: [],
+      weak_suits: [],
+      recent_tournaments: [],
+      _demoCaption: "Glowing Ruby 3-ring (1,252.5 IB) · 2 golden stars · 1st speaker",
     },
   ];
 
@@ -200,6 +236,8 @@
     isRevealing: false,
     revealedDebater: null,
     activeFormat: "ALL",
+    showLegacy: false,
+    legacyCutoffMs: 0,
     query: "",
     gateQuery: "",
     leaderboardPool: [],
@@ -215,6 +253,7 @@
     gatePrompt: document.getElementById("gate-prompt"),
     gateSearchInput: document.getElementById("gate-search-input"),
     gateSearchClear: document.getElementById("gate-search-clear"),
+    gateHint: document.getElementById("gate-hint"),
     gateResultsList: document.getElementById("gate-results-list"),
     packRevealOverlay: document.getElementById("pack-reveal-overlay"),
     packRevealMover: document.getElementById("pack-reveal-mover"),
@@ -231,6 +270,7 @@
     personalHero: document.getElementById("personal-hero"),
     leaderboardSection: document.getElementById("leaderboard-section"),
     leaderboardTitle: document.getElementById("leaderboard-title"),
+    showLegacyBtn: document.getElementById("show-legacy-btn"),
     leaderboardList: document.getElementById("leaderboard-list"),
     leaderboardFooter: document.getElementById("leaderboard-footer"),
     leaderboardMoreBtn: document.getElementById("leaderboard-more-btn"),
@@ -307,6 +347,54 @@
 
   let sampleStarCounter = 0;
 
+  function parseTournamentDateMs(dateStr, referenceYear) {
+    if (!dateStr) return 0;
+    const s = String(dateStr).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+      const ms = Date.parse(s.slice(0, 10) + "T00:00:00Z");
+      return Number.isFinite(ms) ? ms : 0;
+    }
+    const ym = s.match(/^(19\d{2}|20\d{2})/);
+    if (ym) {
+      const yr = parseInt(ym[1], 10);
+      // Year-only Tabbycat dates (e.g. "2026"): treat current reference year as active
+      const iso = yr >= referenceYear ? `${yr}-12-31T00:00:00Z` : `${yr}-07-01T00:00:00Z`;
+      const ms = Date.parse(iso);
+      return Number.isFinite(ms) ? ms : 0;
+    }
+    return 0;
+  }
+
+  function computeLastKpWsMs(debater, referenceYear) {
+    let best = 0;
+    for (const t of debater.recent_tournaments || []) {
+      if (t.format !== "KP" && t.format !== "WSDC") continue;
+      const ms = parseTournamentDateMs(t.date, referenceYear);
+      if (ms > best) best = ms;
+    }
+    return best;
+  }
+
+  function matchesDistinctTokenPrefixes(nameTokens, queryTokens) {
+    if (queryTokens.length > nameTokens.length) return false;
+    // Backtracking match so each query token consumes a distinct name token by prefix
+    // (e.g. "krystof o" requires "krystof..." + a DIFFERENT token starting with "o", not the 'o' inside "krystof")
+    const used = new Array(nameTokens.length).fill(false);
+    function dfs(qIdx) {
+      if (qIdx >= queryTokens.length) return true;
+      const qTok = queryTokens[qIdx];
+      for (let i = 0; i < nameTokens.length; i++) {
+        if (!used[i] && nameTokens[i].startsWith(qTok)) {
+          used[i] = true;
+          if (dfs(qIdx + 1)) return true;
+          used[i] = false;
+        }
+      }
+      return false;
+    }
+    return dfs(0);
+  }
+
   function renderGateResults() {
     if (!dom.gateResultsList) return;
     const raw = state.gateQuery || "";
@@ -315,20 +403,30 @@
       dom.gateSearchClear.classList.toggle("hidden", !raw);
     }
     if (!norm) {
+      if (dom.gateHint) dom.gateHint.classList.add("hidden");
       dom.gateResultsList.classList.add("hidden");
       dom.gateResultsList.innerHTML = "";
       return;
     }
 
     const queryTokens = norm.split(" ").filter(Boolean);
+    // Require typing into the surname (>= 2 tokens, e.g. "Kryštof O") before revealing whisper matches
+    if (queryTokens.length < 2) {
+      if (dom.gateHint) dom.gateHint.classList.remove("hidden");
+      dom.gateResultsList.classList.add("hidden");
+      dom.gateResultsList.innerHTML = "";
+      return;
+    }
+
+    if (dom.gateHint) dom.gateHint.classList.add("hidden");
+
     const matches = [];
     for (const d of state.debaters) {
-      const key = d._searchKey;
-      if (!queryTokens.every((tok) => key.includes(tok))) continue;
+      if (!matchesDistinctTokenPrefixes(d._tokens, queryTokens)) continue;
       let rankScore = 0;
-      if (key === norm) rankScore = 3;
-      else if (key.startsWith(norm)) rankScore = 2;
-      else if (d._tokens.some((t) => t.startsWith(queryTokens[0]))) rankScore = 1;
+      if (d._searchKey === norm) rankScore = 3;
+      else if (d._searchKey.startsWith(norm)) rankScore = 2;
+      else rankScore = 1;
       matches.push({ d, rankScore });
     }
     // Sort strictly by name match quality + alphabetical so scores/rankings cannot be inferred before reveal
@@ -622,11 +720,13 @@
       : "EuroSDC championship star";
 
     const icons = Array.from({ length: starDisplay.count }, (_, idx) => starSvg(idx)).join("");
-    return `<span class="row-stars star-kind-${starDisplay.kind}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${icons}</span>`;
+    const countClass = `stars-count-${Math.min(starDisplay.count, 4)}`;
+    return `<span class="row-stars star-kind-${starDisplay.kind} ${countClass}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${icons}</span>`;
   }
 
   function renderDebaterRow(d) {
     const tier = window.FifaCardRenderer.getTierKey(d.overall_rating);
+    const ibTier = window.FifaCardRenderer.getIbTier(d);
     const starDisplay = window.FifaCardRenderer.getStarDisplay(d);
     const rowStarsHtml = renderRowStars(starDisplay);
     const totals = totalCareerStats(d);
@@ -636,14 +736,14 @@
         : `${totals.speeches} speeches`;
 
     return `
-      <button type="button" class="result-row" data-open-debater="${escapeHtml(d.id)}" data-stars="${starDisplay.kind}:${starDisplay.count}">
+      <button type="button" class="result-row" data-open-debater="${escapeHtml(d.id)}" data-stars="${starDisplay.kind}:${starDisplay.count}" data-ib-tier="${ibTier}">
         <div class="result-left">
-          <span class="row-ovr tier-${tier} ${d.overall_rating >= 100 ? "ovr-triple" : ""}">${d.overall_rating}</span>
+          <span class="row-ovr tier-${tier} ib-border-${ibTier} ${d.overall_rating >= 100 ? "ovr-triple" : ""}">
+            ${rowStarsHtml}
+            <span class="row-ovr-val">${d.overall_rating}</span>
+          </span>
           <div class="sample-meta">
-            <div class="result-name-row">
-              <div class="result-name">${escapeHtml(d.display_name)}</div>
-              ${rowStarsHtml}
-            </div>
+            <div class="result-name">${escapeHtml(d.display_name)}</div>
             <div class="result-sub">${totals.tournaments} tournament${totals.tournaments === 1 ? "" : "s"} &middot; ${speechLabel}</div>
           </div>
         </div>
@@ -673,17 +773,23 @@
       }
     }
     if (dom.leaderboardStatus) {
+      const scopeLabel = state.showLegacy
+        ? "Gold & Silver crests"
+        : "active Gold & Silver crests";
       dom.leaderboardStatus.textContent = hasMore
-        ? `Showing ${shown} of ${total} Gold & Silver crests`
-        : `Showing all ${total} Gold & Silver crests`;
+        ? `Showing ${shown} of ${total} ${scopeLabel}`
+        : `Showing all ${total} ${scopeLabel}`;
     }
   }
 
   function renderLeaderboard(reset = true) {
-    // Exclude bronze-tier crests (< 75) from the Top rated leaderboard
-    const eligible = filterByFormat(state.debaters).filter(
-      (d) => window.FifaCardRenderer.getTierKey(d.overall_rating) !== "bronze"
-    );
+    // Exclude bronze-tier crests (< 75) from Top rated;
+    // by default hide legacy debaters without a KP or WSDC debate within the past year until showLegacy is toggled on
+    const eligible = filterByFormat(state.debaters).filter((d) => {
+      if (window.FifaCardRenderer.getTierKey(d.overall_rating) === "bronze") return false;
+      if (!state.showLegacy && d._lastKpWsMs < state.legacyCutoffMs) return false;
+      return true;
+    });
     state.leaderboardPool = eligible;
     if (reset) {
       state.leaderboardShown = SITE_CONFIG.leaderboardLimit;
@@ -693,7 +799,7 @@
       state.activeFormat === "ALL" ? "Top rated" : `Top rated · ${state.activeFormat}`;
 
     if (eligible.length === 0) {
-      dom.leaderboardList.innerHTML = `<div class="empty-state-box">No Gold or Silver crests found for ${escapeHtml(state.activeFormat)}.</div>`;
+      dom.leaderboardList.innerHTML = `<div class="empty-state-box">No ${state.showLegacy ? "" : "active "}Gold or Silver crests found for ${escapeHtml(state.activeFormat)}.</div>`;
       updateLeaderboardFooter();
       return;
     }
@@ -982,9 +1088,10 @@
     const renderer = window.FifaCardRenderer;
     const tier = renderer.getTierKey(debater.overall_rating || 0);
     const ibTier = renderer.getIbTier(debater);
+    const rubyRings = ibTier === "ruby" ? Math.max(1, renderer.getRubyRingCount(debater)) : 1;
     const role = renderer.getSpeakerRole(debater);
     const starDisplay = renderer.getStarDisplay(debater);
-    const borderPaths = renderer.buildBorderPathsSvg(role);
+    const borderRingSpecs = renderer.buildBorderRingSpecs(role, rubyRings, ibTier);
     const shieldFillPath = renderer.buildFullCrestPathSvg();
     const initials = renderer.getInitials(debater.display_name);
     const fr = debater.format_ratings || {};
@@ -1005,23 +1112,34 @@
         : `<stop offset="0%" stop-color="#fde0c2"/><stop offset="32%" stop-color="#d6925c"/><stop offset="68%" stop-color="#9d5b2b"/><stop offset="100%" stop-color="#5b2d0e"/>`;
 
     const ibStyle = renderer.IB_BORDER_STYLES[ibTier] || renderer.IB_BORDER_STYLES.white;
-    const borderSvgPaths = borderPaths
-      .map(
-        (d) =>
-          `<path d="${d}" class="shield-border-halo" style="stroke:${ibStyle.halo}" />` +
-          `<path d="${d}" class="shield-border-stroke" style="stroke:${ibStyle.stroke}" />` +
-          `<path d="${d}" class="shield-border-highlight" style="stroke:${ibStyle.highlight}" />`
+    const isRuby = ibTier === "ruby";
+    const auraSvg = isRuby ? renderer.buildRubyAuraSvg(uid, role, rubyRings) : "";
+
+    // Render outermost ring first -> innermost primary ring last so outer halos never cover inner rings
+    const borderSvgPaths = [...borderRingSpecs]
+      .reverse()
+      .flatMap((spec) =>
+        spec.paths.map(
+          (d) =>
+            `<path d="${d}" class="shield-border-halo" style="stroke:${ibStyle.halo};stroke-width:${spec.haloWidth}" />` +
+            `<path d="${d}" class="shield-border-stroke" style="stroke:${ibStyle.stroke};stroke-width:${spec.strokeWidth}" />` +
+            `<path d="${d}" class="shield-border-highlight" style="stroke:${ibStyle.highlight};stroke-width:${spec.highlightWidth}" />`
+        )
       )
       .join("");
 
-    const starsSvg = renderer.buildStarsSvg(starDisplay, uid);
+    // Stars stay fixed at standard height and sit ON TOP of outer Ruby rings
+    const starsSvg = renderer.buildStarsSvg(starDisplay, uid, 0);
     const viewBox = renderer.SVG_VIEWBOX;
 
     const noStarsClass = starDisplay.count === 0 ? "no-stars" : "has-stars";
+    const wrapperRubyClass = isRuby ? `has-ruby-rings-${rubyRings}` : "";
+    const auraClass = isRuby ? `ruby-aura-${rubyRings}` : "";
 
     return `
-      <div class="fifa-shield-wrapper">
-        <div class="fifa-shield tier-${tier} ib-tier-${ibTier} role-${role} ${noStarsClass}" data-speaker-role="${role}" data-ib-tier="${ibTier}" data-stars="${starDisplay.kind}:${starDisplay.count}">
+      <div class="fifa-shield-wrapper ${wrapperRubyClass}">
+        <div class="fifa-shield tier-${tier} ib-tier-${ibTier} ruby-rings-${rubyRings} role-${role} ${noStarsClass}" data-speaker-role="${role}" data-ib-tier="${ibTier}" data-ruby-rings="${rubyRings}" data-stars="${starDisplay.kind}:${starDisplay.count}">
+          ${auraSvg ? `<svg class="shield-aura-svg ${auraClass}" viewBox="${viewBox}" aria-hidden="true">${auraSvg}</svg>` : ""}
           <svg class="shield-base-svg" viewBox="${viewBox}" aria-hidden="true">
             <defs>
               <linearGradient id="${gradId}" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -1037,7 +1155,7 @@
               <polygon points="396,412 720,274 720,706 130,931" fill="rgba(255,255,255,0.12)" />
             </g>
           </svg>
-          <svg class="shield-border-svg ib-glow-${ibTier}" viewBox="${viewBox}" aria-hidden="true">
+          <svg class="shield-border-svg ib-glow-${ibTier} ${auraClass}" viewBox="${viewBox}" aria-hidden="true">
             ${borderSvgPaths}
           </svg>
           ${starsSvg ? `<svg class="shield-stars-svg star-glow-${starDisplay.kind}" viewBox="${viewBox}" aria-hidden="true">${starsSvg}</svg>` : ""}
@@ -1306,6 +1424,10 @@
       zoom: parseFloat(dom.photoZoom.value) || 1.05,
       offsetY: parseFloat(dom.photoOffsetY.value) || -0.04,
     });
+    const wrap = document.getElementById("reveal-card-wrap");
+    if (wrap && dom.cardCanvas.width && dom.cardCanvas.height) {
+      wrap.style.aspectRatio = `${dom.cardCanvas.width} / ${dom.cardCanvas.height}`;
+    }
   }
 
   function triggerRevealAnimation() {
@@ -1388,6 +1510,15 @@
         } else {
           updateView();
         }
+      });
+    }
+
+    if (dom.showLegacyBtn) {
+      dom.showLegacyBtn.addEventListener("click", () => {
+        state.showLegacy = !state.showLegacy;
+        dom.showLegacyBtn.classList.toggle("active", state.showLegacy);
+        dom.showLegacyBtn.setAttribute("aria-pressed", String(state.showLegacy));
+        renderLeaderboard(true);
       });
     }
 
@@ -1512,11 +1643,17 @@
       }
       const data = await resp.json();
       state.dataset = data;
+      const genMs = data.generated_at ? Date.parse(data.generated_at) : Date.now();
+      const refMs = Number.isFinite(genMs) ? genMs : Date.now();
+      const refYear = new Date(refMs).getUTCFullYear();
+      state.legacyCutoffMs = refMs - 365 * 24 * 60 * 60 * 1000;
+
       state.debaters = (data.debaters || []).map((d) => {
         const searchKey = normalizeSearch(d.display_name);
         return Object.assign({}, d, {
           _searchKey: searchKey,
           _tokens: searchKey.split(" ").filter(Boolean),
+          _lastKpWsMs: computeLastKpWsMs(d, refYear),
         });
       });
       state.byId = new Map(state.debaters.map((d) => [d.id, d]));

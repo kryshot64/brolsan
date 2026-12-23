@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Inter:wght@600&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=8" />
 </head>
 <body class="gate-locked">
   <!-- Initial Identity Gate & Pack Reveal Stage -->
@@ -39,6 +39,7 @@
           />
           <button type="button" id="gate-search-clear" class="search-clear hidden" aria-label="Clear name">&times;</button>
         </div>
+        <div id="gate-hint" class="gate-hint hidden">Keep typing your surname...</div>
         <div id="gate-results-list" class="gate-results-list hidden" role="listbox" aria-label="Matching debaters"></div>
       </div>
     </div>
@@ -115,6 +116,16 @@
       <div id="leaderboard-section" class="leaderboard-section">
         <div class="section-header leaderboard-header">
           <h2 class="section-title-sm" id="leaderboard-title">Top rated</h2>
+          <button
+            type="button"
+            id="show-legacy-btn"
+            class="legacy-dot-toggle"
+            aria-pressed="false"
+            title="Include debaters without KP or WSDC debates in the past year"
+          >
+            <span class="legacy-dot" aria-hidden="true"></span>
+            <span>Show legacy debaters</span>
+          </button>
         </div>
         <div id="leaderboard-list" class="results-list"></div>
         <div id="leaderboard-footer" class="leaderboard-footer hidden">
@@ -184,7 +195,7 @@
         <div class="method-block">
           <h3>Rating scale, versatility, stars &amp; GOAT mechanic</h3>
           <p>
-            Tournament z-scores are speech-weighted with per-format exponential recency weighting (<code>0.60</code> per year relative to a speaker's latest active year in that format, floored at <code>0.15</code>) and shrunk toward <code>0.0</code> (<code>&Sigma;(w&middot;z) / (&Sigma;w + 5)</code>), then mapped via <code>round(74 + 13 &middot; z)</code> with a floor at <code>40</code> and <strong>no 99 cap</strong> so exceptional debaters can break <code>100</code>. <strong>WSDC</strong> (<code>5&times;</code> weight, <code>+1.10&sigma;</code> field prestige) and <strong>EuroSDC</strong> (<code>3&times;</code> weight, <code>+0.65&sigma;</code> prestige) count far higher than domestic rounds. Competing across <code>2</code> formats adds up to <code>+2.5</code> and all <code>3</code> formats adds up to <code>+5.5</code> (ramping smoothly to 10 speeches per additional format); championship stars add <code>+3</code> per WSDC star (or <code>+1.5</code> for EuroSDC). Inactive debaters without a WSDC gold star regress progressively each inactive year (up to <code>&minus;16</code>), while <strong>WSDC gold-starred debaters never fade (GOAT mechanic)</strong>. Unspoken formats or replies are excluded and shown as <code>??</code>. Border splits show primary speaking role (continuous: 1st, halves: 2nd, thirds: 3rd), colored by lifetime Czech IB: White (<code>&lt; 25</code>), Bronze (<code>25–49.99</code>), Silver (<code>50–99.99</code>), Gold (<code>100–249.99</code>), Ruby (<code>&ge; 250</code>).
+            Tournament z-scores are speech-weighted with per-format exponential recency weighting (<code>0.60</code> per year relative to a speaker's latest active year in that format, floored at <code>0.15</code>) and shrunk toward <code>0.0</code> (<code>&Sigma;(w&middot;z) / (&Sigma;w + 5)</code>), then mapped via <code>round(74 + 13 &middot; z)</code> with a floor at <code>40</code> and <strong>no 99 cap</strong> so exceptional debaters can break <code>100</code>. <strong>WSDC</strong> (<code>5&times;</code> weight, <code>+1.10&sigma;</code> field prestige) and <strong>EuroSDC</strong> (<code>3&times;</code> weight, <code>+0.65&sigma;</code> prestige) count far higher than domestic rounds. Competing across <code>2</code> formats adds up to <code>+2.5</code> and all <code>3</code> formats adds up to <code>+5.5</code> (ramping smoothly to 10 speeches per additional format); championship stars add <code>+3</code> per WSDC star (or <code>+1.5</code> for EuroSDC). Inactive debaters without a WSDC gold star regress progressively each inactive year (up to <code>&minus;16</code>), while <strong>WSDC gold-starred debaters never fade (GOAT mechanic)</strong>. Unspoken formats or replies are excluded and shown as <code>??</code>. Border splits show primary speaking role (continuous: 1st, halves: 2nd, thirds: 3rd), colored by lifetime Czech IB: None / black (<code>&lt; 25</code>), Bronze (<code>25–49.99</code>), Silver (<code>50–99.99</code>), Gold (<code>100–249.99</code>), Ruby (<code>250–499.99</code>: 1 ring, <code>500–999.99</code>: 2 rings, <code>&ge; 1000</code>: 3 rings).
           </p>
         </div>
         <div class="method-block">
@@ -249,7 +260,7 @@
         <div id="card-step-reveal" class="card-step hidden">
           <div class="reveal-stage" id="reveal-stage">
             <div class="reveal-card-wrap" id="reveal-card-wrap">
-              <canvas id="fifa-card-canvas" width="832" height="1196" aria-label="Rendered debater crest"></canvas>
+              <canvas id="fifa-card-canvas" width="856" height="1240" aria-label="Rendered debater crest"></canvas>
             </div>
           </div>
 
@@ -270,7 +281,7 @@
     </div>
   </div>
 
-  <script src="./card_canvas.js" defer></script>
-  <script src="./app.js" defer></script>
+  <script src="./card_canvas.js?v=8" defer></script>
+  <script src="./app.js?v=8" defer></script>
 </body>
 </html>

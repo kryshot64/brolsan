@@ -152,6 +152,12 @@ body.reveal-staging.reveal-chrome-in .site-footer {
   background: var(--bg);
 }
 
+.gate-hint {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 .gate-results-list {
   margin-top: 10px;
   background: var(--bg);
@@ -779,6 +785,50 @@ input:focus-visible {
 
 .leaderboard-header {
   margin-top: 32px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.legacy-dot-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 0;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.14s ease;
+}
+
+.legacy-dot-toggle:hover {
+  color: var(--text);
+}
+
+.legacy-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-muted);
+  background: transparent;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.legacy-dot-toggle:hover .legacy-dot {
+  border-color: var(--text-secondary);
+}
+
+.legacy-dot-toggle.active {
+  color: var(--brand-blue);
+}
+
+.legacy-dot-toggle.active .legacy-dot {
+  border-color: var(--brand-blue);
+  background: var(--brand-blue);
 }
 
 /* Featured Cards */
@@ -1017,7 +1067,7 @@ input:focus-visible {
   background: transparent;
   border: none;
   border-bottom: 1px solid var(--hairline);
-  padding: 12px 16px;
+  padding: 14px 16px;
   color: var(--text);
   cursor: pointer;
   display: flex;
@@ -1038,33 +1088,57 @@ input:focus-visible {
 .result-left {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   min-width: 0;
 }
 
+/* Small U-shaped shield in Top Rated / search rows with IB border & top-edge stars */
 .row-ovr {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-control);
+  position: relative;
+  overflow: visible;
+  width: 38px;
+  height: 42px;
+  border-radius: 6px 6px 19px 19px;
+  border: 2px solid #090c12;
   display: grid;
   place-items: center;
-  font-family: var(--font-mono);
+  padding-top: 2px;
+  font-family: var(--font-crest);
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  font-size: 15px;
+  font-weight: 900;
+  font-size: 16px;
+  line-height: 1;
   flex-shrink: 0;
 }
 
 .row-ovr.ovr-triple {
-  font-size: 13px;
+  font-size: 13.5px;
   letter-spacing: -0.04em;
 }
 
-.result-name-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
+.row-ovr.ib-border-white {
+  border-color: #090c12;
+  box-shadow: none;
+}
+
+.row-ovr.ib-border-bronze {
+  border-color: #d97742;
+  box-shadow: 0 0 4px rgba(217, 119, 66, 0.34);
+}
+
+.row-ovr.ib-border-silver {
+  border-color: #d6e2f0;
+  box-shadow: 0 0 6px rgba(203, 213, 225, 0.48);
+}
+
+.row-ovr.ib-border-gold {
+  border-color: #ffd53d;
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.75);
+}
+
+.row-ovr.ib-border-ruby {
+  border-color: #ff2957;
+  box-shadow: 0 0 9px rgba(255, 41, 87, 0.8);
 }
 
 .result-name {
@@ -1079,20 +1153,45 @@ input:focus-visible {
 }
 
 .row-stars {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -62%);
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
+  justify-content: center;
+  gap: 1px;
+  pointer-events: none;
+  z-index: 3;
 }
 
 .row-star-icon {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   display: block;
 }
 
+.row-stars.stars-count-2 .row-star-icon {
+  width: 11px;
+  height: 11px;
+}
+
+.row-stars.stars-count-3 .row-star-icon {
+  width: 10.5px;
+  height: 10.5px;
+}
+
+.row-stars.stars-count-4 {
+  gap: 0;
+}
+
+.row-stars.stars-count-4 .row-star-icon {
+  width: 9.5px;
+  height: 9.5px;
+}
+
 .row-stars.star-kind-gold {
-  filter: drop-shadow(0 1px 4px rgba(250, 204, 21, 0.9));
+  filter: drop-shadow(0 1px 4px rgba(250, 204, 21, 0.92));
 }
 
 .row-stars.star-kind-silver {
@@ -1155,7 +1254,7 @@ input:focus-visible {
 
 .profile-layout {
   display: grid;
-  grid-template-columns: 308px minmax(0, 1fr);
+  grid-template-columns: 332px minmax(0, 1fr);
   gap: 28px;
   align-items: start;
 }
@@ -1166,7 +1265,7 @@ input:focus-visible {
   flex-direction: column;
   align-items: center;
   gap: 12px;
-  padding: 16px 12px;
+  padding: 24px 20px;
   background: var(--bg-panel);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-outer);
@@ -1179,10 +1278,20 @@ input:focus-visible {
   overflow: visible;
 }
 
+.fifa-shield-wrapper.has-ruby-rings-2 {
+  max-width: 256px;
+  margin: 14px 14px 20px;
+}
+
+.fifa-shield-wrapper.has-ruby-rings-3 {
+  max-width: 242px;
+  margin: 22px 22px 30px;
+}
+
 .fifa-shield {
   position: relative;
   width: 100%;
-  aspect-ratio: 832 / 1196;
+  aspect-ratio: 856 / 1240;
   background: transparent !important;
   overflow: visible;
   animation: shieldFadeIn 0.28s ease-out both;
@@ -1192,6 +1301,7 @@ input:focus-visible {
   margin-top: -28px;
 }
 
+.shield-aura-svg,
 .shield-base-svg,
 .shield-border-svg,
 .shield-stars-svg {
@@ -1201,6 +1311,10 @@ input:focus-visible {
   height: 100%;
   pointer-events: none;
   overflow: visible;
+}
+
+.shield-aura-svg {
+  z-index: 0;
 }
 
 .shield-base-svg {
@@ -1213,6 +1327,24 @@ input:focus-visible {
 
 .shield-stars-svg {
   z-index: 4;
+}
+
+.ruby-aura-veil-2 {
+  animation: rubyAuraBreathe 6.5s ease-in-out infinite;
+}
+
+.ruby-aura-veil-3 {
+  animation: rubyAuraBreatheStrong 5.6s ease-in-out infinite;
+}
+
+@keyframes rubyAuraBreathe {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 1; }
+}
+
+@keyframes rubyAuraBreatheStrong {
+  0%, 100% { opacity: 0.76; }
+  50% { opacity: 1; }
 }
 
 .shield-border-halo {
@@ -1256,10 +1388,12 @@ input:focus-visible {
     drop-shadow(0 0 18px rgba(245, 158, 11, 0.72));
 }
 
-.shield-border-svg.ib-glow-ruby {
-  filter:
-    drop-shadow(0 0 8px rgba(255, 41, 87, 0.95))
-    drop-shadow(0 0 20px rgba(225, 29, 72, 0.78));
+/* Ruby's large outward aura lives in .shield-aura-svg (z-index 0, behind the opaque gold/silver/bronze face);
+   keep only a tight foreground neon edge sheen on .shield-border-svg so the gold shield never tints bronze. */
+.shield-border-svg.ib-glow-ruby,
+.shield-border-svg.ib-glow-ruby.ruby-aura-2,
+.shield-border-svg.ib-glow-ruby.ruby-aura-3 {
+  filter: drop-shadow(0 0 2.5px rgba(255, 36, 87, 0.72));
 }
 
 /* Retained championship star glows (key WSDC / EuroSDC distinction) */
@@ -1275,13 +1409,13 @@ input:focus-visible {
     drop-shadow(0 0 12px rgba(148, 163, 184, 0.52));
 }
 
-/* Content box aligned inside the 720x980 crest inside the 832x1196 bleed box */
+/* Content box aligned inside the 720x980 crest inside the 856x1240 bleed box */
 .shield-content {
   position: absolute;
-  left: 6.73%;
-  right: 6.73%;
-  top: 13.38%;
-  bottom: 4.68%;
+  left: 7.94%;
+  right: 7.94%;
+  top: 15.48%;
+  bottom: 5.48%;
   padding: 24px 20px 32px;
   display: flex;
   flex-direction: column;
@@ -1899,15 +2033,15 @@ input:focus-visible {
 
 .showcase-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(264px, 1fr));
+  gap: 20px;
 }
 
 .showcase-item {
   background: var(--bg-panel);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-outer);
-  padding: 16px 12px;
+  padding: 24px 20px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1916,7 +2050,17 @@ input:focus-visible {
 }
 
 .showcase-item .fifa-shield-wrapper {
-  max-width: 232px;
+  max-width: 220px;
+}
+
+.showcase-item .fifa-shield-wrapper.has-ruby-rings-2 {
+  max-width: 204px;
+  margin: 12px 14px 18px;
+}
+
+.showcase-item .fifa-shield-wrapper.has-ruby-rings-3 {
+  max-width: 194px;
+  margin: 18px 20px 26px;
 }
 
 .showcase-item .shield-content {
@@ -2216,7 +2360,7 @@ input:focus-visible {
 
 .reveal-card-wrap {
   width: min(312px, 82vw);
-  aspect-ratio: 832 / 1196;
+  aspect-ratio: 856 / 1240;
 }
 
 .reveal-stage.animating .reveal-card-wrap {
@@ -2241,7 +2385,9 @@ input:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .fifa-shield,
-  .reveal-stage.animating .reveal-card-wrap {
+  .reveal-stage.animating .reveal-card-wrap,
+  .ruby-aura-veil-2,
+  .ruby-aura-veil-3 {
     animation: none !important;
     transition: none !important;
   }

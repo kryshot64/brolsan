@@ -3,17 +3,20 @@
 (function (global) {
   "use strict";
 
-  // Logical crest box is 720 x 980 centered inside an unclipped bleed frame (832 x 1196)
+  // Logical crest box is 720 x 980 centered inside an unclipped bleed frame (856 x 1240 base)
   // so large championship stars sit cleanly ABOVE the top border (never hiding 1st/2nd/3rd speaker splits)
-  // and outer IB border glows never clip.
+  // and wide-spaced Ruby concentric rings + deep crimson aura never clip.
   const CREST_WIDTH = 720;
   const CREST_HEIGHT = 980;
-  const BLEED_X = 56;
-  const BLEED_TOP = 160;
-  const BLEED_BOTTOM = 56;
-  const CANVAS_WIDTH = CREST_WIDTH + BLEED_X * 2; // 832
-  const CANVAS_HEIGHT = CREST_HEIGHT + BLEED_TOP + BLEED_BOTTOM; // 1196
+  const BLEED_X = 68;
+  const BLEED_TOP = 192;
+  const BLEED_BOTTOM = 68;
+  const CANVAS_WIDTH = CREST_WIDTH + BLEED_X * 2; // 856
+  const CANVAS_HEIGHT = CREST_HEIGHT + BLEED_TOP + BLEED_BOTTOM; // 1240
   const SVG_VIEWBOX = `${-BLEED_X} ${-BLEED_TOP} ${CANVAS_WIDTH} ${CANVAS_HEIGHT}`;
+  // Equal, generous spacing for thick heavyweight neon Ruby rings
+  const RUBY_RING_OFFSETS = [0, 56, 112];
+  const RUBY_RING_STEP = 56;
 
   const TIER_PALETTES = {
     gold: {
@@ -67,16 +70,16 @@
   };
 
   // Czech IB (Individuální body) border tiers:
-  // null or <25: white | [25,50): bronze | [50,100): silver | [100,250): glowing gold | >=250: glowing ruby
+  // null or <25: black/none (tier key "white") | [25,50): bronze | [50,100): silver | [100,250): glowing gold | >=250: glowing ruby
   const IB_BORDER_STYLES = {
     white: {
-      label: "White",
+      label: "None",
       halo: "rgba(7, 11, 22, 0.92)",
-      stroke: "#ffffff",
-      highlight: "#f8fafc",
-      innerLine: "rgba(15, 23, 42, 0.42)",
-      glowOuter: "rgba(255, 255, 255, 0)",
-      glowInner: "rgba(255, 255, 255, 0)",
+      stroke: "#090c12",
+      highlight: "rgba(9, 12, 18, 0)",
+      innerLine: "rgba(15, 23, 42, 0.45)",
+      glowOuter: "rgba(0, 0, 0, 0)",
+      glowInner: "rgba(0, 0, 0, 0)",
       glowBlurOuter: 0,
       glowBlurInner: 0,
     },
@@ -115,14 +118,14 @@
     },
     ruby: {
       label: "Glowing Ruby",
-      halo: "rgba(69, 6, 20, 0.88)",
-      stroke: "#ff2957",
-      highlight: "#ff99af",
+      halo: "rgba(52, 4, 16, 0.92)",
+      stroke: "#ff2457",
+      highlight: "#ffa8be",
       innerLine: "rgba(88, 10, 26, 0.46)",
-      glowOuter: "rgba(225, 29, 72, 0.88)",
-      glowInner: "rgba(255, 41, 87, 0.96)",
-      glowBlurOuter: 32,
-      glowBlurInner: 15,
+      glowOuter: "rgba(225, 29, 72, 0.94)",
+      glowInner: "rgba(255, 41, 87, 0.98)",
+      glowBlurOuter: 42,
+      glowBlurInner: 18,
     },
   };
 
@@ -147,6 +150,14 @@
     if (ib < 100) return "silver";
     if (ib < 250) return "gold";
     return "ruby";
+  }
+
+  function getRubyRingCount(debater) {
+    const ib = debater && debater.total_ib;
+    if (typeof ib !== "number" || !Number.isFinite(ib) || ib < 250) return 0;
+    if (ib >= 1000) return 3;
+    if (ib >= 500) return 2;
+    return 1;
   }
 
   function getIbTierLabel(ibTier) {
@@ -222,17 +233,18 @@
   }
 
   // Previous badge silhouette: rounded-top corners + straight sides + wide curved-U bottom
-  // (matches original border-radius: 28px 28px 160px 160px / 28px 28px 135px 135px in 720 x 980 space)
-  function crestGeometry() {
-    const left = 20;
-    const right = CREST_WIDTH - 20; // 700
-    const top = 16;
-    const bottom = CREST_HEIGHT - 16; // 964
+  // expand > 0 generates exact concentric outer offset rings for 500+ and 1000+ IB Ruby crests.
+  function crestGeometry(expand = 0) {
+    const e = Number(expand) || 0;
+    const left = 20 - e;
+    const right = CREST_WIDTH - 20 + e;
+    const top = 16 - e;
+    const bottom = CREST_HEIGHT - 16 + e;
     const cx = CREST_WIDTH / 2; // 360
-    const rTop = 68;
-    const rx = (right - left) / 2; // 340
-    const ry = 312;
-    const sideEndY = bottom - ry; // 652
+    const rTop = 68 + e;
+    const rx = (right - left) / 2;
+    const ry = 312 + e;
+    const sideEndY = bottom - ry;
     const k = 0.55228475;
 
     // Right quarter-ellipse cubic from (right, sideEndY) -> (cx, bottom)
@@ -253,8 +265,8 @@
     return { left, right, top, bottom, cx, rTop, rx, ry, sideEndY, rightCurve, leftCurve };
   }
 
-  function buildFullCrestPathSvg() {
-    const g = crestGeometry();
+  function buildFullCrestPathSvg(expand = 0) {
+    const g = crestGeometry(expand);
     const rc = g.rightCurve;
     const lc = g.leftCurve;
     return (
@@ -269,17 +281,17 @@
     );
   }
 
-  function buildBorderPathsSvg(role) {
-    // Returns SVG path `d` strings in 720x980 crest coordinates:
+  function buildBorderPathsSvg(role, expand = 0) {
+    // Returns SVG path `d` strings in 720x980 crest coordinates (expanded outward by `expand` px):
     // role 1: 1 continuous border
     // role 2: 2 halves (right half + left half, split cleanly at top-center & bottom-center)
     // role 3: 3 thirds (top-middle crown + right side + left side)
     if (role === 1) {
-      return [buildFullCrestPathSvg()];
+      return [buildFullCrestPathSvg(expand)];
     }
 
-    const g = crestGeometry();
-    // Trim 8% off the bottom tip of each bottom curve so there is a crisp gap at bottom center
+    const g = crestGeometry(expand);
+    // Trim 8.5% off the bottom tip of each bottom curve so there is a crisp gap at bottom center
     const rightTrim = splitCubic(g.rightCurve[0], g.rightCurve[1], g.rightCurve[2], g.rightCurve[3], 0.915).first;
     const leftTrim = splitCubic(g.leftCurve[0], g.leftCurve[1], g.leftCurve[2], g.leftCurve[3], 0.085).second;
 
@@ -325,13 +337,202 @@
     return [middleCrown, rightThird, leftThird];
   }
 
-  function computeStarPositions(count) {
+  function getCanvasMetrics(ringCount) {
+    const count = Math.max(1, Math.min(3, Math.floor(Number(ringCount) || 1)));
+    if (count === 3) {
+      const bx = 216;
+      const bt = 256;
+      const bb = 216;
+      return { bleedX: bx, bleedTop: bt, bleedBottom: bb, width: CREST_WIDTH + bx * 2, height: CREST_HEIGHT + bt + bb };
+    }
+    if (count === 2) {
+      const bx = 148;
+      const bt = 216;
+      const bb = 148;
+      return { bleedX: bx, bleedTop: bt, bleedBottom: bb, width: CREST_WIDTH + bx * 2, height: CREST_HEIGHT + bt + bb };
+    }
+    return { bleedX: BLEED_X, bleedTop: BLEED_TOP, bleedBottom: BLEED_BOTTOM, width: CANVAS_WIDTH, height: CANVAS_HEIGHT };
+  }
+
+  function buildBorderRingSpecs(role, ringCount = 1, ibTier = "white") {
+    // ringCount: 1 (standard / 250-500 Ruby), 2 (500-1000 Ruby), 3 (1000+ Ruby)
+    // All Ruby rings share the same heavy neon-tube width for maximum weight and aura.
+    const isRuby = ibTier === "ruby";
+    const count = isRuby ? Math.max(1, Math.min(3, Math.floor(Number(ringCount) || 1))) : 1;
+    const strokeW = isRuby ? 22 : 13.5;
+    const haloW = isRuby ? 30 : 22;
+    const highlightW = isRuby ? 6.5 : 4.0;
+    const specs = [];
+    for (let idx = 0; idx < count; idx += 1) {
+      const expand = RUBY_RING_OFFSETS[idx];
+      specs.push({
+        ringIndex: idx,
+        expand,
+        strokeWidth: strokeW,
+        haloWidth: haloW,
+        highlightWidth: highlightW,
+        paths: buildBorderPathsSvg(role, expand),
+      });
+    }
+    return specs;
+  }
+
+  function buildRubyAuraSvg(idPrefix, role, ringCount) {
+    const count = Math.max(1, Math.min(3, Math.floor(Number(ringCount) || 1)));
+    const rings = buildBorderRingSpecs(role, count, "ruby");
+    const ringPaths = [...rings]
+      .reverse()
+      .flatMap((spec) =>
+        spec.paths.map(
+          (d) =>
+            `<path d="${d}" fill="none" stroke="#ff2457" stroke-width="${spec.strokeWidth}" stroke-linecap="round" stroke-linejoin="round" />`
+        )
+      )
+      .join("");
+    const filterId = `${idPrefix}-ruby-aura-blur`;
+    const filterIdDeep = `${idPrefix}-ruby-aura-deep`;
+    const filterTube = `${idPrefix}-ruby-tube-glow`;
+
+    if (count === 1) {
+      const p0 = buildFullCrestPathSvg(0);
+      return `
+        <defs>
+          <filter id="${filterId}" x="-45%" y="-45%" width="190%" height="190%">
+            <feGaussianBlur stdDeviation="24" />
+          </filter>
+          <filter id="${filterTube}" x="-45%" y="-45%" width="190%" height="190%">
+            <feGaussianBlur stdDeviation="12" />
+          </filter>
+        </defs>
+        <path d="${p0}" fill="none" stroke="rgba(225, 29, 72, 0.52)" stroke-width="46" filter="url(#${filterId})" />
+        <g filter="url(#${filterTube})" opacity="0.95">${ringPaths}</g>
+      `;
+    }
+    if (count === 2) {
+      const pField = buildFullCrestPathSvg(28);
+      const pOuter = buildFullCrestPathSvg(56);
+      return `
+        <defs>
+          <filter id="${filterIdDeep}" x="-65%" y="-65%" width="230%" height="230%">
+            <feGaussianBlur stdDeviation="46" />
+          </filter>
+          <filter id="${filterId}" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="22" />
+          </filter>
+          <filter id="${filterTube}" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="14" />
+          </filter>
+        </defs>
+        <g class="ruby-aura-veil ruby-aura-veil-2">
+          <path d="${pField}" fill="none" stroke="rgba(205, 16, 56, 0.64)" stroke-width="116" filter="url(#${filterIdDeep})" />
+          <path d="${pOuter}" fill="none" stroke="rgba(255, 36, 87, 0.44)" stroke-width="38" filter="url(#${filterId})" />
+        </g>
+        <g filter="url(#${filterTube})" opacity="0.96">${ringPaths}</g>
+      `;
+    }
+    // count === 3 (1,000+ IB): Massive outward glowing crimson aura behind all 3 heavy neon rings
+    const pCore = buildFullCrestPathSvg(56);
+    const pMid = buildFullCrestPathSvg(84);
+    const pOuter = buildFullCrestPathSvg(112);
+    return `
+      <defs>
+        <filter id="${filterIdDeep}" x="-85%" y="-85%" width="270%" height="270%">
+          <feGaussianBlur stdDeviation="58" />
+        </filter>
+        <filter id="${filterId}" x="-75%" y="-75%" width="250%" height="250%">
+          <feGaussianBlur stdDeviation="26" />
+        </filter>
+        <filter id="${filterTube}" x="-75%" y="-75%" width="250%" height="250%">
+          <feGaussianBlur stdDeviation="16" />
+        </filter>
+      </defs>
+      <g class="ruby-aura-veil ruby-aura-veil-3">
+        <path d="${pCore}" fill="none" stroke="rgba(185, 12, 52, 0.78)" stroke-width="216" filter="url(#${filterIdDeep})" />
+        <path d="${pMid}" fill="none" stroke="rgba(235, 24, 72, 0.5)" stroke-width="92" filter="url(#${filterIdDeep})" />
+        <path d="${pOuter}" fill="none" stroke="rgba(255, 48, 96, 0.54)" stroke-width="40" filter="url(#${filterId})" />
+      </g>
+      <g filter="url(#${filterTube})" opacity="0.98">${ringPaths}</g>
+    `;
+  }
+
+  function drawRubyAuraOnCanvas(ctx, role, ringCount) {
+    const count = Math.max(1, Math.min(3, Math.floor(Number(ringCount) || 1)));
+    const style = IB_BORDER_STYLES.ruby;
+    const rings = buildBorderRingSpecs(role, count, "ruby");
+
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    if (count === 1) {
+      const p0 = new Path2D(buildFullCrestPathSvg(0));
+      ctx.strokeStyle = "rgba(225, 29, 72, 0.34)";
+      ctx.lineWidth = 42;
+      ctx.shadowColor = "rgba(225, 29, 72, 0.84)";
+      ctx.shadowBlur = 48;
+      ctx.stroke(p0);
+    } else if (count === 2) {
+      const pField = new Path2D(buildFullCrestPathSvg(28));
+      ctx.strokeStyle = "rgba(205, 16, 56, 0.38)";
+      ctx.lineWidth = 108;
+      ctx.shadowColor = "rgba(225, 20, 66, 0.9)";
+      ctx.shadowBlur = 72;
+      ctx.stroke(pField);
+
+      const pOuter = new Path2D(buildFullCrestPathSvg(56));
+      ctx.strokeStyle = "rgba(255, 36, 87, 0.28)";
+      ctx.lineWidth = 34;
+      ctx.shadowColor = "rgba(255, 36, 87, 0.92)";
+      ctx.shadowBlur = 38;
+      ctx.stroke(pOuter);
+    } else {
+      // 3 rings (1,000+ IB): massive neon crimson aura radiating across all three rings
+      const pCore = new Path2D(buildFullCrestPathSvg(56));
+      ctx.strokeStyle = "rgba(185, 12, 52, 0.46)";
+      ctx.lineWidth = 200;
+      ctx.shadowColor = "rgba(210, 14, 58, 0.95)";
+      ctx.shadowBlur = 98;
+      ctx.stroke(pCore);
+
+      const pMid = new Path2D(buildFullCrestPathSvg(84));
+      ctx.strokeStyle = "rgba(235, 24, 72, 0.32)";
+      ctx.lineWidth = 84;
+      ctx.shadowColor = "rgba(244, 28, 78, 0.92)";
+      ctx.shadowBlur = 64;
+      ctx.stroke(pMid);
+
+      const pOuter = new Path2D(buildFullCrestPathSvg(112));
+      ctx.strokeStyle = "rgba(255, 48, 96, 0.3)";
+      ctx.lineWidth = 36;
+      ctx.shadowColor = "rgba(255, 48, 96, 0.96)";
+      ctx.shadowBlur = 44;
+      ctx.stroke(pOuter);
+    }
+
+    // Draw the big neon tube bloom BEHIND the opaque crest fill so outward glow stays huge
+    // while zero red haze bleeds inward onto the gold/silver/bronze shield face.
+    for (let i = rings.length - 1; i >= 0; i -= 1) {
+      const spec = rings[i];
+      const pathObjs = spec.paths.map((d) => new Path2D(d));
+      ctx.strokeStyle = style.stroke;
+      ctx.lineWidth = spec.strokeWidth;
+      ctx.shadowColor = style.glowOuter;
+      ctx.shadowBlur = style.glowBlurOuter + (count - 1) * 10;
+      for (const p of pathObjs) ctx.stroke(p);
+      ctx.shadowColor = style.glowInner;
+      ctx.shadowBlur = style.glowBlurInner + (count - 1) * 6;
+      for (const p of pathObjs) ctx.stroke(p);
+    }
+
+    ctx.restore();
+  }
+
+  function computeStarPositions(count, extraLift = 0) {
     if (count <= 0) return [];
     const cx = CREST_WIDTH / 2; // 360
-    // Center at y = -58 places star feet at y ~ -6, cleanly ABOVE the upper border rim (y = 5..27)
-    // so 1st/2nd/3rd speaker border splits remain 100% visible.
-    // 1 star has outer radius 64 (~122px wide = ~1/5 of upper edge); 4 stars span the full upper edge (89..631).
-    const baseY = -58;
+    // Center at y = -58 - extraLift places star feet cleanly ABOVE the outermost border ring
+    // so 1st/2nd/3rd speaker border splits and 2nd/3rd Ruby rings remain 100% visible.
+    const baseY = -58 - (Number(extraLift) || 0);
     let radius = 64;
     let spacing = 148;
     if (count === 3) {
@@ -366,7 +567,7 @@
     return pts;
   }
 
-  function buildStarsSvg(starDisplay, idPrefix) {
+  function buildStarsSvg(starDisplay, idPrefix, extraLift = 0) {
     if (!starDisplay || starDisplay.kind === "none" || starDisplay.count <= 0) {
       return "";
     }
@@ -378,7 +579,7 @@
       ? `<stop offset="0%" stop-color="#fffbe0"/><stop offset="38%" stop-color="#facc15"/><stop offset="78%" stop-color="#d97706"/><stop offset="100%" stop-color="#92400e"/>`
       : `<stop offset="0%" stop-color="#ffffff"/><stop offset="42%" stop-color="#dbe4f0"/><stop offset="80%" stop-color="#94a3b8"/><stop offset="100%" stop-color="#475569"/>`;
 
-    const positions = computeStarPositions(starDisplay.count);
+    const positions = computeStarPositions(starDisplay.count, extraLift);
     const polygons = positions
       .map((pos) => {
         const pts = starPolygonPoints(pos.x, pos.y, pos.r, pos.r * 0.43)
@@ -404,10 +605,10 @@
     `;
   }
 
-  function drawStarsOnCanvas(ctx, starDisplay) {
+  function drawStarsOnCanvas(ctx, starDisplay, extraLift = 0) {
     if (!starDisplay || starDisplay.kind === "none" || starDisplay.count <= 0) return;
     const isGold = starDisplay.kind === "gold";
-    const positions = computeStarPositions(starDisplay.count);
+    const positions = computeStarPositions(starDisplay.count, extraLift);
 
     ctx.save();
     for (const pos of positions) {
@@ -464,45 +665,56 @@
     ctx.restore();
   }
 
-  function strokeIbRoleBorderOnCanvas(ctx, role, ibTier) {
-    const paths = buildBorderPathsSvg(role);
+  function strokeIbRoleBorderOnCanvas(ctx, role, ibTier, ringCount = 1) {
+    const effectiveCount = ibTier === "ruby" ? Math.max(1, ringCount) : 1;
+    const rings = buildBorderRingSpecs(role, effectiveCount, ibTier);
     const style = IB_BORDER_STYLES[ibTier] || IB_BORDER_STYLES.white;
-    const pathObjs = paths.map((d) => new Path2D(d));
+    const isRuby = ibTier === "ruby";
 
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
-    // Pass 1: Unclipped outer silhouette glow (multi-pass for gold/ruby luminance)
-    if (style.glowBlurOuter > 0) {
-      ctx.save();
-      ctx.strokeStyle = style.stroke;
-      ctx.lineWidth = 14;
-      ctx.shadowColor = style.glowOuter;
-      ctx.shadowBlur = style.glowBlurOuter;
-      for (const p of pathObjs) ctx.stroke(p);
-      if (ibTier === "gold" || ibTier === "ruby") {
-        ctx.shadowColor = style.glowInner;
-        ctx.shadowBlur = style.glowBlurInner;
-        for (const p of pathObjs) ctx.stroke(p);
+    // Draw outermost ring first -> innermost primary ring last so halos never cover inner rings
+    for (let i = rings.length - 1; i >= 0; i -= 1) {
+      const spec = rings[i];
+      const pathObjs = spec.paths.map((d) => new Path2D(d));
+
+      if (style.glowBlurOuter > 0) {
+        ctx.save();
+        ctx.strokeStyle = style.stroke;
+        ctx.lineWidth = spec.strokeWidth;
+        if (isRuby) {
+          // Ruby's big outward aura is already painted behind the opaque crest fill;
+          // keep only a crisp, tight rim sheen on the foreground tube so gold never tints bronze.
+          ctx.shadowColor = "rgba(255, 41, 87, 0.65)";
+          ctx.shadowBlur = 6;
+          for (const p of pathObjs) ctx.stroke(p);
+        } else {
+          ctx.shadowColor = style.glowOuter;
+          ctx.shadowBlur = style.glowBlurOuter;
+          for (const p of pathObjs) ctx.stroke(p);
+          if (ibTier === "gold") {
+            ctx.shadowColor = style.glowInner;
+            ctx.shadowBlur = style.glowBlurInner;
+            for (const p of pathObjs) ctx.stroke(p);
+          }
+        }
+        ctx.restore();
       }
-      ctx.restore();
+
+      ctx.lineWidth = spec.haloWidth;
+      ctx.strokeStyle = style.halo;
+      for (const p of pathObjs) ctx.stroke(p);
+
+      ctx.lineWidth = spec.strokeWidth;
+      ctx.strokeStyle = style.stroke;
+      for (const p of pathObjs) ctx.stroke(p);
+
+      ctx.lineWidth = spec.highlightWidth;
+      ctx.strokeStyle = style.highlight;
+      for (const p of pathObjs) ctx.stroke(p);
     }
-
-    // Pass 2: Dark contrast halo so even white borders stay razor-crisp on any background
-    ctx.lineWidth = 22;
-    ctx.strokeStyle = style.halo;
-    for (const p of pathObjs) ctx.stroke(p);
-
-    // Pass 3: Primary IB-colored border stroke
-    ctx.lineWidth = 13.5;
-    ctx.strokeStyle = style.stroke;
-    for (const p of pathObjs) ctx.stroke(p);
-
-    // Pass 4: Specular metallic inner ridge
-    ctx.lineWidth = 4.2;
-    ctx.strokeStyle = style.highlight;
-    for (const p of pathObjs) ctx.stroke(p);
 
     ctx.restore();
   }
@@ -620,16 +832,20 @@
   }
 
   function renderFifaCardCanvas(canvas, debater, options) {
-    if (canvas.width !== CANVAS_WIDTH || canvas.height !== CANVAS_HEIGHT) {
-      canvas.width = CANVAS_WIDTH;
-      canvas.height = CANVAS_HEIGHT;
+    const tierKey = getTierKey(debater.overall_rating || 0);
+    const ibTier = getIbTier(debater);
+    const rubyRings = getRubyRingCount(debater);
+    const effectiveRings = ibTier === "ruby" ? Math.max(1, rubyRings) : 1;
+    const metrics = getCanvasMetrics(effectiveRings);
+
+    if (canvas.width !== metrics.width || canvas.height !== metrics.height) {
+      canvas.width = metrics.width;
+      canvas.height = metrics.height;
     }
 
     const ctx = canvas.getContext("2d");
     const w = CREST_WIDTH;
     const h = CREST_HEIGHT;
-    const tierKey = getTierKey(debater.overall_rating || 0);
-    const ibTier = getIbTier(debater);
     const palette = TIER_PALETTES[tierKey];
     const role = getSpeakerRole(debater);
     const starDisplay = getStarDisplay(debater);
@@ -637,7 +853,12 @@
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     ctx.save();
-    ctx.translate(BLEED_X, BLEED_TOP);
+    ctx.translate(metrics.bleedX, metrics.bleedTop);
+
+    // 0. Behind-crest atmospheric crimson aura & outward neon glow for Ruby tiers
+    if (ibTier === "ruby") {
+      drawRubyAuraOnCanvas(ctx, role, effectiveRings);
+    }
 
     // 1. Crest fill & clip (rounded-top, wide curved-U bottom silhouette)
     const fullCrestPath = new Path2D(buildFullCrestPathSvg());
@@ -739,11 +960,11 @@
 
     ctx.restore();
 
-    // 6. IB-colored & glowing speaker-role border (unclipped)
-    strokeIbRoleBorderOnCanvas(ctx, role, ibTier);
+    // 6. IB-colored & glowing speaker-role border (1 ring standard / 250-500 Ruby, 2 rings 500-1000, 3 rings 1000+)
+    strokeIbRoleBorderOnCanvas(ctx, role, ibTier, effectiveRings);
 
-    // 7. Centered top championship stars (WSDC gold overrides EuroSDC silver)
-    drawStarsOnCanvas(ctx, starDisplay);
+    // 7. Centered top championship stars (fixed position, layered ON TOP of outer Ruby rings)
+    drawStarsOnCanvas(ctx, starDisplay, 0);
 
     ctx.restore();
   }
@@ -754,9 +975,13 @@
     CANVAS_WIDTH,
     CANVAS_HEIGHT,
     SVG_VIEWBOX,
+    RUBY_RING_STEP,
+    RUBY_RING_OFFSETS,
     IB_BORDER_STYLES,
     getTierKey,
     getIbTier,
+    getRubyRingCount,
+    getCanvasMetrics,
     getIbTierLabel,
     getStarDisplay,
     getSpeakerRole,
@@ -765,6 +990,8 @@
     formatStatValue,
     buildFullCrestPathSvg,
     buildBorderPathsSvg,
+    buildBorderRingSpecs,
+    buildRubyAuraSvg,
     buildStarsSvg,
     renderFifaCardCanvas,
   };
