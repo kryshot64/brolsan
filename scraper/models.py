@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 
 VALID_FORMATS = ("KP", "WSDC", "BP")
@@ -35,6 +35,15 @@ class SpeechRecord:
     source: str = ""
     source_speaker_id: Optional[str] = None
     speech_z: Optional[float] = None  # Tournament-normalized z-score for this speech
+    # Phase A (v2.0) optional room/balance/network fields
+    side: Optional[str] = None  # "prop" | "opp" (KP/WSDC) or "OG" | "OO" | "CG" | "CO" (BP)
+    result: Optional[float] = None  # 1.0 win, 0.5 draw, 0.0 loss (or BP (4-place)/3.0)
+    result_label: str = ""  # Compact display string (e.g. "W 3:0", "L 2:1", "Draw", "1st")
+    room_id: Optional[str] = None  # Canonical room key ("gb:<debata_id>" or "tc:...")
+    round_z: Optional[float] = None  # Round-normalized z-score (populated in Phase B)
+    position: Optional[str] = None  # Speaking slot ("A1"-"N3", "1st"-"Reply", "PM"-"OW")
+    teammates: List[str] = field(default_factory=list)  # Raw names in memory; clovek_ids in Archive v2
+    opponents: List[str] = field(default_factory=list)  # Raw names in memory; clovek_ids in Archive v2
 
 
 @dataclass
@@ -76,6 +85,8 @@ class TournamentData:
     motions: Dict[str, MotionRecord] = field(default_factory=dict)
     # Warnings about ambiguous/vetoed/hidden motion links
     unlinked_motion_warnings: List[str] = field(default_factory=list)
+    # Full-field motion balance keyed by canonical SHA-256 motion_hash
+    motion_balance: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     # Explicit special championship tag from sources.json: "wsdc", "eurosdc", or None
     special_event: Optional[str] = None
     # True for archived Tabbycat tournaments whose full-field z_score & speech_z are already computed
