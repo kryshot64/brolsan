@@ -709,6 +709,63 @@ def test_synergies_and_rivals_clovek_id_resolution_dedup_opt_out_and_low_sample_
     assert eve_entry["z_lift"] is None
 
 
+def test_synergies_z_lift_uses_same_format_baseline_to_avoid_cross_format_simpsons_paradox():
+    # Alice dominates domestic KP (+1.5 sigma across 10 rounds) and averages +0.2 sigma across 10 international BP rounds.
+    # She teams with Petr ONLY in 5 BP rounds where she scores +0.3 sigma (ABOVE her BP average of +0.2,
+    # even though it is far below her KP-inflated overall mean!).
+    # Format-adjusted z_lift MUST be positive (+0.10), NOT artificially negative!
+    kp = TournamentData(
+        name="Czech League KP",
+        format="KP",
+        date="2026-02-01",
+        source="greybox",
+        results=[
+            SpeakerTournamentResult("Alice", "Czech League KP", "KP", "2026-02-01", 86.0, 10, source="greybox", source_speaker_id="100"),
+            SpeakerTournamentResult("Petr", "Czech League KP", "KP", "2026-02-01", 78.0, 10, source="greybox", source_speaker_id="200"),
+            SpeakerTournamentResult("Other", "Czech League KP", "KP", "2026-02-01", 74.0, 10, source="greybox", source_speaker_id="300"),
+        ],
+        speeches=[
+            SpeechRecord("Alice", "Czech League KP", "KP", "2026-02-01", 86.0, round_label=f"R{i}", source="greybox", source_speaker_id="100", room_id=f"kp:{i}", side="prop", result=1.0, teammates=["300"])
+            for i in range(1, 11)
+        ]
+        + [
+            SpeechRecord("Petr", "Czech League KP", "KP", "2026-02-01", 78.0, round_label=f"R{i}", source="greybox", source_speaker_id="200", room_id=f"kp_p:{i}", side="prop", result=1.0)
+            for i in range(1, 11)
+        ]
+        + [
+            SpeechRecord("Other", "Czech League KP", "KP", "2026-02-01", 74.0, round_label=f"R{i}", source="greybox", source_speaker_id="300", room_id=f"kp:{i}", side="prop", result=1.0, teammates=["100"])
+            for i in range(1, 11)
+        ],
+    )
+    bp = TournamentData(
+        name="Intl BP Open",
+        format="BP",
+        date="2026-03-01",
+        source="tabbycat",
+        pre_scored=True,
+        results=[
+            SpeakerTournamentResult("Alice", "Intl BP Open", "BP", "2026-03-01", 78.0, 10, source="tabbycat", z_score=0.2),
+            SpeakerTournamentResult("Petr", "Intl BP Open", "BP", "2026-03-01", 78.0, 5, source="tabbycat", z_score=0.2),
+        ],
+        speeches=(
+            [
+                SpeechRecord("Alice", "Intl BP Open", "BP", "2026-03-01", 79.0, round_label=f"R{i}", source="tabbycat", room_id=f"bp:{i}", side="OG", result=1.0, speech_z=0.3, round_z=0.3, teammates=["200"])
+                for i in range(1, 6)
+            ]
+            + [
+                SpeechRecord("Alice", "Intl BP Open", "BP", "2026-03-01", 77.0, round_label=f"R{i}", source="tabbycat", room_id=f"bp:{i}", side="OG", result=0.67, speech_z=0.1, round_z=0.1, teammates=["300"])
+                for i in range(6, 11)
+            ]
+        ),
+    )
+
+    dataset, _ = build_debaters_dataset([kp, bp], greybox_only=True)
+    alice = next(d for d in dataset["debaters"] if d["id"] == "alice")
+    petr_syn = next(s for s in alice["synergies"] if s["id"] == "petr")
+    assert petr_syn["rounds"] == 5
+    assert petr_syn["z_lift"] == pytest.approx(0.10, abs=1e-3)
+
+
 def test_wednesday_prague_week_id_rollover_midweek_quiet_wednesday_and_dry_run(tmp_path: Path):
     # 1. Europe/Prague Wednesday 00:00 boundary across winter (CET UTC+1) and summer (CEST UTC+2)
     # Winter: Tue 2026-12-22 22:59 UTC == Tue 23:59 CET -> belongs to previous Wed 2026-12-16

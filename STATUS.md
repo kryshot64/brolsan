@@ -9,7 +9,7 @@
   - Leaderboard `"Last updated"` Prague date + tooltip, matte weekly rank delta pills (`▲N` / `▼N` / `NEW`), `"Missing a tab?"` modal (centralized `CONTACT_EMAIL` + 1-click copy), updated `#methodology-modal`.
   - Lazy-loaded `data/speeches.json` + `data/motion_tags.json` powering clickable **Topic Breakdown** drill-down drawers (paired WSDC substantive + reply collapsed into 1 card matching `n`, collapsible infoslides, KP/WSDC χ² & BP Friedman Q balance pills, `Speaks Δ` / `Win Δ` / `Combined Δ`) and jump-to-topic Suit buttons.
   - **Topic consistency** (`40–99`) in the **Topic suits** panel footer; **Result consistency** (`40–99`) in the **Career trajectory** panel footer; per-tournament **`Cons.`** column in **Tournament history** and trajectory tooltips.
-  - **Synergies & Rivals** (`Teammates | Rivals`) tabbed panel with profile jumps and `Low sample` suppression below `n = 5`.
+  - **Synergies & Rivals** (`Teammates | Rivals`) tabbed panel opening Head-to-Head Compare on click, with format-adjusted `z_lift` and `Low sample` suppression below `n = 5`.
   - **Career trajectory** inline SVG plotting exact cumulative FIFA rating (`rating_after`) with Silver `75` / Gold `85` hairlines, peak callout, thinned X-axis ticks, and clamped tooltips.
   - **Collapsible Tournament history** (collapsed by default) with expandable per-tournament debate cards.
   - **Head-to-Head Compare view (`#compare=<slugA>&<slugB>`)** with soccer-style scoreboard, Ratings & career splits table (including `Topic consistency` and `Result consistency`), monotonically sorted **Topics comparison**, and deduplicated client-side shared-room history (Opponents + Teammates).
@@ -46,6 +46,6 @@
   ```powershell
   .\.venv\Scripts\pytest.exe scraper\tests -q
   ```
-  - **Current status**: **144 passed** (`0.89s`), `git diff -- CNAME` empty (`CNAME` untouched).
+  - **Current status**: **145 passed** (`0.92s`), `git diff -- CNAME` empty (`CNAME` untouched).
 - **Release step**: Commit final polish on `v2`, merge `v2` into `main` (reconciling `origin/main` `0c52c0d`), and push to publish Kartičky v2.0 live on GitHub Pages.
 - **Optional follow-up**: Swap `CONTACT_EMAIL` in `app.js` to a `buzernat.cz` forwarding alias.

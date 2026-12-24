@@ -573,6 +573,7 @@ def _compute_synergies_and_rivals(
 
     room_summaries: List[Tuple[str, Optional[float], Optional[float], Set[Tuple[str, str]], Set[Tuple[str, str]]]] = []
     all_room_zs: List[float] = []
+    room_zs_by_fmt: Dict[str, List[float]] = defaultdict(list)
 
     for (t_name, room_id), sp_list in rooms.items():
         fmt = sp_list[0].format.upper()
@@ -616,11 +617,17 @@ def _compute_synergies_and_rivals(
 
         if room_z is not None:
             all_room_zs.append(room_z)
+            room_zs_by_fmt[fmt].append(room_z)
         room_summaries.append((fmt, res_val, room_z, tm_profiles, op_profiles))
 
     speaker_mean_z: Optional[float] = (
         (sum(all_room_zs) / len(all_room_zs)) if all_room_zs else None
     )
+    speaker_mean_z_by_fmt: Dict[str, float] = {
+        fmt: (sum(vals) / len(vals))
+        for fmt, vals in room_zs_by_fmt.items()
+        if len(vals) >= 2
+    }
 
     def _aggregate_role(role_idx: int) -> List[Dict[str, Any]]:
         # role_idx: 3 = teammates, 4 = opponents
@@ -640,11 +647,13 @@ def _compute_synergies_and_rivals(
             draws = 0
             res_sum = 0.0
             res_cnt = 0
-            peer_zs: List[float] = []
+            peer_lifts: List[float] = []
 
             for fmt, res_val, room_z in records:
                 if room_z is not None:
-                    peer_zs.append(room_z)
+                    base_z = speaker_mean_z_by_fmt.get(fmt, speaker_mean_z)
+                    if base_z is not None:
+                        peer_lifts.append(room_z - base_z)
                 if res_val is not None:
                     res_sum += res_val
                     res_cnt += 1
@@ -663,8 +672,8 @@ def _compute_synergies_and_rivals(
 
             win_rate: Optional[float] = round(res_sum / res_cnt, 3) if res_cnt > 0 else None
             low_sample_lift = rounds < MIN_PEER_Z_LIFT_ROUNDS
-            if not low_sample_lift and peer_zs and speaker_mean_z is not None:
-                z_lift: Optional[float] = round((sum(peer_zs) / len(peer_zs)) - speaker_mean_z, 3)
+            if not low_sample_lift and peer_lifts:
+                z_lift: Optional[float] = round(sum(peer_lifts) / len(peer_lifts), 3)
             else:
                 z_lift = None
 

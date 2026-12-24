@@ -1939,7 +1939,14 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "sr-row";
-        btn.setAttribute("data-open-debater", entry.id);
+        btn.title = `Compare head-to-head with ${entry.display_name || entry.id}`;
+        btn.setAttribute(
+          "aria-label",
+          `Compare head-to-head with ${entry.display_name || entry.id}`
+        );
+        btn.addEventListener("click", () => {
+          openCompare(debater.id, entry.id, true);
+        });
 
         const nameCol = document.createElement("div");
         nameCol.className = "sr-name-col";
@@ -1949,7 +1956,7 @@
         const arrowSpan = document.createElement("span");
         arrowSpan.className = "sr-arrow";
         arrowSpan.setAttribute("aria-hidden", "true");
-        arrowSpan.textContent = "→";
+        arrowSpan.textContent = "⇄";
         nameCol.appendChild(nameSpan);
         nameCol.appendChild(arrowSpan);
 
@@ -1990,8 +1997,8 @@
           liftEl.className = `sr-lift tone-${tone}`;
           liftEl.textContent = `${formatSigned(entry.z_lift, 2)}σ`;
           liftEl.title = isTeammates
-            ? "Average speaking z-score lift when debating together"
-            : "Average speaking z-score lift when debating against this opponent";
+            ? "Your average speaking z-score lift vs your format average when debating together"
+            : "Your average speaking z-score lift vs your format average when debating against this opponent";
         }
 
         statsCol.appendChild(roundsEl);
