@@ -1062,6 +1062,12 @@ def build_debaters_dataset(
             result_consistency_tournaments,
             per_tourn_consistency,
         ) = compute_debater_result_consistency(spk_speeches)
+        # Fallback lookup by (tournament_name, format) when speech dates differ slightly from tournament result dates
+        per_tourn_cons_by_nf: Dict[Tuple[str, str], Tuple[int, float, int]] = {}
+        for (t_nm, t_fmt, _t_dt), c_val in per_tourn_consistency.items():
+            nf_key = (t_nm, t_fmt)
+            if nf_key not in per_tourn_cons_by_nf:
+                per_tourn_cons_by_nf[nf_key] = c_val
         if speeches_out is not None and spk_speeches:
             exported_speeches_by_slug[slug] = (spk_speeches, speech_deltas)
 
@@ -1125,10 +1131,16 @@ def build_debaters_dataset(
             )
             rating_after_by_id[id(r)] = rating_k
 
-        sorted_tournaments = list(reversed(chrono_results))
+        sorted_tournaments = sorted(
+            spk_results,
+            key=lambda r: (r.date or "", r.tournament_name),
+            reverse=True,
+        )
         recent_tournaments: List[Dict[str, Any]] = []
         for r in sorted_tournaments:
-            t_cons = per_tourn_consistency.get((r.tournament_name, r.format.upper()))
+            t_cons = per_tourn_consistency.get(
+                (r.tournament_name, r.format.upper(), (r.date or "").strip())
+            ) or per_tourn_cons_by_nf.get((r.tournament_name, r.format.upper()))
             entry: Dict[str, Any] = {
                 "name": r.tournament_name,
                 "format": r.format,

@@ -2959,7 +2959,7 @@
     header.className = "panel-header compare-topics-header";
     const title = document.createElement("h2");
     title.className = "panel-title";
-    title.textContent = "Topics comparison";
+    title.textContent = "Shared topics";
     header.appendChild(title);
 
     if (shared.length > 0) {
@@ -3759,9 +3759,6 @@
     const targetDate = tournamentObj.date || "";
     const targetFmt = (tournamentObj.format || "").toUpperCase();
 
-    const targetYearMatch = String(targetDate || "").match(/^(19\d{2}|20\d{2})/);
-    const targetYear = targetYearMatch ? parseInt(targetYearMatch[1], 10) : null;
-
     const rawMatches = [];
     for (const row of rows) {
       if (!Array.isArray(row) || row.length < 14) continue;
@@ -3770,11 +3767,8 @@
       const rFmt = String(row[3] || "").toUpperCase();
       if (targetFmt && rFmt && rFmt !== targetFmt) continue;
       const rDate = row[2] || "";
-      if (targetYear != null && rDate) {
-        const rYearMatch = String(rDate).match(/^(19\d{2}|20\d{2})/);
-        if (rYearMatch && Math.abs(parseInt(rYearMatch[1], 10) - targetYear) > 1) {
-          continue;
-        }
+      if (targetDate && rDate && rDate !== targetDate && !rDate.startsWith(targetDate) && !targetDate.startsWith(rDate)) {
+        continue;
       }
       rawMatches.push(row);
     }

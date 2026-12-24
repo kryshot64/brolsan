@@ -12,11 +12,11 @@
   - **Synergies & Rivals** (`Teammates | Rivals`) tabbed panel with profile jumps and `Low sample` suppression below `n = 5`.
   - **Career trajectory** inline SVG plotting exact cumulative FIFA rating (`rating_after`) with Silver `75` / Gold `85` hairlines, peak callout, thinned X-axis ticks, and clamped tooltips.
   - **Collapsible Tournament history** (collapsed by default) with expandable per-tournament debate cards.
-  - **Head-to-Head Compare view (`#compare=<slugA>&<slugB>`)** with soccer-style scoreboard, Ratings & career splits table (including `Topic consistency` and `Result consistency`), monotonically sorted **Topics comparison**, and deduplicated client-side shared-room history (Opponents + Teammates).
+  - **Head-to-Head Compare view (`#compare=<slugA>&<slugB>`)** with soccer-style scoreboard, Ratings & career splits table (including `Topic consistency` and `Result consistency`), monotonically sorted **Shared topics**, and deduplicated client-side shared-room history (Opponents + Teammates).
 
 ## 2. Disk-Verified Dataset & Archive v2 State (`v2` Branch)
-- **`data/debaters.json`**: **1,812** exported Greybox debaters across **268** tournaments (**5,653,219 B / 5.39 MB**; **0 rating diffs** on `overall_rating`, `format_ratings`, stars, and IB vs. v1.0).
-  - Enriched per debater with v2.0 convex-blend `topic_stats` / `strong_suits` / `weak_suits` (**950** with suits at `±0.06σ`), `topic_consistency` (**718** populated), `result_consistency` (**1,234** populated) + per-tournament `consistency` (**8,365 / 8,920** tournament entries), exact cumulative `rating_after` per tournament, `synergies`, `rivals`, and 8-view `rank_deltas`.
+- **`data/debaters.json`**: **1,812** exported Greybox debaters across **268** tournaments (**5,654,316 B / 5.39 MB**; **0 rating diffs** on `overall_rating`, `format_ratings`, stars, and IB vs. v1.0).
+  - Enriched per debater with v2.0 convex-blend `topic_stats` / `strong_suits` / `weak_suits` (**950** with suits at `±0.06σ`), `topic_consistency` (**718** populated), `result_consistency` (**994** populated) + per-tournament `consistency` (**7,413 / 8,920** tournament entries), exact cumulative `rating_after` per tournament, `synergies`, `rivals`, and 8-view `rank_deltas`.
 - **`data/speeches.json`**: **3,643,017 B (3.47 MB)** compact lazy-loaded speech store (**1,812** debaters, **34,013** speech rows, **33,957/33,957** linked speeches tagged, **267** tournaments, **906** unique motions, **873** global `motion_balance` entries; respects `greybox_only` and `opt_out.txt`).
 - **`data/motion_tags.json`**: **1,149** SHA-256 cached motions (**729,947 B / 712.8 KB**), retagged with `gemini-3.8-flash` (`thinking_level=medium`), externalized prompt in `scraper/motion_tagger_prompt.md`, validated manual pins in `scraper/motion_tag_overrides.json`, **0** remaining `"Other"` motions (all 12 fictional/thought-experiment/meta motions retagged to `Philosophy & Religion`).
 - **`scraper/archive_snapshot.json.gz` (Archive v2)**:
@@ -46,6 +46,6 @@
   ```powershell
   .\.venv\Scripts\pytest.exe scraper\tests -q
   ```
-  - **Current status**: **145 passed** (`0.94s`), `git diff -- CNAME` empty (`CNAME` untouched).
+  - **Current status**: **144 passed** (`0.89s`), `git diff -- CNAME` empty (`CNAME` untouched).
 - **Release step**: Commit final polish on `v2`, merge `v2` into `main` (reconciling `origin/main` `0c52c0d`), and push to publish Kartičky v2.0 live on GitHub Pages.
 - **Optional follow-up**: Swap `CONTACT_EMAIL` in `app.js` to a `buzernat.cz` forwarding alias.

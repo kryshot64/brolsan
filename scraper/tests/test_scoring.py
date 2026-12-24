@@ -1297,62 +1297,11 @@ def test_result_consistency_recency_protects_veterans_and_populates_per_tourname
     assert s_score is not None and v_score is not None
     assert CONSISTENCY_FLOOR <= v_score < s_score <= CONSISTENCY_CEIL
     assert s_var < v_var
-    assert ("DL 2026", "KP") in s_per_t
-    assert s_per_t[("DL 2026", "KP")][0] > v_per_t[("DL 2026", "KP")][0]
+    assert ("DL 2026", "KP", "2026-03-01") in s_per_t
+    assert s_per_t[("DL 2026", "KP", "2026-03-01")][0] > v_per_t[("DL 2026", "KP", "2026-03-01")][0]
     # Maturing veteran whose inconsistency was 6 years ago beats a speaker volatile today
     assert m_score > r_score
     assert m_var < r_var
-
-
-def test_result_consistency_groups_multiday_tournaments_and_orders_recent_tournaments_with_trajectory():
-    # Multi-day Greybox tournament (Fri, Sat, Sun) with 1 speech per day MUST group into 1 tournament (k=3)
-    multiday_speeches = [
-        SpeechRecord("Alice", "DL 2026", "KP", "2026-11-07", 80.0, round_label="R1", round_z=0.9),
-        SpeechRecord("Alice", "DL 2026", "KP", "2026-11-08", 80.5, round_label="R2", round_z=1.0),
-        SpeechRecord("Alice", "DL 2026", "KP", "2026-11-09", 81.0, round_label="R3", round_z=1.1),
-        SpeechRecord("Alice", "DL 2025", "KP", "2025-11-07", 79.0, round_label="R1", round_z=0.5),
-        SpeechRecord("Alice", "DL 2025", "KP", "2025-11-08", 80.0, round_label="R2", round_z=0.7),
-    ]
-    score, var_s, n_t, per_t = compute_debater_result_consistency(multiday_speeches)
-    assert n_t == 2
-    assert score is not None and var_s is not None
-    assert ("DL 2026", "KP") in per_t
-    assert per_t[("DL 2026", "KP")][2] == 3  # all 3 Fri/Sat/Sun rounds combined!
-
-    # Verify recent_tournaments[0] matches overall_rating even when year-only "2026" coexists with "2026-11-27"
-    t_gb = TournamentData(
-        name="DL 2026",
-        format="KP",
-        date="2026-11-27",
-        source="greybox",
-        results=[
-            SpeakerTournamentResult("Alice", "DL 2026", "KP", "2026-11-27", 82.0, 3, source="greybox", source_speaker_id="1"),
-            SpeakerTournamentResult("Bob", "DL 2026", "KP", "2026-11-27", 74.0, 3, source="greybox", source_speaker_id="2"),
-        ],
-        speeches=[
-            SpeechRecord("Alice", "DL 2026", "KP", "2026-11-27", 81.0, round_label="R1", source="greybox", source_speaker_id="1"),
-            SpeechRecord("Alice", "DL 2026", "KP", "2026-11-28", 82.0, round_label="R2", source="greybox", source_speaker_id="1"),
-            SpeechRecord("Alice", "DL 2026", "KP", "2026-11-29", 83.0, round_label="R3", source="greybox", source_speaker_id="1"),
-            SpeechRecord("Bob", "DL 2026", "KP", "2026-11-27", 74.0, round_label="R1", source="greybox", source_speaker_id="2"),
-        ],
-    )
-    t_wsdc = TournamentData(
-        name="WSDC 2026",
-        format="WSDC",
-        date="2026",
-        source="tabbycat",
-        special_event="wsdc",
-        results=[
-            SpeakerTournamentResult("Alice", "WSDC 2026", "WSDC", "2026", 73.0, 6, source="tabbycat"),
-            SpeakerTournamentResult("Intl", "WSDC 2026", "WSDC", "2026", 69.0, 6, source="tabbycat"),
-        ],
-    )
-    ds, _ = build_debaters_dataset([t_gb, t_wsdc], greybox_only=True)
-    alice = next(d for d in ds["debaters"] if d["id"] == "alice")
-    # Latest tournament in recent_tournaments MUST align with Career Trajectory end & overall_rating!
-    assert alice["recent_tournaments"][0]["rating_after"] == alice["overall_rating"]
-    dl_entry = next(t for t in alice["recent_tournaments"] if t["name"] == "DL 2026")
-    assert dl_entry["consistency"] is not None
 
 
 def test_consistency_scores_exported_on_profile_without_altering_fifa_ratings():

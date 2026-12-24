@@ -1092,38 +1092,32 @@ def compute_debater_result_consistency(
     prior_df: float = RESULT_CONSISTENCY_PRIOR_DF,
     tourn_prior_df: float = TOURN_CONSISTENCY_PRIOR_DF,
     prior_std: float = RESULT_CONSISTENCY_PRIOR_STD,
-) -> Tuple[Optional[int], Optional[float], int, Dict[Tuple[str, str], Tuple[int, float, int]]]:
+) -> Tuple[Optional[int], Optional[float], int, Dict[Tuple[str, str, str], Tuple[int, float, int]]]:
     """Compute per-tournament and recency-weighted overall Result Consistency (40-99).
 
     - Collapses same-round WSDC substantive + reply speeches on standardized round_z (fallback speech_z)
       so reply points (30-40) never mix with substantive points (60-80), and KP/WSDC/BP share 1 sigma scale.
-    - Groups rounds by (tournament_name, format) so multi-day tournaments (Fri/Sat/Sun Greybox rounds
-      with distinct per-debate dates) stay together in a single tournament bucket.
     - For each tournament with >= 2 scored rounds, computes unbiased within-tournament sample variance
       (ddof=1) and a per-tournament 40-99 consistency score.
     - Aggregates across tournaments using exponential recency weighting (0.60^age, floor 0.15, relative
       to the debater's latest multi-round tournament year) weighted by df = (k - 1) so early novice years
       and long-term career improvement never penalize experienced debaters.
     - Returns (overall_score, shrunk_std, multi_round_tournaments_count, per_tournament_map) where
-      per_tournament_map maps (tournament_name, format) -> (tourn_score, raw_within_std, rounds).
+      per_tournament_map maps (tournament_name, format, date_str) -> (tourn_score, raw_within_std, rounds).
     """
     observations = _collapse_wsdc_round_observations(speeches)
     if not observations:
         return None, None, 0, {}
 
-    grouped_vals: Dict[Tuple[str, str], List[float]] = defaultdict(list)
-    grouped_years: Dict[Tuple[str, str], List[int]] = defaultdict(list)
+    grouped: Dict[Tuple[str, str, str], List[float]] = defaultdict(list)
     for obs in observations:
-        t_key = (obs.tournament_name, obs.format.upper())
-        grouped_vals[t_key].append(obs.z_value)
-        yr = _extract_result_year(obs.date)
-        if yr is not None:
-            grouped_years[t_key].append(yr)
+        t_key = (obs.tournament_name, obs.format.upper(), (obs.date or "").strip())
+        grouped[t_key].append(obs.z_value)
 
-    tourn_records: List[Tuple[Tuple[str, str], float, int, Optional[int]]] = []
-    per_tournament: Dict[Tuple[str, str], Tuple[int, float, int]] = {}
+    tourn_records: List[Tuple[Tuple[str, str, str], float, int, Optional[int]]] = []
+    per_tournament: Dict[Tuple[str, str, str], Tuple[int, float, int]] = {}
 
-    for t_key, vals in grouped_vals.items():
+    for t_key, vals in grouped.items():
         k = len(vals)
         if k < 2:
             continue
@@ -1142,8 +1136,7 @@ def compute_debater_result_consistency(
             min_std=0.10,
         )
         per_tournament[t_key] = (t_score, round(std_t, 3), k)
-        yrs_t = grouped_years.get(t_key)
-        yr = max(yrs_t) if yrs_t else None
+        yr = _extract_result_year(t_key[2])
         tourn_records.append((t_key, var_t, df_t, yr))
 
     n_tourns = len(tourn_records)
