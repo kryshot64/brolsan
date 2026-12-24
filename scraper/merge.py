@@ -499,6 +499,7 @@ def _compute_synergies_and_rivals(
     speeches: Sequence[SpeechRecord],
     exported_cid_to_profile: Mapping[str, Tuple[str, str]],
     room_name_to_cids: Mapping[Tuple[str, str], Mapping[str, Set[str]]],
+    room_slug_result: Optional[Mapping[Tuple[str, str], Mapping[str, float]]] = None,
     gb_norm_to_keys: Mapping[str, Set[str]],
     gb_sorted_tokens_to_keys: Mapping[Tuple[str, ...], Set[str]],
     gb_span_by_key: Mapping[str, Tuple[Optional[int], Optional[int]]],
@@ -511,6 +512,8 @@ def _compute_synergies_and_rivals(
     - Resolves peers strictly to exported, non-opted-out Greybox profiles via canonical clovek_id.
     - Deduplicates by unique (tournament_name, room_id) (skipping room_id is None) so same-round
       WSDC substantive + reply counts strictly as 1 round.
+    - In BP, opponent Rival W/L and win_rate use pairwise head-to-head comparison (rA > rB) matching
+      Head-to-Head Compare, and teammate win_rate matches W-L top-half consistency.
     - Requires rounds >= MIN_PEER_ROUNDS (3); suppresses z_lift (None + low_sample_lift=True) below 5 rounds.
     """
     # Group debater's speeches by unique (tournament_name, room_id)
@@ -571,7 +574,9 @@ def _compute_synergies_and_rivals(
             return prof if (prof and prof[0] != self_slug) else None
         return None
 
-    room_summaries: List[Tuple[str, Optional[float], Optional[float], Set[Tuple[str, str]], Set[Tuple[str, str]]]] = []
+    room_summaries: List[
+        Tuple[Tuple[str, str], str, Optional[float], Optional[float], Set[Tuple[str, str]], Set[Tuple[str, str]]]
+    ] = []
     all_room_zs: List[float] = []
     room_zs_by_fmt: Dict[str, List[float]] = defaultdict(list)
 
@@ -618,7 +623,7 @@ def _compute_synergies_and_rivals(
         if room_z is not None:
             all_room_zs.append(room_z)
             room_zs_by_fmt[fmt].append(room_z)
-        room_summaries.append((fmt, res_val, room_z, tm_profiles, op_profiles))
+        room_summaries.append(((t_name, room_id), fmt, res_val, room_z, tm_profiles, op_profiles))
 
     speaker_mean_z: Optional[float] = (
         (sum(all_room_zs) / len(all_room_zs)) if all_room_zs else None
@@ -628,14 +633,16 @@ def _compute_synergies_and_rivals(
         for fmt, vals in room_zs_by_fmt.items()
         if len(vals) >= 2
     }
+    slug_res_lookup = room_slug_result or {}
 
     def _aggregate_role(role_idx: int) -> List[Dict[str, Any]]:
-        # role_idx: 3 = teammates, 4 = opponents
-        by_peer: Dict[Tuple[str, str], List[Tuple[str, Optional[float], Optional[float]]]] = defaultdict(list)
-        for fmt, res_val, room_z, tm_set, op_set in room_summaries:
-            peers = tm_set if role_idx == 3 else op_set
+        # role_idx: 4 = teammates, 5 = opponents
+        is_opponent = role_idx == 5
+        by_peer: Dict[Tuple[str, str], List[Tuple[Tuple[str, str], str, Optional[float], Optional[float]]]] = defaultdict(list)
+        for r_key, fmt, res_val, room_z, tm_set, op_set in room_summaries:
+            peers = op_set if is_opponent else tm_set
             for prof in peers:
-                by_peer[prof].append((fmt, res_val, room_z))
+                by_peer[prof].append((r_key, fmt, res_val, room_z))
 
         entries: List[Dict[str, Any]] = []
         for (peer_slug, peer_name), records in by_peer.items():
@@ -645,24 +652,40 @@ def _compute_synergies_and_rivals(
             wins = 0
             losses = 0
             draws = 0
-            res_sum = 0.0
             res_cnt = 0
             peer_lifts: List[float] = []
 
-            for fmt, res_val, room_z in records:
+            for r_key, fmt, res_val, room_z in records:
                 if room_z is not None:
                     base_z = speaker_mean_z_by_fmt.get(fmt, speaker_mean_z)
                     if base_z is not None:
                         peer_lifts.append(room_z - base_z)
                 if res_val is not None:
-                    res_sum += res_val
-                    res_cnt += 1
                     if fmt == "BP":
-                        if res_val >= 0.5:
-                            wins += 1
+                        if is_opponent:
+                            opp_res = slug_res_lookup.get(r_key, {}).get(peer_slug)
+                            if opp_res is not None:
+                                res_cnt += 1
+                                if res_val > opp_res + 1e-6:
+                                    wins += 1
+                                elif res_val < opp_res - 1e-6:
+                                    losses += 1
+                                else:
+                                    draws += 1
+                            else:
+                                res_cnt += 1
+                                if res_val >= 0.5:
+                                    wins += 1
+                                else:
+                                    losses += 1
                         else:
-                            losses += 1
+                            res_cnt += 1
+                            if res_val >= 0.5:
+                                wins += 1
+                            else:
+                                losses += 1
                     else:
+                        res_cnt += 1
                         if res_val >= 0.75:
                             wins += 1
                         elif res_val <= 0.25:
@@ -670,7 +693,9 @@ def _compute_synergies_and_rivals(
                         else:
                             draws += 1
 
-            win_rate: Optional[float] = round(res_sum / res_cnt, 3) if res_cnt > 0 else None
+            win_rate: Optional[float] = (
+                round((wins + 0.5 * draws) / res_cnt, 3) if res_cnt > 0 else None
+            )
             low_sample_lift = rounds < MIN_PEER_Z_LIFT_ROUNDS
             if not low_sample_lift and peer_lifts:
                 z_lift: Optional[float] = round(sum(peer_lifts) / len(peer_lifts), 3)
@@ -700,7 +725,7 @@ def _compute_synergies_and_rivals(
         )
         return entries[:MAX_PEER_ENTRIES]
 
-    return _aggregate_role(3), _aggregate_role(4)
+    return _aggregate_role(4), _aggregate_role(5)
 
 
 def build_debaters_dataset(
@@ -1034,6 +1059,15 @@ def build_debaters_dataset(
             if cid:
                 exported_cid_to_profile[str(cid).strip()] = (slug, display_name)
 
+    # Pre-index each exported debater's room result for exact pairwise BP head-to-head Rival records
+    room_slug_result: Dict[Tuple[str, str], Dict[str, float]] = defaultdict(dict)
+    for pkey, slug, _display_name, _spk_cids in exported_entries:
+        for sp in speeches_by_key.get(pkey, ()):
+            if sp.room_id and sp.result is not None:
+                r_key = (sp.tournament_name, sp.room_id)
+                if slug not in room_slug_result[r_key]:
+                    room_slug_result[r_key][slug] = float(sp.result)
+
     # Pass 4b: Compute ratings, v2.0 convex topic suits, synergies/rivals, and per-speech deltas
     exported_speeches_by_slug: Dict[str, Tuple[List[SpeechRecord], Dict[int, Tuple[float, Optional[float], float]]]] = {}
 
@@ -1056,14 +1090,17 @@ def build_debaters_dataset(
 
         spk_speeches = speeches_by_key.get(pkey, [])
         speech_deltas: Dict[int, Tuple[float, Optional[float], float]] = {}
+        within_topic_var_box: List[float] = []
         topic_stats, strong_suits, weak_suits = compute_debater_topic_suits(
             spk_speeches,
             tags_map,
             motion_balance=global_motion_balance,
             speech_deltas_out=speech_deltas,
+            within_topic_var_out=within_topic_var_box,
         )
         topic_consistency, topic_variance, topic_consistency_topics = compute_debater_topic_consistency(
-            topic_stats
+            topic_stats,
+            within_var=within_topic_var_box[0] if within_topic_var_box else None,
         )
         (
             result_consistency,
@@ -1079,6 +1116,7 @@ def build_debaters_dataset(
             speeches=spk_speeches,
             exported_cid_to_profile=exported_cid_to_profile,
             room_name_to_cids=room_name_to_cids,
+            room_slug_result=room_slug_result,
             gb_norm_to_keys=gb_norm_to_keys,
             gb_sorted_tokens_to_keys=gb_sorted_tokens_to_keys,
             gb_span_by_key=gb_span_by_key,
