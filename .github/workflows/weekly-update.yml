@@ -3,7 +3,7 @@ name: Weekly Data Update & Pages Deploy
 on:
   schedule:
     # Quiet off-peak Monday morning in Prague (avoids 02:00-03:00 DST window and :00 traffic spikes)
-    - cron: '17 5 * * 1'
+    - cron: '17 5 * * 3'
       timezone: 'Europe/Prague'
   workflow_dispatch:
     inputs:
