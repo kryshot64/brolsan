@@ -70,7 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           git diff --exit-code -- CNAME
-          python -c "import json; d=json.load(open('data/debaters.json', encoding='utf-8')); m=json.load(open('data/motion_tags.json', encoding='utf-8')); s=json.load(open('data/speeches.json', encoding='utf-8')); assert isinstance(d.get('debaters'), list) and len(d['debaters']) > 0; assert isinstance(m, dict); assert isinstance(s.get('by_debater'), dict) and len(s['by_debater']) > 0; print(f'Verified JSON: {len(d[\"debaters\"])} debaters, {len(m.get(\"tags\", m))} motion tags, {len(s[\"by_debater\"])} speech profiles')"
+          python -c "import json; d=json.load(open('data/debaters.json', encoding='utf-8')); m=json.load(open('data/motion_tags.json', encoding='utf-8')); s=json.load(open('data/speeches.json', encoding='utf-8')); motions=m.get('motions', m); assert isinstance(d.get('debaters'), list) and len(d['debaters']) > 0; assert isinstance(motions, dict) and len(motions) > 0; assert isinstance(s.get('by_debater'), dict) and len(s['by_debater']) > 0; print(f'Verified JSON: {len(d[\"debaters\"])} debaters, {len(motions)} motion tags, {len(s[\"by_debater\"])} speech profiles')"
 
       - name: Commit and push updated data
         id: commit_step

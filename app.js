@@ -1119,7 +1119,8 @@
 
     const pw = typeof bal.pw === "number" ? bal.pw : 0;
     const ow = typeof bal.ow === "number" ? bal.ow : 0;
-    const propPct = Math.round((pw / bal.n) * 100);
+    const nEff = pw + ow > 0 ? pw + ow : bal.n;
+    const propPct = Math.round((pw / nEff) * 100);
     const chiStr = typeof bal.chi2 === "number" && Number.isFinite(bal.chi2) ? bal.chi2.toFixed(2) : "—";
     pill.textContent = `Prop ${propPct}% · χ²=${chiStr} · p=${formatPValue(bal.p)} · n=${bal.n}`;
     const expPct = typeof bal.ep === "number" && Number.isFinite(bal.ep) ? Math.round(bal.ep * 100) : 50;
@@ -2959,7 +2960,7 @@
     header.className = "panel-header compare-topics-header";
     const title = document.createElement("h2");
     title.className = "panel-title";
-    title.textContent = "Shared topics";
+    title.textContent = "Topics comparison";
     header.appendChild(title);
 
     if (shared.length > 0) {
@@ -3641,7 +3642,7 @@
     if (!debaterB) {
       const promptCard = document.createElement("div");
       promptCard.className = "panel-card compare-empty-prompt";
-      promptCard.textContent = "Select a second debater above to compare ratings, shared topics, and direct shared-room history.";
+      promptCard.textContent = "Select a second debater above to compare ratings, topics comparison, and direct shared-room history.";
       layout.appendChild(promptCard);
       dom.compareMount.appendChild(layout);
       const searchEl = document.getElementById("compare-b-search");
@@ -3759,6 +3760,9 @@
     const targetDate = tournamentObj.date || "";
     const targetFmt = (tournamentObj.format || "").toUpperCase();
 
+    const targetYearMatch = String(targetDate).match(/^(19\d{2}|20\d{2})/);
+    const targetYear = targetYearMatch ? parseInt(targetYearMatch[1], 10) : null;
+
     const rawMatches = [];
     for (const row of rows) {
       if (!Array.isArray(row) || row.length < 14) continue;
@@ -3766,9 +3770,14 @@
       if ((tournaments[tIdx] || "") !== targetName) continue;
       const rFmt = String(row[3] || "").toUpperCase();
       if (targetFmt && rFmt && rFmt !== targetFmt) continue;
+      // Weekend tournaments have Fri/Sat/Sun speech dates differing from the tournament start date;
+      // match by year (within ±1 for year-boundary safety) instead of exact YYYY-MM-DD equality.
       const rDate = row[2] || "";
-      if (targetDate && rDate && rDate !== targetDate && !rDate.startsWith(targetDate) && !targetDate.startsWith(rDate)) {
-        continue;
+      if (targetYear != null && rDate) {
+        const rYearMatch = String(rDate).match(/^(19\d{2}|20\d{2})/);
+        if (rYearMatch && Math.abs(parseInt(rYearMatch[1], 10) - targetYear) > 1) {
+          continue;
+        }
       }
       rawMatches.push(row);
     }

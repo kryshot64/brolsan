@@ -1297,11 +1297,24 @@ def test_result_consistency_recency_protects_veterans_and_populates_per_tourname
     assert s_score is not None and v_score is not None
     assert CONSISTENCY_FLOOR <= v_score < s_score <= CONSISTENCY_CEIL
     assert s_var < v_var
-    assert ("DL 2026", "KP", "2026-03-01") in s_per_t
-    assert s_per_t[("DL 2026", "KP", "2026-03-01")][0] > v_per_t[("DL 2026", "KP", "2026-03-01")][0]
+    assert ("DL 2026", "KP") in s_per_t
+    assert s_per_t[("DL 2026", "KP")][0] > v_per_t[("DL 2026", "KP")][0]
     # Maturing veteran whose inconsistency was 6 years ago beats a speaker volatile today
     assert m_score > r_score
     assert m_var < r_var
+
+    # Regression: a 3-day weekend tournament (Fri/Sat/Sun distinct speech dates) MUST stay 1 tournament!
+    weekend = [
+        SpeechRecord("Wk", "Weekend Cup 2026", "KP", "2026-03-13", 82.0, round_label="R1", round_z=1.0),
+        SpeechRecord("Wk", "Weekend Cup 2026", "KP", "2026-03-14", 82.5, round_label="R2", round_z=1.1),
+        SpeechRecord("Wk", "Weekend Cup 2026", "KP", "2026-03-14", 82.0, round_label="R3", round_z=1.0),
+        SpeechRecord("Wk", "Weekend Cup 2026", "KP", "2026-03-15", 83.0, round_label="R4", round_z=1.2),
+        SpeechRecord("Wk", "Weekend Cup 2026", "KP", "2026-03-15", 82.0, round_label="R5", round_z=1.0),
+    ]
+    wk_score, wk_var, wk_nt, wk_per_t = compute_debater_result_consistency(weekend)
+    assert wk_nt == 1
+    assert wk_per_t[("Weekend Cup 2026", "KP")][2] == 5
+    assert wk_score is not None and wk_var is not None
 
 
 def test_consistency_scores_exported_on_profile_without_altering_fifa_ratings():
