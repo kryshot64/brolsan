@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import json
 import os
 import time
@@ -19,12 +20,20 @@ from scraper.archive import (
     load_archive_snapshot,
     purge_speaker_from_archive,
     save_archive_snapshot,
+    serialize_tabbycat_tournament_pre_scored,
     sum_ib_by_season,
     tabbycat_archive_key,
     validate_and_commit_output,
+    validate_and_commit_speeches,
 )
 from scraper.greybox import scrape_greybox_incremental
 from scraper.http_client import CachedHttpClient
+from scraper.merge import (
+    apply_weekly_rank_deltas,
+    build_debaters_dataset,
+    compute_leaderboard_ranks,
+    get_wednesday_week_id,
+)
 from scraper.models import MotionRecord, SpeakerTournamentResult, SpeechRecord, TournamentData
 from scraper.run import run_pipeline
 from scraper.stage_pages import stage_pages
@@ -389,7 +398,17 @@ def test_purge_speaker_from_archive_removes_all_traces():
 
 def test_stage_pages_copies_only_public_files_and_fails_loudly_on_missing_required(tmp_path: Path):
     # Create mock repo with public + private/forbidden files
-    for rel in ("index.html", "styles.css", "app.js", "card_canvas.js", "ico.ico", "CNAME", "data/debaters.json", "data/motion_tags.json"):
+    for rel in (
+        "index.html",
+        "styles.css",
+        "app.js",
+        "card_canvas.js",
+        "ico.ico",
+        "CNAME",
+        "data/debaters.json",
+        "data/motion_tags.json",
+        "data/speeches.json",
+    ):
         p = tmp_path / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(f"content:{rel}", encoding="utf-8")
@@ -403,12 +422,19 @@ def test_stage_pages_copies_only_public_files_and_fails_loudly_on_missing_requir
     assert "index.html" in staged
     assert "CNAME" in staged
     assert "data/debaters.json" in staged
+    assert "data/speeches.json" in staged
     assert not (site_dir / "scraper").exists()
     assert not (site_dir / ".github").exists()
     assert not (site_dir / ".env").exists()
     assert not (site_dir / "GEMINI.md").exists()
 
-    # Missing required asset must fail loudly
+    # Missing required data/speeches.json must fail loudly
+    (tmp_path / "data/speeches.json").unlink()
+    with pytest.raises(FileNotFoundError, match="data/speeches.json"):
+        stage_pages(root_dir=tmp_path, output_dir=site_dir)
+    (tmp_path / "data/speeches.json").write_text("{}", encoding="utf-8")
+
+    # Missing required CNAME must fail loudly
     (tmp_path / "CNAME").unlink()
     with pytest.raises(FileNotFoundError, match="CNAME"):
         stage_pages(root_dir=tmp_path, output_dir=site_dir)
@@ -572,4 +598,301 @@ def test_archive_v2_privacy_zero_non_greybox_names_in_peers_and_gdpr_purge():
     assert removed2 >= 3
     assert "op" not in gb_sp0_after
     assert "op" not in tc_sp0_after
+
+
+def test_pre_scored_archive_persists_full_field_round_z_before_pruning():
+    gb = _sample_greybox_tournament()
+    # Full Tabbycat WSDC field with 6 speakers in R1 (1 Czech + 5 international) -> round_z must be computed on ALL 6!
+    wsdc = TournamentData(
+        name="Euro Open 2026",
+        format="WSDC",
+        date="2026",
+        source="tabbycat",
+        results=[
+            SpeakerTournamentResult("Krystof Olsa", "Euro Open 2026", "WSDC", "2026", 74.0, 2, source="tabbycat"),
+        ]
+        + [
+            SpeakerTournamentResult(f"Intl {i}", "Euro Open 2026", "WSDC", "2026", 69.0 + i, 2, source="tabbycat")
+            for i in range(5)
+        ],
+        speeches=[
+            SpeechRecord("Krystof Olsa", "Euro Open 2026", "WSDC", "2026", 74.0, motion_id="m1", round_label="R1", source="tabbycat"),
+            SpeechRecord("Intl 0", "Euro Open 2026", "WSDC", "2026", 68.0, motion_id="m1", round_label="R1", source="tabbycat"),
+            SpeechRecord("Intl 1", "Euro Open 2026", "WSDC", "2026", 69.0, motion_id="m1", round_label="R1", source="tabbycat"),
+            SpeechRecord("Intl 2", "Euro Open 2026", "WSDC", "2026", 70.0, motion_id="m1", round_label="R1", source="tabbycat"),
+            SpeechRecord("Intl 3", "Euro Open 2026", "WSDC", "2026", 71.0, motion_id="m1", round_label="R1", source="tabbycat"),
+            SpeechRecord("Intl 4", "Euro Open 2026", "WSDC", "2026", 72.0, motion_id="m1", round_label="R1", source="tabbycat"),
+            # R2 has higher scores overall so speech_z != round_z for R1!
+            SpeechRecord("Krystof Olsa", "Euro Open 2026", "WSDC", "2026", 78.0, motion_id="m2", round_label="R2", source="tabbycat"),
+        ],
+    )
+    serialized = serialize_tabbycat_tournament_pre_scored(wsdc, greybox_tournaments=[gb])
+    # Only Krystof Olsa survived pruning, yet R1 rz reflects the full 6-speaker R1 distribution!
+    r1_sp = next(s for s in serialized["speeches"] if s["rl"] == "R1")
+    assert "rz" in r1_sp
+    assert r1_sp["rz"] > 1.5
+    assert r1_sp["rz"] != r1_sp["z"]
+
+    restored = deserialize_tabbycat_tournament(serialized, special_event_overlay=None)
+    restored_r1 = next(s for s in restored.speeches if s.round_label == "R1")
+    assert restored_r1.round_z == pytest.approx(r1_sp["rz"])
+
+
+def test_synergies_and_rivals_clovek_id_resolution_dedup_opt_out_and_low_sample_lift():
+    # Alice (100) debates with:
+    # - Bob (200) in 5 unique rooms (wins 4, loses 1) -> qualifies WITH numeric z_lift (low_sample_lift=False)
+    # - Carol (300) in 3 unique rooms (note: room 3 has WSDC sub+reply -> must count as 1 round, total=3!)
+    #   -> qualifies with z_lift=None & low_sample_lift=True
+    # - OptedOut (400) in 5 rooms -> MUST be excluded by opt-out!
+    # - Dave (500) in 2 rooms -> < 3 rounds, excluded!
+    # - Eve (600) as opponent in 4 rooms (wins 3, draws 1) -> rival with z_lift=None & low_sample_lift=True
+    kp_results = [
+        SpeakerTournamentResult("Alice", "DL 2026", "KP", "2026-03-01", 82.0, 6, source="greybox", source_speaker_id="100"),
+        SpeakerTournamentResult("Bob", "DL 2026", "KP", "2026-03-01", 80.0, 5, source="greybox", source_speaker_id="200"),
+        SpeakerTournamentResult("Carol", "DL 2026", "KP", "2026-03-01", 79.0, 3, source="greybox", source_speaker_id="300"),
+        SpeakerTournamentResult("Opted Out", "DL 2026", "KP", "2026-03-01", 78.0, 5, source="greybox", source_speaker_id="400"),
+        SpeakerTournamentResult("Dave", "DL 2026", "KP", "2026-03-01", 77.0, 2, source="greybox", source_speaker_id="500"),
+        SpeakerTournamentResult("Eve", "DL 2026", "KP", "2026-03-01", 76.0, 4, source="greybox", source_speaker_id="600"),
+    ]
+    speeches = [
+        # 5 rooms with Bob (high scores -> positive z_lift) and OptedOut (400)
+        SpeechRecord("Alice", "DL 2026", "KP", "2026-03-01", 86.0, round_label="R1", source="greybox", source_speaker_id="100", side="prop", result=1.0, room_id="gb:1", teammates=["200", "400"], opponents=["600"]),
+        SpeechRecord("Alice", "DL 2026", "KP", "2026-03-01", 86.0, round_label="R2", source="greybox", source_speaker_id="100", side="prop", result=1.0, room_id="gb:2", teammates=["200", "400"], opponents=["600"]),
+        SpeechRecord("Alice", "DL 2026", "KP", "2026-03-01", 86.0, round_label="R3", source="greybox", source_speaker_id="100", side="prop", result=1.0, room_id="gb:3", teammates=["200", "400"], opponents=["600"]),
+        SpeechRecord("Alice", "DL 2026", "KP", "2026-03-01", 86.0, round_label="R4", source="greybox", source_speaker_id="100", side="prop", result=0.5, room_id="gb:4", teammates=["200", "400"], opponents=["600"]),
+        SpeechRecord("Alice", "DL 2026", "KP", "2026-03-01", 86.0, round_label="R5", source="greybox", source_speaker_id="100", side="opp", result=0.0, room_id="gb:5", teammates=["200", "400"], opponents=["500"]),
+        # 2 rooms with Carol + Dave (low scores)
+        SpeechRecord("Alice", "DL 2026", "KP", "2026-03-01", 72.0, round_label="R6", source="greybox", source_speaker_id="100", side="prop", result=1.0, room_id="gb:6", teammates=["300", "500"], opponents=[]),
+        SpeechRecord("Alice", "DL 2026", "KP", "2026-03-01", 72.0, round_label="R7", source="greybox", source_speaker_id="100", side="opp", result=0.0, room_id="gb:7", teammates=["300", "500"], opponents=[]),
+    ]
+    # Plus 1 WSDC room where Alice gives BOTH substantive + reply with Carol -> must deduplicate to 1 round (total Carol = 3)!
+    wsdc = TournamentData(
+        name="WSDC Test",
+        format="WSDC",
+        date="2026",
+        source="tabbycat",
+        results=[
+            SpeakerTournamentResult("Alice", "WSDC Test", "WSDC", "2026", 71.0, 1, reply_avg_score=35.0, reply_speeches=1, source="tabbycat"),
+            SpeakerTournamentResult("Carol", "WSDC Test", "WSDC", "2026", 70.0, 1, source="tabbycat"),
+        ],
+        speeches=[
+            SpeechRecord("Alice", "WSDC Test", "WSDC", "2026", 71.0, is_reply=False, round_label="R1", source="tabbycat", side="prop", result=1.0, room_id="tc:w:R1:1", teammates=["300", "ForeignGuest"]),
+            SpeechRecord("Alice", "WSDC Test", "WSDC", "2026", 35.0, is_reply=True, round_label="R1", source="tabbycat", side="prop", result=1.0, room_id="tc:w:R1:1", teammates=["300", "ForeignGuest"]),
+        ],
+    )
+    kp = TournamentData("DL 2026", "KP", "2026-03-01", "greybox", results=kp_results, speeches=speeches)
+
+    dataset, _ = build_debaters_dataset([kp, wsdc], greybox_only=True, opt_out_clovek_ids={"400"})
+    alice = next(d for d in dataset["debaters"] if d["id"] == "alice")
+
+    syn_ids = [e["id"] for e in alice["synergies"]]
+    assert syn_ids == ["bob", "carol"]  # OptedOut (400), Dave (<3), and ForeignGuest all excluded!
+
+    bob_entry = alice["synergies"][0]
+    assert bob_entry["rounds"] == 5
+    assert bob_entry["wins"] == 3 and bob_entry["draws"] == 1 and bob_entry["losses"] == 1
+    assert bob_entry["win_rate"] == pytest.approx(0.7)
+    assert bob_entry["low_sample_lift"] is False
+    assert bob_entry["z_lift"] is not None and bob_entry["z_lift"] > 0.0
+
+    carol_entry = alice["synergies"][1]
+    assert carol_entry["rounds"] == 3  # WSDC sub+reply deduplicated to 1 room!
+    assert carol_entry["low_sample_lift"] is True
+    assert carol_entry["z_lift"] is None
+
+    assert len(alice["rivals"]) == 1
+    eve_entry = alice["rivals"][0]
+    assert eve_entry["id"] == "eve"
+    assert eve_entry["rounds"] == 4
+    assert eve_entry["wins"] == 3 and eve_entry["draws"] == 1 and eve_entry["losses"] == 0
+    assert eve_entry["low_sample_lift"] is True
+    assert eve_entry["z_lift"] is None
+
+
+def test_wednesday_prague_week_id_rollover_midweek_quiet_wednesday_and_dry_run(tmp_path: Path):
+    # 1. Europe/Prague Wednesday 00:00 boundary across winter (CET UTC+1) and summer (CEST UTC+2)
+    # Winter: Tue 2026-12-22 22:59 UTC == Tue 23:59 CET -> belongs to previous Wed 2026-12-16
+    assert get_wednesday_week_id(datetime(2026, 12, 22, 22, 59, tzinfo=timezone.utc)) == "2026-12-16"
+    # Winter: Tue 2026-12-22 23:00 UTC == Wed 2026-12-23 00:00 CET -> new week 2026-12-23
+    assert get_wednesday_week_id(datetime(2026, 12, 22, 23, 0, tzinfo=timezone.utc)) == "2026-12-23"
+    # Summer CEST: Tue 2026-07-07 21:59 UTC == Tue 23:59 CEST -> previous Wed 2026-07-01
+    assert get_wednesday_week_id(datetime(2026, 7, 7, 21, 59, tzinfo=timezone.utc)) == "2026-07-01"
+    # Summer CEST: Tue 2026-07-07 22:00 UTC == Wed 2026-07-08 00:00 CEST -> new week 2026-07-08
+    assert get_wednesday_week_id(datetime(2026, 7, 7, 22, 0, tzinfo=timezone.utc)) == "2026-07-08"
+
+    # 2. 8-view ranking eligibility (exclude Bronze < 75; active KP/WSDC within 365 days vs legacy)
+    ref_dt = datetime(2026, 12, 23, 6, 0, tzinfo=timezone.utc)
+    sample_debaters = [
+        {"id": "active-top", "overall_rating": 90, "formats": ["KP", "WSDC"], "recent_tournaments": [{"format": "KP", "date": "2026-10-01"}]},
+        {"id": "legacy-star", "overall_rating": 88, "formats": ["KP"], "recent_tournaments": [{"format": "KP", "date": "2023-05-01"}]},
+        {"id": "bronze-excluded", "overall_rating": 74, "formats": ["KP"], "recent_tournaments": [{"format": "KP", "date": "2026-11-01"}]},
+    ]
+    ranks = compute_leaderboard_ranks(sample_debaters, reference_dt=ref_dt)
+    assert ranks["a_ALL"] == {"active-top": 1}
+    assert ranks["l_ALL"] == {"active-top": 1, "legacy-star": 2}
+    assert "bronze-excluded" not in ranks["l_ALL"]
+
+    # 3. Full run_pipeline lifecycle: bootstrap -> midweek move -> next Wed clear -> quiet Wed no-op -> dry-run no-write
+    gb_initial = _sample_greybox_tournament(tid="101", season_id="26", debates=40)
+    archive_path = tmp_path / "archive_snapshot.json.gz"
+    save_archive_snapshot(
+        build_archive_payload(
+            greybox_tournaments=[gb_initial],
+            greybox_positions_by_source_id={"3619": {"A2": 4}, "3538": {"N3": 4}, "4000": {"N1": 4}},
+            greybox_ib_by_season={"26": {"3619": ("Kryštof Olša", 120.0), "3538": ("Julie Domanská", 80.0)}},
+            tabbycat_entries=[],
+        ),
+        archive_path,
+    )
+    sources_path = tmp_path / "sources.json"
+    sources_path.write_text(
+        json.dumps({"greybox": {"enabled": True, "base_url": "https://statistiky.debatovani.cz/", "format": "KP"}, "tabbycat": []}),
+        encoding="utf-8",
+    )
+    cname = tmp_path / "CNAME"
+    cname.write_text("buzernat.cz\n", encoding="utf-8")
+    out_json = tmp_path / "debaters.json"
+    sp_json = tmp_path / "speeches.json"
+    tags_json = tmp_path / "motion_tags.json"
+
+    wed1 = datetime(2026, 12, 23, 6, 0, tzinfo=timezone.utc)
+    thu1 = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+    wed2 = datetime(2026, 12, 30, 6, 0, tzinfo=timezone.utc)
+    wed3 = datetime(2027, 1, 6, 6, 0, tzinfo=timezone.utc)
+
+    with patch("scraper.http_client.CachedHttpClient.get_text", return_value=None), patch(
+        "scraper.http_client.CachedHttpClient.get_json", return_value=None
+    ):
+        # Run 1 (Wed 1 bootstrap): baseline created for 2026-12-23, zero deltas
+        ds1 = run_pipeline(
+            sources_path=sources_path, output_path=out_json, speeches_output_path=sp_json,
+            motion_tags_path=tags_json, unmatched_log_path=tmp_path / "unmatched.log",
+            cache_dir=tmp_path / "cache", archive_path=archive_path, incremental=True,
+            skip_tagging=True, print_audit=False, cname_path=cname,
+            opt_out_txt_path=tmp_path / "no_opt.txt", opt_out_json_path=tmp_path / "no_opt.json",
+            now_utc=wed1,
+        )
+        assert all(d["rank_deltas"] == {} for d in ds1["debaters"])
+        arch1 = load_archive_snapshot(archive_path)
+        assert arch1["weekly_rank_baseline"]["week_id"] == "2026-12-23"
+
+        # Simulate mid-week rank swap on Thursday (Julie overtakes Kryštof while both stay >= 75)
+        for r_obj in arch1["greybox_tournaments"]["101"]["results"]:
+            if r_obj["sid"] == "3619":
+                r_obj["a"] = 80.5  # Kryštof drops to #2 (still >= 75)
+            elif r_obj["sid"] == "3538":
+                r_obj["a"] = 84.5  # Julie rises to #1
+            elif r_obj["sid"] == "4000":
+                r_obj["a"] = 70.0
+        save_archive_snapshot(arch1, archive_path)
+
+        ds2 = run_pipeline(
+            sources_path=sources_path, output_path=out_json, speeches_output_path=sp_json,
+            motion_tags_path=tags_json, unmatched_log_path=tmp_path / "unmatched.log",
+            cache_dir=tmp_path / "cache", archive_path=archive_path, incremental=True,
+            skip_tagging=True, print_audit=False, cname_path=cname,
+            opt_out_txt_path=tmp_path / "no_opt.txt", opt_out_json_path=tmp_path / "no_opt.json",
+            now_utc=thu1,
+        )
+        by_id2 = {d["id"]: d for d in ds2["debaters"]}
+        assert by_id2["julie-domanska"]["rank_deltas"]["l_ALL"] == 1
+        assert by_id2["krystof-olsa"]["rank_deltas"]["l_ALL"] == -1
+        # Mid-week preserves Wednesday baseline!
+        assert load_archive_snapshot(archive_path)["weekly_rank_baseline"]["week_id"] == "2026-12-23"
+
+        # Run 3 (Wed 2): no score change, but prior week had non-empty arrows -> intentionally clears arrows & advances week_id!
+        ds3 = run_pipeline(
+            sources_path=sources_path, output_path=out_json, speeches_output_path=sp_json,
+            motion_tags_path=tags_json, unmatched_log_path=tmp_path / "unmatched.log",
+            cache_dir=tmp_path / "cache", archive_path=archive_path, incremental=True,
+            skip_tagging=True, print_audit=False, cname_path=cname,
+            opt_out_txt_path=tmp_path / "no_opt.txt", opt_out_json_path=tmp_path / "no_opt.json",
+            now_utc=wed2,
+        )
+        assert all(d["rank_deltas"] == {} for d in ds3["debaters"])
+        assert load_archive_snapshot(archive_path)["weekly_rank_baseline"]["week_id"] == "2026-12-30"
+
+        deb_bytes_before_quiet = out_json.read_bytes()
+        sp_bytes_before_quiet = sp_json.read_bytes()
+        arch_bytes_before_quiet = archive_path.read_bytes()
+
+        # Run 4 (Quiet Wed 3): nothing changed AND previous week already had zero arrows -> 0 byte diff across all 3 files!
+        run_pipeline(
+            sources_path=sources_path, output_path=out_json, speeches_output_path=sp_json,
+            motion_tags_path=tags_json, unmatched_log_path=tmp_path / "unmatched.log",
+            cache_dir=tmp_path / "cache", archive_path=archive_path, incremental=True,
+            skip_tagging=True, print_audit=False, cname_path=cname,
+            opt_out_txt_path=tmp_path / "no_opt.txt", opt_out_json_path=tmp_path / "no_opt.json",
+            now_utc=wed3,
+        )
+        assert out_json.read_bytes() == deb_bytes_before_quiet
+        assert sp_json.read_bytes() == sp_bytes_before_quiet
+        assert archive_path.read_bytes() == arch_bytes_before_quiet
+
+        # Run 5 (--dry-run with changed scores): strictly side-effect free on disk!
+        arch_mod = load_archive_snapshot(archive_path)
+        arch_mod["greybox_tournaments"]["101"]["results"][0]["a"] = 88.0
+        save_archive_snapshot(arch_mod, archive_path)
+        arch_mod_bytes = archive_path.read_bytes()
+
+        run_pipeline(
+            sources_path=sources_path, output_path=out_json, speeches_output_path=sp_json,
+            motion_tags_path=tags_json, unmatched_log_path=tmp_path / "unmatched.log",
+            cache_dir=tmp_path / "cache", archive_path=archive_path, incremental=True,
+            skip_tagging=True, print_audit=False, dry_run=True, cname_path=cname,
+            opt_out_txt_path=tmp_path / "no_opt.txt", opt_out_json_path=tmp_path / "no_opt.json",
+            now_utc=wed3,
+        )
+        assert out_json.read_bytes() == deb_bytes_before_quiet
+        assert sp_json.read_bytes() == sp_bytes_before_quiet
+        assert archive_path.read_bytes() == arch_mod_bytes
+
+
+def test_speeches_json_compact_lookup_tables_untagged_fallback_and_circuit_breaker(tmp_path: Path):
+    gb = _sample_greybox_tournament()
+    gb.speeches[0].side = "prop"
+    gb.speeches[0].result = 1.0
+    gb.speeches[0].result_label = "W 3:0"
+    gb.speeches[0].room_id = "gb:1"
+    gb.motion_balance = {"h_kp_1": {"format": "KP", "rooms": 10, "prop_wins": 7.0, "opp_wins": 3.0}}
+
+    speeches_payload = {}
+    dataset, _ = build_debaters_dataset(
+        [gb],
+        motion_tags={},  # deliberately untagged so untagged_motions fallback is exercised
+        opt_out_clovek_ids={"3538"},  # Julie opted out -> must NOT appear in speeches.json!
+        greybox_only=True,
+        speeches_out=speeches_payload,
+    )
+
+    assert speeches_payload["tournaments"] == ["DL 2025/2026"]
+    assert speeches_payload["motions"] == ["h_kp_1"]
+    assert speeches_payload["untagged_motions"]["0"] == ["THW tax carbon", ""]
+    assert speeches_payload["motion_balance"]["0"]["fmt"] == "KP"
+    assert speeches_payload["motion_balance"]["0"]["n"] == 10
+    assert "krystof-olsa" in speeches_payload["by_debater"]
+    assert "julie-domanska" not in speeches_payload["by_debater"]
+    row = speeches_payload["by_debater"]["krystof-olsa"][0]
+    assert len(row) == 14
+    assert row[0] == 0 and row[1] == 0  # integer m_idx and t_idx (no repeated SHA-256 hashes)
+    assert row[5] == "prop" and row[6] == 1.0 and row[7] == "W 3:0" and row[12] == "gb:1" and row[13] is False
+
+    sp_path = tmp_path / "speeches.json"
+    exported_slugs = {d["id"] for d in dataset["debaters"]}
+    res = validate_and_commit_speeches(speeches_payload, sp_path, expected_slugs=exported_slugs)
+    assert res["committed"] is True
+    assert sp_path.is_file()
+
+    # Leaked opted-out slug must trip privacy guard
+    bad_slug = dict(speeches_payload)
+    bad_slug["by_debater"] = dict(speeches_payload["by_debater"], **{"julie-domanska": [row]})
+    with pytest.raises(CircuitBreakerError, match="privacy guard"):
+        validate_and_commit_speeches(bad_slug, sp_path, expected_slugs=exported_slugs)
+
+    # >10% shrink in total_speeches must trip circuit breaker unless allow_shrink=True
+    empty_sp = dict(speeches_payload, by_debater={})
+    with pytest.raises(CircuitBreakerError, match="total_speeches dropped"):
+        validate_and_commit_speeches(empty_sp, sp_path, expected_slugs=exported_slugs)
+    res_override = validate_and_commit_speeches(empty_sp, sp_path, expected_slugs=exported_slugs, allow_shrink=True)
+    assert res_override["committed"] is True
 

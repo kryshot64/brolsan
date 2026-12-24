@@ -7,6 +7,7 @@ import json
 import logging
 import sys
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
@@ -20,10 +21,12 @@ from scraper.archive import (
     save_archive_snapshot,
     tabbycat_archive_key,
     validate_and_commit_output,
+    validate_and_commit_speeches,
 )
 from scraper.greybox import GreyboxScrapeResult, scrape_greybox, scrape_greybox_incremental
 from scraper.http_client import CachedHttpClient
 from scraper.merge import (
+    apply_weekly_rank_deltas,
     build_debaters_dataset,
     collect_greybox_matched_motion_hashes,
     load_opt_out_rules,
@@ -212,9 +215,11 @@ def format_audit_report(
         if "debaters_json_bytes" in audit_meta:
             deb_mb = audit_meta["debaters_json_bytes"] / (1024 * 1024)
             tag_kb = audit_meta.get("motion_tags_json_bytes", 0) / 1024
+            sp_mb = audit_meta.get("speeches_json_bytes", 0) / (1024 * 1024)
             lines.append(
                 f"  File sizes:                       "
                 f"data/debaters.json={audit_meta['debaters_json_bytes']:,} B ({deb_mb:.2f} MB), "
+                f"data/speeches.json={audit_meta.get('speeches_json_bytes', 0):,} B ({sp_mb:.2f} MB), "
                 f"data/motion_tags.json={audit_meta.get('motion_tags_json_bytes', 0):,} B ({tag_kb:.1f} KB)"
             )
 
@@ -226,6 +231,7 @@ def run_pipeline(
     *,
     sources_path: Path = Path("scraper/sources.json"),
     output_path: Path = Path("data/debaters.json"),
+    speeches_output_path: Optional[Path] = None,
     motion_tags_path: Path = Path("data/motion_tags.json"),
     unmatched_log_path: Path = Path("scraper/unmatched.log"),
     cache_dir: Path = Path("scraper/.cache"),
@@ -252,12 +258,16 @@ def run_pipeline(
     cname_path: Optional[Path] = Path("CNAME"),
     opt_out_txt_path: Path = Path("scraper/opt_out.txt"),
     opt_out_json_path: Path = Path("scraper/opt_out.json"),
+    now_utc: Optional[datetime] = None,
 ) -> Dict[str, Any]:
     """Execute offline pipeline (full or stateless-CI --incremental) with circuit-breaker safety."""
     sources = load_sources(sources_path)
     name_disambiguation = sources.get("name_disambiguation") or {}
+    if speeches_output_path is None:
+        speeches_output_path = output_path.with_name("speeches.json")
 
     archive: Optional[Dict[str, Any]] = None
+    existing_baseline: Optional[Dict[str, Any]] = None
     if incremental:
         archive = load_archive_snapshot(archive_path)
         if archive is None:
@@ -265,6 +275,11 @@ def run_pipeline(
                 f"--incremental requires an existing archive snapshot at {archive_path}. "
                 "Generate one locally first with --build-archive."
             )
+        existing_baseline = archive.get("weekly_rank_baseline")
+    elif archive_path.is_file():
+        existing_archive = load_archive_snapshot(archive_path)
+        if isinstance(existing_archive, dict):
+            existing_baseline = existing_archive.get("weekly_rank_baseline")
 
     greybox_cfg = sources.get("greybox", {})
     gb_host = (urlparse(str(greybox_cfg.get("base_url", "https://statistiky.debatovani.cz/"))).hostname or "").lower()
@@ -458,11 +473,12 @@ def run_pipeline(
         1 for h in motions_by_hash if h in motion_tags and h not in pre_existing_tags
     )
 
-    # 5. Merge, score, compute strong/weak suits, apply opt-out & greybox_only export
+    # 5. Merge, score, compute v2.0 topic suits, synergies/rivals, speeches.json, opt-out & greybox_only export
     opt_out_cids, opt_out_names = load_opt_out_rules(
         txt_path=opt_out_txt_path,
         json_path=opt_out_json_path,
     )
+    speeches_dataset: Dict[str, Any] = {}
     dataset, warnings = build_debaters_dataset(
         all_tournaments,
         extra_positions=extra_positions,
@@ -476,24 +492,68 @@ def run_pipeline(
         greybox_only=greybox_only,
         name_disambiguation=name_disambiguation,
         manual_special_events=sources.get("manual_special_events"),
+        speeches_out=speeches_dataset,
     )
 
     internal_audit = dataset.pop("_audit", {})
 
-    # Preserve existing generated_at when semantic dataset content is unchanged (prevents fake weekly commits)
-    data_semantically_changed = True
+    prev_dataset: Optional[Dict[str, Any]] = None
     if output_path.is_file():
         try:
-            prev_dataset = json.loads(output_path.read_text(encoding="utf-8"))
-            prev_cmp = {k: v for k, v in prev_dataset.items() if k != "generated_at"}
-            curr_cmp = {k: v for k, v in dataset.items() if k != "generated_at"}
-            if prev_cmp == curr_cmp and isinstance(prev_dataset.get("generated_at"), str):
-                dataset["generated_at"] = prev_dataset["generated_at"]
-                data_semantically_changed = False
+            loaded_prev = json.loads(output_path.read_text(encoding="utf-8"))
+            if isinstance(loaded_prev, dict):
+                prev_dataset = loaded_prev
+        except Exception:
+            prev_dataset = None
+
+    # Apply Wednesday-anchored weekly rank baseline (Europe/Prague Wed 00:00)
+    active_baseline, _rolled_over = apply_weekly_rank_deltas(
+        dataset,
+        existing_baseline=existing_baseline,
+        previous_dataset=prev_dataset,
+        now_utc=now_utc,
+    )
+
+    # Preserve existing generated_at (and quiet-Wednesday baseline) when semantic dataset content is unchanged
+    debaters_semantically_changed = True
+    if prev_dataset is not None:
+        prev_cmp = {k: v for k, v in prev_dataset.items() if k != "generated_at"}
+        curr_cmp = {k: v for k, v in dataset.items() if k != "generated_at"}
+        if prev_cmp == curr_cmp and isinstance(prev_dataset.get("generated_at"), str):
+            dataset["generated_at"] = prev_dataset["generated_at"]
+            debaters_semantically_changed = False
+
+    speeches_semantically_changed = True
+    if speeches_output_path.is_file():
+        try:
+            prev_speeches = json.loads(speeches_output_path.read_text(encoding="utf-8"))
+            prev_sp_cmp = {k: v for k, v in prev_speeches.items() if k != "generated_at"}
+            curr_sp_cmp = {k: v for k, v in speeches_dataset.items() if k != "generated_at"}
+            if prev_sp_cmp == curr_sp_cmp and isinstance(prev_speeches.get("generated_at"), str):
+                speeches_dataset["generated_at"] = prev_speeches["generated_at"]
+                speeches_semantically_changed = False
         except Exception:
             pass
+    if not debaters_semantically_changed and not speeches_semantically_changed:
+        data_semantically_changed = False
+        # Quiet-Wednesday guard: avoid creating empty archive rollover commits when nothing changed
+        # and the previous week already had zero rank_deltas.
+        baseline_to_save = existing_baseline if existing_baseline is not None else active_baseline
+    else:
+        data_semantically_changed = True
+        speeches_dataset["generated_at"] = dataset["generated_at"]
+        baseline_to_save = active_baseline
 
-    # 6. Circuit breaker & atomic write (skipped on disk when dry_run=True)
+    # 6. Circuit breaker & atomic write (pre-validate speeches.json before committing debaters.json!)
+    exported_slugs = {str(d["id"]) for d in dataset.get("debaters") or () if d.get("id")}
+    validate_and_commit_speeches(
+        speeches_dataset,
+        speeches_output_path,
+        expected_slugs=exported_slugs,
+        pretty_output=pretty_output,
+        allow_shrink=allow_shrink,
+        dry_run=True,
+    )
     cb_result = validate_and_commit_output(
         dataset,
         output_path,
@@ -501,6 +561,14 @@ def run_pipeline(
         allow_shrink=allow_shrink,
         dry_run=dry_run,
         cname_path=cname_path,
+    )
+    sp_cb_result = validate_and_commit_speeches(
+        speeches_dataset,
+        speeches_output_path,
+        expected_slugs=exported_slugs,
+        pretty_output=pretty_output,
+        allow_shrink=allow_shrink,
+        dry_run=dry_run,
     )
 
     if not dry_run:
@@ -515,7 +583,7 @@ def run_pipeline(
             greybox_ib_by_season=gb_res.ib_by_season,
             tabbycat_entries=tabbycat_keyed_tournaments,
             name_disambiguation=name_disambiguation,
-            weekly_rank_baseline=archive.get("weekly_rank_baseline") if archive else None,
+            weekly_rank_baseline=baseline_to_save,
         )
         archive_bytes = save_archive_snapshot(archive_payload, archive_path)
         logger.info(
@@ -525,6 +593,7 @@ def run_pipeline(
         )
 
     debaters_bytes = cb_result["bytes"]
+    speeches_bytes = sp_cb_result["bytes"]
     tags_bytes = motion_tags_path.stat().st_size if motion_tags_path.is_file() else 0
 
     logger.info(
@@ -560,9 +629,12 @@ def run_pipeline(
         "tagging_untagged_remaining": tagging_status_info.get("untagged_remaining", 0),
         "ib_reconciliation_note": gb_res.ib_reconciliation_note,
         "debaters_json_bytes": debaters_bytes,
+        "speeches_json_bytes": speeches_bytes,
         "motion_tags_json_bytes": tags_bytes,
         "archive_bytes": archive_bytes,
+        "weekly_rank_week_id": baseline_to_save.get("week_id") if isinstance(baseline_to_save, dict) else None,
         "circuit_breaker": cb_result,
+        "speeches_circuit_breaker": sp_cb_result,
     }
 
     if summary_json_path is not None:
@@ -600,6 +672,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path("data/debaters.json"),
         help="Output JSON file path.",
+    )
+    parser.add_argument(
+        "--speeches-output",
+        type=Path,
+        default=None,
+        help="Output path for compact per-debater speeches JSON (default: <output_dir>/speeches.json).",
     )
     parser.add_argument(
         "--motion-tags",
@@ -775,6 +853,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     run_pipeline(
         sources_path=args.sources,
         output_path=args.output,
+        speeches_output_path=args.speeches_output,
         motion_tags_path=args.motion_tags,
         unmatched_log_path=args.unmatched_log,
         cache_dir=args.cache_dir,

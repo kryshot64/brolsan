@@ -10,26 +10,41 @@ from scraper.merge import (
 )
 from scraper.models import SpeakerTournamentResult, SpeechRecord, TournamentData
 from scraper.scoring import (
+    CHI2_CRIT_DF1,
+    CHI2_CRIT_DF3,
     EUROSDC_EVENT_WEIGHT_MULT,
     EUROSDC_EVENT_Z_BOOST,
+    MIN_BALANCE_LOO_ROOMS,
+    MIN_ROUND_SPEECHES,
     MIN_TOPIC_SPEECHES,
     RATING_BASE,
     RATING_FLOOR,
     RATING_SCALE,
     SHRINKAGE_PRIOR,
+    TOPIC_SPEAK_MIX_LAMBDA,
+    WIN_SURPRISE_STD_2TEAM,
+    WIN_SURPRISE_STD_BP,
     WSDC_EVENT_WEIGHT_MULT,
     WSDC_EVENT_Z_BOOST,
     WSDC_REPLY_WEIGHT,
+    aggregate_motion_balance,
     aggregate_z_score,
+    chi2_df1_p_value,
+    chi2_df3_p_value,
+    compute_2team_chi2,
+    compute_bp_friedman_q,
     compute_debater_ratings,
     compute_debater_topic_suits,
     compute_format_versatility_bonus,
     compute_ib_tier,
     compute_inactivity_penalty,
+    compute_loo_expected_rate,
     compute_recency_multiplier,
     compute_special_stars,
     compute_star_rating_bonus,
+    compute_tournament_round_z_scores,
     compute_tournament_z_scores,
+    exact_two_sided_binomial_p,
     z_to_fifa_rating,
 )
 
@@ -899,4 +914,246 @@ def test_manual_special_events_stack_distinct_wsdc_stars_and_respect_disambiguat
     # Open Gate Matěj Marek (2991) gets 1 WSDC star; Kepler (4224) gets 0
     assert by_ib[258.15]["wsdc_count"] == 1
     assert by_ib[49.6]["wsdc_count"] == 0
+
+
+def test_fifa_ratings_strictly_invariant_to_win_loss_and_motion_balance():
+    def _make_tournaments(with_balance_and_wl: bool):
+        kp = TournamentData(
+            name="DL 2026",
+            format="KP",
+            date="2026-03-10",
+            source="greybox",
+            results=[
+                SpeakerTournamentResult("Alice", "DL 2026", "KP", "2026-03-10", 84.0, 4, source="greybox", source_speaker_id="1"),
+                SpeakerTournamentResult("Bob", "DL 2026", "KP", "2026-03-10", 74.0, 4, source="greybox", source_speaker_id="2"),
+            ],
+            speeches=[
+                SpeechRecord(
+                    "Alice", "DL 2026", "KP", "2026-03-10", 84.0, motion_id="m1", round_label="R1",
+                    source="greybox", source_speaker_id="1",
+                    side="prop" if with_balance_and_wl else None,
+                    result=0.0 if with_balance_and_wl else None,
+                    room_id="gb:1" if with_balance_and_wl else None,
+                ),
+                SpeechRecord(
+                    "Bob", "DL 2026", "KP", "2026-03-10", 74.0, motion_id="m1", round_label="R1",
+                    source="greybox", source_speaker_id="2",
+                    side="opp" if with_balance_and_wl else None,
+                    result=1.0 if with_balance_and_wl else None,
+                    room_id="gb:1" if with_balance_and_wl else None,
+                ),
+            ],
+            motion_balance=(
+                {"m1": {"format": "KP", "rooms": 20, "prop_wins": 18.0, "opp_wins": 2.0}}
+                if with_balance_and_wl
+                else {}
+            ),
+        )
+        return [kp]
+
+    ds_plain, _ = build_debaters_dataset(_make_tournaments(False), greybox_only=True)
+    ds_wl, _ = build_debaters_dataset(_make_tournaments(True), greybox_only=True)
+
+    for d1, d2 in zip(ds_plain["debaters"], ds_wl["debaters"]):
+        assert d1["id"] == d2["id"]
+        assert d1["overall_rating"] == d2["overall_rating"]
+        assert d1["format_ratings"] == d2["format_ratings"]
+        assert d1["stats"] == d2["stats"]
+
+
+def test_full_field_round_z_separate_sub_reply_and_min_round_speeches_fallback():
+    assert MIN_ROUND_SPEECHES == 6
+    # Tabbycat WSDC:
+    # - R1 substantive: 6 speeches [68, 69, 70, 71, 72, 74] -> uses R1 round distribution
+    # - R1 reply (30-40 scale): 6 speeches [33, 34, 35, 35, 36, 37] -> separate reply distribution!
+    # - R2 substantive: only 4 speeches (< 6) -> must fall back cleanly to tournament speech_z!
+    wsdc = TournamentData(
+        name="WSDC RoundZ",
+        format="WSDC",
+        date="2026",
+        source="tabbycat",
+        results=[
+            SpeakerTournamentResult(f"S{i}", "WSDC RoundZ", "WSDC", "2026", 70.0 + i, 2, source="tabbycat")
+            for i in range(6)
+        ],
+        speeches=[
+            SpeechRecord(f"S{i}", "WSDC RoundZ", "WSDC", "2026", sc, motion_id="m_r1", is_reply=False, round_label="R1", source="tabbycat")
+            for i, sc in enumerate([68.0, 69.0, 70.0, 71.0, 72.0, 74.0])
+        ]
+        + [
+            SpeechRecord(f"S{i}", "WSDC RoundZ", "WSDC", "2026", sc, motion_id="m_r1", is_reply=True, round_label="R1", source="tabbycat")
+            for i, sc in enumerate([33.0, 34.0, 35.0, 35.0, 36.0, 37.0])
+        ]
+        + [
+            SpeechRecord(f"S{i}", "WSDC RoundZ", "WSDC", "2026", sc, motion_id="m_r2", is_reply=False, round_label="R2", source="tabbycat")
+            for i, sc in enumerate([76.0, 77.0, 78.0, 79.0])
+        ],
+    )
+    compute_tournament_z_scores(wsdc)
+
+    r1_subs = [s for s in wsdc.speeches if s.round_label == "R1" and not s.is_reply]
+    r1_reps = [s for s in wsdc.speeches if s.round_label == "R1" and s.is_reply]
+    r2_subs = [s for s in wsdc.speeches if s.round_label == "R2"]
+
+    # R1 substantive mean = 70.6667 (NOT dragged up by R2's 76-79 or down by 33-37 replies!)
+    r1_sub_mean = sum(s.score for s in r1_subs) / 6.0
+    r1_sub_std = math.sqrt(sum((s.score - r1_sub_mean) ** 2 for s in r1_subs) / 6.0)
+    assert r1_subs[5].round_z == pytest.approx((74.0 - r1_sub_mean) / r1_sub_std)
+    assert r1_subs[5].round_z != pytest.approx(r1_subs[5].speech_z)
+
+    # R1 reply normalized strictly on 30-40 scale: mean=35.0, std=sqrt((4+1+0+0+1+4)/6)=sqrt(10/6)
+    assert r1_reps[5].round_z == pytest.approx(2.0 / math.sqrt(10.0 / 6.0))
+
+    # R2 has only 4 speeches (< MIN_ROUND_SPEECHES=6) -> exact fallback to speech_z
+    for s in r2_subs:
+        assert s.round_z == pytest.approx(s.speech_z)
+
+    # Greybox: groups by (motion_id, is_reply) and falls back to speech_z on std == 0
+    gb = TournamentData(
+        name="DL Flat",
+        format="KP",
+        date="2026-03-01",
+        source="greybox",
+        speeches=[
+            SpeechRecord(f"G{i}", "DL Flat", "KP", "2026-03-01", 80.0, motion_id="m_flat", round_label=f"d:{i}", source="greybox")
+            for i in range(6)
+        ]
+        + [
+            SpeechRecord("G_hi", "DL Flat", "KP", "2026-03-01", 90.0, motion_id="m_small", round_label="d:99", source="greybox")
+        ],
+    )
+    compute_tournament_z_scores(gb)
+    for s in gb.speeches:
+        assert s.round_z == pytest.approx(s.speech_z)
+
+
+def test_kp_wsdc_motion_balance_exact_binomial_chi2_and_loo_guard():
+    # Exact two-sided binomial p-value for N <= 30 via math.comb
+    assert exact_two_sided_binomial_p(10, 10) == pytest.approx(2.0 / 1024.0)
+    assert exact_two_sided_binomial_p(0, 10) == pytest.approx(2.0 / 1024.0)
+    assert exact_two_sided_binomial_p(5, 10) == pytest.approx(1.0)
+    assert exact_two_sided_binomial_p(5.5, 10.0) == pytest.approx(1.0)  # 5.5 vs 4.5 with 1 draw
+    # For N > 30: asymptotic erfc(sqrt(chi2/2))
+    chi2_big = compute_2team_chi2(30.0, 10.0)  # (20^2)/40 = 10.0
+    assert chi2_big == pytest.approx(10.0)
+    assert chi2_df1_p_value(chi2_big, n_rooms=40.0, prop_wins=30.0) == pytest.approx(math.erfc(math.sqrt(5.0)))
+
+    # LOO guard: N = 6 -> N' = 5 (< MIN_BALANCE_LOO_ROOMS=6) -> exact 0.50 fallback
+    assert MIN_BALANCE_LOO_ROOMS == 6
+    bal_small = {"format": "KP", "rooms": 6, "prop_wins": 6.0, "opp_wins": 0.0}
+    assert compute_loo_expected_rate(bal_small, fmt="KP", side="prop", result=1.0) == pytest.approx(0.5)
+    assert compute_loo_expected_rate(bal_small, fmt="KP", side="opp", result=0.0) == pytest.approx(0.5)
+
+    # LOO subtraction eliminates self-contamination:
+    # Global: 11 rooms (9 prop wins, 2 opp wins).
+    # Room r where prop won -> LOO remaining = 10 rooms (8 prop, 2 opp) -> chi2_loo = 36/10 = 3.6
+    bal_11 = {"format": "WSDC", "rooms": 11, "prop_wins": 9.0, "opp_wins": 2.0}
+    chi2_loo = 36.0 / 10.0
+    w = chi2_loo / (chi2_loo + CHI2_CRIT_DF1)
+    expected_prop = 0.5 + w * (0.8 - 0.5)
+    assert compute_loo_expected_rate(bal_11, fmt="WSDC", side="prop", result=1.0) == pytest.approx(expected_prop)
+    # Opp losing in that same room leaves identical LOO totals (8 prop, 2 opp) -> expected_opp = 1 - expected_prop
+    assert compute_loo_expected_rate(bal_11, fmt="WSDC", side="opp", result=0.0) == pytest.approx(1.0 - expected_prop)
+
+
+def test_bp_friedman_q_asymptotic_p_and_loo_seat_rate():
+    # Balanced seats across 10 rooms -> Q = 0, p = 1.0
+    assert compute_bp_friedman_q({"OG": 15.0, "OO": 15.0, "CG": 15.0, "CO": 15.0}, 10.0) == pytest.approx(0.0)
+    assert chi2_df3_p_value(0.0) == pytest.approx(1.0)
+
+    # Extreme skew across 10 rooms: OG=30, OO=20, CG=10, CO=0 -> SS = 225+25+25+225 = 500 -> Q = (3/50)*500 = 30.0
+    q_extreme = compute_bp_friedman_q({"OG": 30.0, "OO": 20.0, "CG": 10.0, "CO": 0.0}, 10.0)
+    assert q_extreme == pytest.approx(30.0)
+    expected_p = math.erfc(math.sqrt(15.0)) + math.sqrt(60.0 / math.pi) * math.exp(-15.0)
+    assert chi2_df3_p_value(q_extreme) == pytest.approx(expected_p)
+
+    # LOO fallback when N' < 6 (6 rooms -> 5 remaining)
+    bp_small = {
+        "format": "BP",
+        "rooms": 6,
+        "seats": {"OG": [18.0, 6], "OO": [12.0, 6], "CG": [6.0, 6], "CO": [0.0, 6]},
+    }
+    assert compute_loo_expected_rate(bp_small, fmt="BP", side="OG", result=1.0) == pytest.approx(0.5)
+
+    # LOO for 11 rooms where OG got 1st (result=1.0 -> raw=3.0): remaining N'=10, OG_rem=27 -> r_bar=2.7/3=0.9
+    bp_11 = {
+        "format": "BP",
+        "rooms": 11,
+        "seats": {"OG": [30.0, 11], "OO": [20.0, 11], "CG": [10.0, 11], "CO": [6.0, 11]},
+    }
+    rem_totals = {"OG": 27.0, "OO": 19.0, "CG": 9.0, "CO": 5.0}  # subtracts 3 from OG, 1 from each other seat
+    assert sum(rem_totals.values()) == pytest.approx(6.0 * 10.0)
+    q_loo = compute_bp_friedman_q(rem_totals, 10.0)
+    w = q_loo / (q_loo + CHI2_CRIT_DF3)
+    expected_og = 0.5 + w * ((27.0 / 10.0) / 3.0 - 0.5)
+    assert compute_loo_expected_rate(bp_11, fmt="BP", side="OG", result=1.0) == pytest.approx(expected_og)
+
+    # Global aggregation sums across multiple tournaments
+    t1 = TournamentData("BP1", "BP", "2025", "tabbycat", motion_balance={"m_bp": bp_small})
+    t2 = TournamentData("BP2", "BP", "2026", "tabbycat", motion_balance={"m_bp": bp_small})
+    agg = aggregate_motion_balance([t1, t2])
+    assert agg[("m_bp", "BP")]["rooms"] == 12
+    assert agg[("m_bp", "BP")]["seats"]["OG"] == [36.0, 12]
+    assert agg[("m_bp", "BP")]["expected_seats"]["OG"] > 0.85
+
+
+def test_convex_topic_blend_scaling_centering_wsdc_collapse_and_missing_wl_fallback():
+    assert TOPIC_SPEAK_MIX_LAMBDA == pytest.approx(0.65)
+    assert WIN_SURPRISE_STD_2TEAM == pytest.approx(0.50)
+    assert WIN_SURPRISE_STD_BP == pytest.approx(0.373)
+
+    tags = {
+        "m_econ": {"primary_topic": "Economics", "secondary_topic": None},
+        "m_law": {"primary_topic": "Law & Criminal Justice", "secondary_topic": None},
+    }
+    # Balanced motion (10-10) -> LOO expected rate stays ~0.50 (close to 0.5)
+    # Use 20 rooms, 10 prop / 10 opp so LOO for win -> 9/10 (chi2=1/19) -> exact computable p_hat
+    bal = {
+        ("m_econ", "KP"): {"format": "KP", "rooms": 4, "prop_wins": 2.0, "opp_wins": 2.0},  # N'<6 -> exact 0.50
+        ("m_law", "KP"): {"format": "KP", "rooms": 4, "prop_wins": 2.0, "opp_wins": 2.0},   # N'<6 -> exact 0.50
+        ("m_econ", "BP"): {"format": "BP", "rooms": 4, "seats": {"OG": [6.0, 4], "OO": [6.0, 4], "CG": [6.0, 4], "CO": [6.0, 4]}},
+        ("m_law", "BP"): {"format": "BP", "rooms": 4, "seats": {"OG": [6.0, 4], "OO": [6.0, 4], "CG": [6.0, 4], "CO": [6.0, 4]}},
+    }
+
+    # KP tournament: 2 rounds -> Econ (round_z=+1.0, win=1.0), Law (round_z=-1.0, loss=0.0)
+    # Tournament mean z = 0.0 -> S_econ = +1.0, S_law = -1.0
+    # Win surprises = +0.5, -0.5 -> tournament mean = 0.0 -> W_econ = +0.5/0.50 = +1.0, W_law = -1.0
+    # Strict convex blend: M_econ = 0.65*(+1.0) + 0.35*(+1.0) = +1.0
+    kp_speeches = [
+        SpeechRecord("A", "T_KP", "KP", "2026", 85.0, motion_id="m_econ", round_label="R1", speech_z=0.1, round_z=1.0, side="prop", result=1.0),
+        SpeechRecord("A", "T_KP", "KP", "2026", 75.0, motion_id="m_law", round_label="R2", speech_z=-0.1, round_z=-1.0, side="opp", result=0.0),
+    ]
+    kp_deltas = {}
+    compute_debater_topic_suits(kp_speeches, tags, motion_balance=bal, speech_deltas_out=kp_deltas)
+    assert kp_deltas[0] == pytest.approx((1.0, 1.0, 1.0))
+    assert kp_deltas[1] == pytest.approx((-1.0, -1.0, -1.0))
+
+    # BP tournament: 2 rounds -> Econ (round_z=0.0, 1st -> res=1.0), Law (round_z=0.0, 4th -> res=0.0)
+    # S = 0.0; surprises = +0.5, -0.5; W_bp = +0.5 / 0.373 -> M_econ = 0.35 * (0.5 / 0.373)
+    bp_speeches = [
+        SpeechRecord("A", "T_BP", "BP", "2026", 80.0, motion_id="m_econ", round_label="R1", speech_z=0.0, round_z=0.0, side="OG", result=1.0),
+        SpeechRecord("A", "T_BP", "BP", "2026", 80.0, motion_id="m_law", round_label="R2", speech_z=0.0, round_z=0.0, side="CO", result=0.0),
+    ]
+    bp_deltas = {}
+    compute_debater_topic_suits(bp_speeches, tags, motion_balance=bal, speech_deltas_out=bp_deltas)
+    expected_w_bp = 0.5 / WIN_SURPRISE_STD_BP
+    assert bp_deltas[0][0] == pytest.approx(0.0)
+    assert bp_deltas[0][1] == pytest.approx(expected_w_bp, abs=1e-4)
+    assert bp_deltas[0][2] == pytest.approx(0.35 * expected_w_bp, abs=1e-4)
+
+    # WSDC same-round sub + reply collapse uses standardized round_z (NOT raw 72 vs 36!) + missing W/L fallback (1.0 * S_r)
+    wsdc_speeches = [
+        SpeechRecord("A", "T_W", "WSDC", "2026", 72.0, motion_id="m_econ", is_reply=False, round_label="R1", speech_z=0.0, round_z=1.5, side=None, result=None),
+        SpeechRecord("A", "T_W", "WSDC", "2026", 36.0, motion_id="m_econ", is_reply=True, round_label="R1", speech_z=0.0, round_z=0.9, side=None, result=None),
+        SpeechRecord("A", "T_W", "WSDC", "2026", 68.0, motion_id="m_law", is_reply=False, round_label="R2", speech_z=0.0, round_z=-0.7, side=None, result=None),
+    ]
+    w_deltas = {}
+    w_stats, _, _ = compute_debater_topic_suits(wsdc_speeches, tags, motion_balance=bal, speech_deltas_out=w_deltas)
+    # R1 collapsed z = (1.0*1.5 + 0.5*0.9)/1.5 = 1.3; R2 z = -0.7; tournament mean = (1.3 - 0.7)/2 = 0.3
+    # S_R1 = 1.3 - 0.3 = +1.0; missing side/result -> win_delta=None, combined_delta = 1.0 * S_R1 = +1.0
+    assert w_stats["Economics"]["speeches_count"] == 1
+    assert w_stats["Economics"]["avg_z"] == pytest.approx(1.3)
+    assert w_deltas[0] == (1.0, None, 1.0)
+    assert w_deltas[1] == (1.0, None, 1.0)  # both sub and reply rows receive identical collapsed-round delta
+    assert w_deltas[2] == (-1.0, None, -1.0)
 

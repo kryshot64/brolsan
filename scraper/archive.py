@@ -36,6 +36,14 @@ REQUIRED_DEBATER_KEYS = (
     "eurosdc_count",
     "ib_tier",
 )
+REQUIRED_SPEECHES_KEYS = (
+    "schema_version",
+    "tournaments",
+    "motions",
+    "motion_balance",
+    "by_debater",
+)
+SPEECH_ROW_LENGTH = 14
 
 
 class CircuitBreakerError(RuntimeError):
@@ -926,6 +934,115 @@ def validate_and_commit_output(
         tmp_path = output_path.with_name(output_path.name + ".tmp")
         tmp_path.write_text(serialized, encoding="utf-8")
         # Round-trip parse from disk before atomic swap
+        json.loads(tmp_path.read_text(encoding="utf-8"))
+        os.replace(tmp_path, output_path)
+
+    return {
+        "previous": prev_metrics,
+        "current": new_metrics,
+        "bytes": len(serialized.encode("utf-8")),
+        "committed": not dry_run,
+    }
+
+
+def compute_speeches_integrity_metrics(
+    speeches_dataset: Mapping[str, Any],
+    *,
+    expected_slugs: Optional[Set[str]] = None,
+) -> Dict[str, int]:
+    """Validate compact data/speeches.json schema, index bounds, and slug isolation."""
+    missing = [k for k in REQUIRED_SPEECHES_KEYS if k not in speeches_dataset]
+    if missing:
+        raise CircuitBreakerError(f"Invalid speeches.json payload: missing required keys {missing}.")
+
+    tournaments = speeches_dataset.get("tournaments")
+    motions = speeches_dataset.get("motions")
+    motion_balance = speeches_dataset.get("motion_balance")
+    by_debater = speeches_dataset.get("by_debater")
+
+    if not isinstance(tournaments, list) or not isinstance(motions, list):
+        raise CircuitBreakerError("Invalid speeches.json payload: 'tournaments' and 'motions' must be lists.")
+    if not isinstance(motion_balance, dict) or not isinstance(by_debater, dict):
+        raise CircuitBreakerError("Invalid speeches.json payload: 'motion_balance' and 'by_debater' must be dicts.")
+
+    n_t = len(tournaments)
+    n_m = len(motions)
+    total_speeches = 0
+
+    for slug, rows in by_debater.items():
+        if expected_slugs is not None and slug not in expected_slugs:
+            raise CircuitBreakerError(
+                f"Speeches privacy guard failed: slug '{slug}' in speeches.json is not in exported debaters.json."
+            )
+        if not isinstance(rows, list):
+            raise CircuitBreakerError(f"Invalid speeches.json payload: rows for '{slug}' must be a list.")
+        for idx, row in enumerate(rows):
+            if not isinstance(row, list) or len(row) != SPEECH_ROW_LENGTH:
+                raise CircuitBreakerError(
+                    f"Invalid speeches.json row for '{slug}'[{idx}]: expected length {SPEECH_ROW_LENGTH}."
+                )
+            m_idx, t_idx = row[0], row[1]
+            if not isinstance(t_idx, int) or not (0 <= t_idx < n_t):
+                raise CircuitBreakerError(
+                    f"Invalid speeches.json t_idx={t_idx!r} for '{slug}'[{idx}] (tournaments={n_t})."
+                )
+            if m_idx is not None and (not isinstance(m_idx, int) or not (0 <= m_idx < n_m)):
+                raise CircuitBreakerError(
+                    f"Invalid speeches.json m_idx={m_idx!r} for '{slug}'[{idx}] (motions={n_m})."
+                )
+        total_speeches += len(rows)
+
+    return {
+        "debaters_with_speeches": len(by_debater),
+        "total_speeches": total_speeches,
+        "tournaments": n_t,
+        "motions": n_m,
+    }
+
+
+def validate_and_commit_speeches(
+    speeches_dataset: Mapping[str, Any],
+    output_path: Path,
+    *,
+    expected_slugs: Optional[Set[str]] = None,
+    pretty_output: bool = False,
+    allow_shrink: bool = False,
+    dry_run: bool = False,
+    shrink_ratio_floor: float = 0.90,
+) -> Dict[str, Any]:
+    """Validate speeches.json schema + circuit-breaker shrink guard, then atomically commit output_path."""
+    if pretty_output:
+        serialized = json.dumps(speeches_dataset, ensure_ascii=False, indent=2) + "\n"
+    else:
+        serialized = json.dumps(speeches_dataset, ensure_ascii=False, separators=(",", ":"))
+
+    try:
+        parsed_candidate = json.loads(serialized)
+    except json.JSONDecodeError as exc:
+        raise CircuitBreakerError(f"Serialized speeches.json failed JSON validation: {exc}") from exc
+
+    new_metrics = compute_speeches_integrity_metrics(parsed_candidate, expected_slugs=expected_slugs)
+
+    prev_metrics: Optional[Dict[str, int]] = None
+    if output_path.is_file():
+        try:
+            prev_payload = json.loads(output_path.read_text(encoding="utf-8"))
+            prev_metrics = compute_speeches_integrity_metrics(prev_payload)
+        except Exception:
+            prev_metrics = None
+
+    if prev_metrics is not None and not allow_shrink:
+        prev_sp = prev_metrics["total_speeches"]
+        if prev_sp > 0 and new_metrics["total_speeches"] < shrink_ratio_floor * prev_sp:
+            raise CircuitBreakerError(
+                f"Circuit breaker tripped: speeches.json total_speeches dropped from {prev_sp} to "
+                f"{new_metrics['total_speeches']} (>10% shrink). Pass --allow-shrink to override."
+            )
+
+    if not dry_run:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = output_path.with_name(output_path.name + ".tmp")
+        tmp_path.write_text(serialized, encoding="utf-8")
         json.loads(tmp_path.read_text(encoding="utf-8"))
         os.replace(tmp_path, output_path)
 
