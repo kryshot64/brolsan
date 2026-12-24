@@ -1668,6 +1668,64 @@ input:focus-visible {
   color: var(--text-muted);
 }
 
+/* Contextual Consistency Footer Row inside Topic Suits & Career Trajectory (matte, zero glow) */
+.panel-consistency-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+}
+
+.panel-consistency-row.is-standalone {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.panel-consistency-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.panel-consistency-lbl {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.panel-consistency-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.panel-consistency-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.panel-consistency-val.cons-high {
+  color: var(--brand-lime);
+}
+
+.panel-consistency-val.cons-low {
+  color: var(--brand-orange);
+}
+
+.panel-consistency-val.is-missing {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
 /* Identity Block */
 .profile-identity {
   display: flex;
@@ -2522,9 +2580,9 @@ input:focus-visible {
 
 .history-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.9fr) 64px 56px 72px;
+  grid-template-columns: minmax(0, 1.9fr) 58px 48px 50px 64px;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   padding: 12px 0;
   border-bottom: 1px solid var(--hairline);
   font-size: 14px;
@@ -2567,6 +2625,11 @@ input:focus-visible {
   font-weight: 700;
   font-size: 14px;
   color: var(--text);
+}
+
+.history-stat-val.is-muted {
+  color: var(--text-muted);
+  font-weight: 400;
 }
 
 .history-stat-lbl {
@@ -3927,8 +3990,12 @@ input:focus-visible {
   }
 
   .history-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: 6px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    row-gap: 8px;
+  }
+
+  .history-info-col {
+    grid-column: 1 / -1;
   }
 
   .history-stat {

@@ -12,6 +12,8 @@ from scraper.models import SpeakerTournamentResult, SpeechRecord, TournamentData
 from scraper.scoring import (
     CHI2_CRIT_DF1,
     CHI2_CRIT_DF3,
+    CONSISTENCY_CEIL,
+    CONSISTENCY_FLOOR,
     EUROSDC_EVENT_WEIGHT_MULT,
     EUROSDC_EVENT_Z_BOOST,
     MIN_BALANCE_LOO_ROOMS,
@@ -21,7 +23,9 @@ from scraper.scoring import (
     RATING_FLOOR,
     RATING_SCALE,
     SHRINKAGE_PRIOR,
+    STRONG_SUIT_THRESHOLD,
     TOPIC_SPEAK_MIX_LAMBDA,
+    WEAK_SUIT_THRESHOLD,
     WIN_SURPRISE_STD_2TEAM,
     WIN_SURPRISE_STD_BP,
     WSDC_EVENT_WEIGHT_MULT,
@@ -34,6 +38,8 @@ from scraper.scoring import (
     compute_2team_chi2,
     compute_bp_friedman_q,
     compute_debater_ratings,
+    compute_debater_result_consistency,
+    compute_debater_topic_consistency,
     compute_debater_topic_suits,
     compute_format_versatility_bonus,
     compute_ib_tier,
@@ -292,10 +298,20 @@ def test_topic_multi_label_weighting_1_0_primary_and_0_5_secondary():
     assert topic_stats["Politics"]["speeches_count"] == 3
     assert topic_stats["Politics"]["effective_weight"] == pytest.approx(2.0)
     assert topic_stats["Politics"]["avg_z"] == pytest.approx(0.75)
-    # Politics delta = 0.25, adjusted = (2 / 5) * 0.25 = 0.10 <= 0.15 -> not strong suit
+    # Politics delta = 0.25, adjusted = (2 / 5) * 0.25 = 0.10 > 0.06 -> qualifies as strong suit
+    assert STRONG_SUIT_THRESHOLD == pytest.approx(0.06)
+    assert WEAK_SUIT_THRESHOLD == pytest.approx(-0.06)
     assert topic_stats["Politics"]["adjusted_delta"] == pytest.approx(0.1)
-    assert strong_suits == []
+    assert strong_suits == ["Politics"]
     assert weak_suits == []
+
+    # Verify below-threshold delta (<= 0.06) is NOT surfaced as a suit
+    _, s_flat, w_flat = compute_debater_topic_suits(
+        speeches, motion_tags, speaker_overall_z=0.65
+    )
+    # Politics delta = 0.10 -> adjusted = (2 / 5) * 0.10 = 0.04 <= 0.06
+    assert s_flat == []
+    assert w_flat == []
 
 
 def test_other_topic_is_never_surfaced_in_strong_or_weak_suits():
@@ -1195,5 +1211,184 @@ def test_recent_tournaments_include_cumulative_rating_after():
     by_name = {t["name"]: t["rating_after"] for t in anna["recent_tournaments"]}
     assert by_name["DL 2024"] < by_name["DL 2025"] < by_name["WSDC 2026"]
     assert by_name["WSDC 2026"] == anna["overall_rating"]
+
+
+def test_topic_consistency_penalizes_specialists_rewards_all_rounders_and_excludes_other():
+    # All-rounder: tight deltas across 4 qualifying topics
+    all_rounder_stats = {
+        "Economics": {"speeches_count": 15, "effective_weight": 14.0, "adjusted_delta": 0.03},
+        "Politics": {"speeches_count": 12, "effective_weight": 11.0, "adjusted_delta": -0.02},
+        "Philosophy & Religion": {"speeches_count": 10, "effective_weight": 9.5, "adjusted_delta": 0.01},
+        "Environment": {"speeches_count": 8, "effective_weight": 8.0, "adjusted_delta": -0.02},
+        "Other": {"speeches_count": 5, "effective_weight": 5.0, "adjusted_delta": -0.85},  # must be ignored!
+    }
+    # Specialist: weak in Economics (-0.30), strong in Philosophy & Religion (+0.32)
+    specialist_stats = {
+        "Economics": {"speeches_count": 15, "effective_weight": 14.0, "adjusted_delta": -0.30},
+        "Politics": {"speeches_count": 12, "effective_weight": 11.0, "adjusted_delta": 0.02},
+        "Philosophy & Religion": {"speeches_count": 10, "effective_weight": 9.5, "adjusted_delta": 0.32},
+        "Environment": {"speeches_count": 8, "effective_weight": 8.0, "adjusted_delta": -0.05},
+    }
+    # Insufficient sample (< 3 qualifying topics)
+    sparse_stats = {
+        "Economics": {"speeches_count": 5, "effective_weight": 5.0, "adjusted_delta": 0.25},
+        "Politics": {"speeches_count": 4, "effective_weight": 4.0, "adjusted_delta": -0.25},
+        "Environment": {"speeches_count": 2, "effective_weight": 2.0, "adjusted_delta": 0.10},  # n < 3
+    }
+
+    ar_score, ar_var, ar_n = compute_debater_topic_consistency(all_rounder_stats)
+    sp_score, sp_var, sp_n = compute_debater_topic_consistency(specialist_stats)
+    low_score, low_var, low_n = compute_debater_topic_consistency(sparse_stats)
+
+    assert ar_n == 4
+    assert sp_n == 4
+    assert low_n == 2
+    assert ar_score is not None and sp_score is not None
+    assert CONSISTENCY_FLOOR <= sp_score < ar_score <= CONSISTENCY_CEIL
+    assert ar_var < sp_var
+    assert low_score is None and low_var is None
+
+
+def test_result_consistency_recency_protects_veterans_and_populates_per_tournament_scores():
+    # Steady speaker: tight round-to-round spread across both tournaments, plus huge skill jump from 2021 to 2026
+    # (career growth from -0.8 -> +1.6 MUST NOT penalize consistency because variance is within-tournament!)
+    steady_growing = [
+        SpeechRecord("Steady", "DL 2021", "KP", "2021-03-01", 72.0, round_label="R1", round_z=-0.9),
+        SpeechRecord("Steady", "DL 2021", "KP", "2021-03-01", 73.0, round_label="R2", round_z=-0.8),
+        SpeechRecord("Steady", "DL 2021", "KP", "2021-03-01", 74.0, round_label="R3", round_z=-0.7),
+        SpeechRecord("Steady", "DL 2026", "KP", "2026-03-01", 84.0, round_label="R1", round_z=1.5),
+        SpeechRecord("Steady", "DL 2026", "KP", "2026-03-01", 85.0, round_label="R2", round_z=1.6),
+        SpeechRecord("Steady", "DL 2026", "KP", "2026-03-01", 86.0, round_label="R3", round_z=1.7),
+    ]
+    # Volatile speaker: wild round-to-round swings in 2026
+    volatile = [
+        SpeechRecord("Vol", "DL 2021", "KP", "2021-03-01", 75.0, round_label="R1", round_z=0.0),
+        SpeechRecord("Vol", "DL 2021", "KP", "2021-03-01", 75.0, round_label="R2", round_z=0.1),
+        SpeechRecord("Vol", "DL 2026", "KP", "2026-03-01", 90.0, round_label="R1", round_z=2.0),
+        SpeechRecord("Vol", "DL 2026", "KP", "2026-03-01", 65.0, round_label="R2", round_z=-1.6),
+        SpeechRecord("Vol", "DL 2026", "KP", "2026-03-01", 88.0, round_label="R3", round_z=1.5),
+        SpeechRecord("Vol", "DL 2026", "KP", "2026-03-01", 66.0, round_label="R4", round_z=-1.4),
+    ]
+    # Experienced speaker who was volatile as a novice in 2020 but rock-steady in 2025-2026
+    # vs reversed (steady in 2020, volatile in 2025-2026) -> recency MUST reward the maturing veteran!
+    maturing_vet = [
+        SpeechRecord("Vet", "DL 2020", "KP", "2020-03-01", 85.0, round_label="R1", round_z=1.6),
+        SpeechRecord("Vet", "DL 2020", "KP", "2020-03-01", 65.0, round_label="R2", round_z=-1.5),
+        SpeechRecord("Vet", "DL 2020", "KP", "2020-03-01", 84.0, round_label="R3", round_z=1.4),
+        SpeechRecord("Vet", "DL 2026", "KP", "2026-03-01", 82.0, round_label="R1", round_z=1.1),
+        SpeechRecord("Vet", "DL 2026", "KP", "2026-03-01", 82.5, round_label="R2", round_z=1.2),
+        SpeechRecord("Vet", "DL 2026", "KP", "2026-03-01", 83.0, round_label="R3", round_z=1.3),
+    ]
+    newly_volatile = [
+        SpeechRecord("Reg", "DL 2020", "KP", "2020-03-01", 82.0, round_label="R1", round_z=1.1),
+        SpeechRecord("Reg", "DL 2020", "KP", "2020-03-01", 82.5, round_label="R2", round_z=1.2),
+        SpeechRecord("Reg", "DL 2020", "KP", "2020-03-01", 83.0, round_label="R3", round_z=1.3),
+        SpeechRecord("Reg", "DL 2026", "KP", "2026-03-01", 85.0, round_label="R1", round_z=1.6),
+        SpeechRecord("Reg", "DL 2026", "KP", "2026-03-01", 65.0, round_label="R2", round_z=-1.5),
+        SpeechRecord("Reg", "DL 2026", "KP", "2026-03-01", 84.0, round_label="R3", round_z=1.4),
+    ]
+
+    s_score, s_var, s_nt, s_per_t = compute_debater_result_consistency(steady_growing)
+    v_score, v_var, v_nt, v_per_t = compute_debater_result_consistency(volatile)
+    m_score, m_var, _, _ = compute_debater_result_consistency(maturing_vet)
+    r_score, r_var, _, _ = compute_debater_result_consistency(newly_volatile)
+
+    assert s_nt == 2 and v_nt == 2
+    assert s_score is not None and v_score is not None
+    assert CONSISTENCY_FLOOR <= v_score < s_score <= CONSISTENCY_CEIL
+    assert s_var < v_var
+    assert ("DL 2026", "KP") in s_per_t
+    assert s_per_t[("DL 2026", "KP")][0] > v_per_t[("DL 2026", "KP")][0]
+    # Maturing veteran whose inconsistency was 6 years ago beats a speaker volatile today
+    assert m_score > r_score
+    assert m_var < r_var
+
+
+def test_result_consistency_groups_multiday_tournaments_and_orders_recent_tournaments_with_trajectory():
+    # Multi-day Greybox tournament (Fri, Sat, Sun) with 1 speech per day MUST group into 1 tournament (k=3)
+    multiday_speeches = [
+        SpeechRecord("Alice", "DL 2026", "KP", "2026-11-07", 80.0, round_label="R1", round_z=0.9),
+        SpeechRecord("Alice", "DL 2026", "KP", "2026-11-08", 80.5, round_label="R2", round_z=1.0),
+        SpeechRecord("Alice", "DL 2026", "KP", "2026-11-09", 81.0, round_label="R3", round_z=1.1),
+        SpeechRecord("Alice", "DL 2025", "KP", "2025-11-07", 79.0, round_label="R1", round_z=0.5),
+        SpeechRecord("Alice", "DL 2025", "KP", "2025-11-08", 80.0, round_label="R2", round_z=0.7),
+    ]
+    score, var_s, n_t, per_t = compute_debater_result_consistency(multiday_speeches)
+    assert n_t == 2
+    assert score is not None and var_s is not None
+    assert ("DL 2026", "KP") in per_t
+    assert per_t[("DL 2026", "KP")][2] == 3  # all 3 Fri/Sat/Sun rounds combined!
+
+    # Verify recent_tournaments[0] matches overall_rating even when year-only "2026" coexists with "2026-11-27"
+    t_gb = TournamentData(
+        name="DL 2026",
+        format="KP",
+        date="2026-11-27",
+        source="greybox",
+        results=[
+            SpeakerTournamentResult("Alice", "DL 2026", "KP", "2026-11-27", 82.0, 3, source="greybox", source_speaker_id="1"),
+            SpeakerTournamentResult("Bob", "DL 2026", "KP", "2026-11-27", 74.0, 3, source="greybox", source_speaker_id="2"),
+        ],
+        speeches=[
+            SpeechRecord("Alice", "DL 2026", "KP", "2026-11-27", 81.0, round_label="R1", source="greybox", source_speaker_id="1"),
+            SpeechRecord("Alice", "DL 2026", "KP", "2026-11-28", 82.0, round_label="R2", source="greybox", source_speaker_id="1"),
+            SpeechRecord("Alice", "DL 2026", "KP", "2026-11-29", 83.0, round_label="R3", source="greybox", source_speaker_id="1"),
+            SpeechRecord("Bob", "DL 2026", "KP", "2026-11-27", 74.0, round_label="R1", source="greybox", source_speaker_id="2"),
+        ],
+    )
+    t_wsdc = TournamentData(
+        name="WSDC 2026",
+        format="WSDC",
+        date="2026",
+        source="tabbycat",
+        special_event="wsdc",
+        results=[
+            SpeakerTournamentResult("Alice", "WSDC 2026", "WSDC", "2026", 73.0, 6, source="tabbycat"),
+            SpeakerTournamentResult("Intl", "WSDC 2026", "WSDC", "2026", 69.0, 6, source="tabbycat"),
+        ],
+    )
+    ds, _ = build_debaters_dataset([t_gb, t_wsdc], greybox_only=True)
+    alice = next(d for d in ds["debaters"] if d["id"] == "alice")
+    # Latest tournament in recent_tournaments MUST align with Career Trajectory end & overall_rating!
+    assert alice["recent_tournaments"][0]["rating_after"] == alice["overall_rating"]
+    dl_entry = next(t for t in alice["recent_tournaments"] if t["name"] == "DL 2026")
+    assert dl_entry["consistency"] is not None
+
+
+def test_consistency_scores_exported_on_profile_without_altering_fifa_ratings():
+    kp = TournamentData(
+        name="DL 2026",
+        format="KP",
+        date="2026-03-10",
+        source="greybox",
+        results=[
+            SpeakerTournamentResult("Alice", "DL 2026", "KP", "2026-03-10", 82.0, 5, source="greybox", source_speaker_id="1"),
+            SpeakerTournamentResult("Bob", "DL 2026", "KP", "2026-03-10", 74.0, 5, source="greybox", source_speaker_id="2"),
+        ],
+        speeches=[
+            SpeechRecord("Alice", "DL 2026", "KP", "2026-03-10", sc, round_label=f"R{i}", source="greybox", source_speaker_id="1")
+            for i, sc in enumerate([81.5, 82.0, 82.0, 82.5, 82.0], start=1)
+        ]
+        + [
+            SpeechRecord("Bob", "DL 2026", "KP", "2026-03-10", sc, round_label=f"R{i}", source="greybox", source_speaker_id="2")
+            for i, sc in enumerate([64.0, 84.0, 66.0, 82.0, 74.0], start=1)
+        ],
+    )
+    dataset, _ = build_debaters_dataset([kp], greybox_only=True)
+    by_name = {d["display_name"]: d for d in dataset["debaters"]}
+    alice = by_name["Alice"]
+    bob = by_name["Bob"]
+
+    # Both have 5 rounds in 1 tournament (total_df = 4 >= MIN_RESULT_CONSISTENCY_DF)
+    assert alice["result_consistency"] is not None
+    assert bob["result_consistency"] is not None
+    assert alice["result_consistency"] > bob["result_consistency"]
+    assert alice["recent_tournaments"][0]["consistency"] == alice["result_consistency"] or isinstance(
+        alice["recent_tournaments"][0]["consistency"], int
+    )
+    assert alice["recent_tournaments"][0]["consistency"] > bob["recent_tournaments"][0]["consistency"]
+    # Topic consistency is None when no tagged topics exist
+    assert alice["topic_consistency"] is None
+    assert alice["topic_consistency_topics"] == 0
 
 

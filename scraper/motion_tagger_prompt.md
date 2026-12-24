@@ -51,11 +51,11 @@ Classify each debate motion — whether written in **Czech or English**, using i
   - `Culture & Relationships`: customs, heritage, social norms, interpersonal and romantic life.
 - **`Health & Bioethics` vs. `Philosophy & Religion`**: specific examples, bodily autonomy, VS. traditionalism, other moral frameworks besides bodily autonomy
   - `Health & Bioethics`: healthcare systems, public health, pandemics, abortion, euthanasia, organ markets, pharmaceuticals, mental health, medical enhancement.
-  - `Philosophy & Religion`: abstract ethics, moral frameworks, epistemology, faith, secularism, organized religion.
+  - `Philosophy & Religion`: abstract ethics, moral frameworks, epistemology, faith, secularism, organized religion — **plus fictional, fantasy, sci-fi, thought-experiment, actor-dilemma, and silly/meta motions** (e.g., choosing to become a vampire, Arwen staying with Aragorn, Victor Frankenstein, Hogwarts Sorting Hat, living underwater, ghosts running in elections, "Negace by měla vyhrát"), which are hidden philosophy / value-choice debates.
 - **`International Relations & Military` vs. `Politics`**: external vs. internal policy
   - `International Relations & Military`: diplomacy, foreign policy, treaties, sanctions, international organizations (UN/NATO/EU foreign policy), warfare, defense, conscription, weapons.
-  - `Politics`: domestic elections, political parties, democracy, voting systems, civic institutions, domestic governance.¨
-- **`Other`**: Use **only** when a motion genuinely fits none of the 13 substantive domains (e.g., purely fictional/fantasy scenarios with no real-world policy or philosophical clash).
+  - `Politics`: domestic elections, political parties, democracy, voting systems, civic institutions, domestic governance.
+- **`Other`**: Avoid using `Other`. Fictional, fantasy, sci-fi, hypothetical thought-experiment, and silly/meta motions are hidden philosophy motions and MUST be classified as `Philosophy & Religion` (adding a substantive `secondary_topic` like `Politics` or `Education & Academia` only when that second domain carries ≥35% of the clash). Reserve `Other` strictly for corrupted or non-motion strings that carry no debatable clash at all.
 
 ## Few-Shot Examples
 
@@ -85,7 +85,13 @@ Classify each debate motion — whether written in **Czech or English**, using i
   -> `primary_topic: "Law & Criminal Justice"`, `secondary_topic: "Science & Technology"`, `confidence: 0.93`
   - Motion: `"The United Nations should establish an international criminal tribunal for the Syrian Civil War"`
   -> `primary_topic: "Law & Criminal Justice"`, `secondary_topic: null`, `confidence: 0.93`
-    - Motion: `"This House Believes That teachers' salaries should be fixed to the academic improvements of their students"`
+  - Motion: `"This House Believes That teachers' salaries should be fixed to the academic improvements of their students"`
   -> `primary_topic: "Education & Academia"`, `secondary_topic: null`, `confidence: 0.93`
+- Motion: `"This House Would choose to become a vampire"`
+  -> `primary_topic: "Philosophy & Religion"`, `secondary_topic: null`, `confidence: 0.94`
+- Motion: `"As Victor Frankenstein we would accept the offer from the creature"`
+  -> `primary_topic: "Philosophy & Religion"`, `secondary_topic: null`, `confidence: 0.94`
+- Motion: `"Kdyby existovali duchové, měli by mít právo kandidovat ve volbách"`
+  -> `primary_topic: "Philosophy & Religion"`, `secondary_topic: "Politics"`, `confidence: 0.92`
 
 

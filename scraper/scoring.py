@@ -41,15 +41,31 @@ INACTIVITY_LINEAR_PER_YEAR: float = 3.5
 INACTIVITY_QUAD_PER_YEAR: float = 0.25
 INACTIVITY_MAX_PENALTY: float = 16.0
 
-# Topic strong/weak suits constants (per GEMINI.md)
+# Topic strong/weak suits constants (calibrated for v2.0 within-tournament convex-blend deltas)
 MIN_TOPIC_SPEECHES: int = 3
 MIN_TOPIC_EFFECTIVE_WEIGHT: float = 2.0
 TOPIC_SHRINKAGE_PRIOR: float = 3.0
-STRONG_SUIT_THRESHOLD: float = 0.15
-WEAK_SUIT_THRESHOLD: float = -0.15
+STRONG_SUIT_THRESHOLD: float = 0.06
+WEAK_SUIT_THRESHOLD: float = -0.06
 PRIMARY_TOPIC_WEIGHT: float = 1.0
 SECONDARY_TOPIC_WEIGHT: float = 0.5
 OTHER_TOPIC: str = "Other"
+
+# Consistency scores (40-99 FIFA-style scale; never affects overall/format ratings or shield)
+CONSISTENCY_FLOOR: int = 40
+CONSISTENCY_CEIL: int = 99
+MIN_TOPIC_CONSISTENCY_TOPICS: int = 3
+TOPIC_CONSISTENCY_BASE: float = 75.0
+TOPIC_CONSISTENCY_SLOPE: float = 34.0
+TOPIC_CONSISTENCY_PRIOR_STD: float = 0.105
+TOPIC_CONSISTENCY_PRIOR_WEIGHT: float = 15.0
+MIN_RESULT_CONSISTENCY_TOURNAMENTS: int = 2
+MIN_RESULT_CONSISTENCY_DF: int = 4
+RESULT_CONSISTENCY_BASE: float = 74.0
+RESULT_CONSISTENCY_SLOPE: float = 54.0
+RESULT_CONSISTENCY_PRIOR_STD: float = 0.69
+RESULT_CONSISTENCY_PRIOR_DF: float = 5.0
+TOURN_CONSISTENCY_PRIOR_DF: float = 1.5
 
 # Phase B: Full-field round_z, motion-balance statistics, and strict convex topic blend
 MIN_ROUND_SPEECHES: int = 6
@@ -737,6 +753,7 @@ class _RoundObservation:
     side: Optional[str]
     result: Optional[float]
     room_id: Optional[str]
+    date: Optional[str] = None
 
 
 def _collapse_wsdc_round_observations(
@@ -776,6 +793,7 @@ def _collapse_wsdc_round_observations(
                     side=s.side,
                     result=s.result,
                     room_id=s.room_id,
+                    date=s.date,
                 )
             )
 
@@ -792,6 +810,7 @@ def _collapse_wsdc_round_observations(
             side = next((sp.side for _, sp, _ in all_items if sp.side is not None), None)
             result = next((sp.result for _, sp, _ in all_items if sp.result is not None), None)
             room_id = next((sp.room_id for _, sp, _ in all_items if sp.room_id is not None), None)
+            date_val = next((sp.date for _, sp, _ in all_items if sp.date), None)
             observations.append(
                 _RoundObservation(
                     speech_indices=[i for i, _, _ in all_items],
@@ -802,6 +821,7 @@ def _collapse_wsdc_round_observations(
                     side=side,
                     result=result,
                     room_id=room_id,
+                    date=date_val,
                 )
             )
         elif subs:
@@ -816,6 +836,7 @@ def _collapse_wsdc_round_observations(
                         side=sp.side,
                         result=sp.result,
                         room_id=sp.room_id,
+                        date=sp.date,
                     )
                 )
         elif reps:
@@ -830,6 +851,7 @@ def _collapse_wsdc_round_observations(
                         side=sp.side,
                         result=sp.result,
                         room_id=sp.room_id,
+                        date=sp.date,
                     )
                 )
 
@@ -859,7 +881,7 @@ def compute_debater_topic_suits(
       whenever side or result is missing).
     - Attributes M_r with weight 1.0 to primary_topic and 0.5 to secondary_topic, applies shrinkage
       eff_w / (eff_w + 3.0), excludes "Other", and requires speeches_count >= 3, effective_weight >= 2.0,
-      and |adjusted_delta| > 0.15.
+      and |adjusted_delta| > 0.06.
     - When speech_deltas_out is provided, populates {speech_idx: (speak_delta, win_delta, combined_delta)}
       as the single source of truth for data/speeches.json.
     """
@@ -993,3 +1015,164 @@ def compute_debater_topic_suits(
     strong_suits = [topic for _, _, topic in strong_candidates[:2]]
     weak_suits = [topic for _, _, topic in weak_candidates[:2]]
     return topic_stats, strong_suits, weak_suits
+
+
+def _std_to_consistency_score(
+    shrunk_std: float,
+    *,
+    base: float,
+    slope: float,
+    prior_std: float,
+    min_std: float = 0.015,
+) -> int:
+    """Map shrunk dispersion (sigma, lower = more consistent) to a 40-99 FIFA-style consistency score."""
+    safe_std = max(min_std, float(shrunk_std))
+    raw = int(round(base - slope * math.log(safe_std / prior_std)))
+    return max(CONSISTENCY_FLOOR, min(CONSISTENCY_CEIL, raw))
+
+
+def compute_debater_topic_consistency(
+    topic_stats: Mapping[str, Mapping[str, Any]],
+    *,
+    min_topics: int = MIN_TOPIC_CONSISTENCY_TOPICS,
+    min_topic_speeches: int = MIN_TOPIC_SPEECHES,
+    min_topic_effective_weight: float = MIN_TOPIC_EFFECTIVE_WEIGHT,
+    prior_weight: float = TOPIC_CONSISTENCY_PRIOR_WEIGHT,
+    prior_std: float = TOPIC_CONSISTENCY_PRIOR_STD,
+) -> Tuple[Optional[int], Optional[float], int]:
+    """Compute cross-topic consistency (40-99, higher = steadier across topics).
+
+    Measures Empirical-Bayes-shrunk weighted dispersion of `adjusted_delta` across qualifying
+    non-Other topics (`speeches_count >= 3`, `effective_weight >= 2.0`). A specialist who excels
+    in one domain while struggling in another receives a lower score; an all-rounder receives a
+    higher score. Returns (consistency_score, shrunk_std, qualifying_topics_count).
+    """
+    qualifying: List[Tuple[float, float]] = []
+    for topic, st in topic_stats.items():
+        if topic == OTHER_TOPIC or not isinstance(st, Mapping):
+            continue
+        sp_cnt = int(st.get("speeches_count") or 0)
+        eff_w = float(st.get("effective_weight") or 0.0)
+        adj_d = st.get("adjusted_delta")
+        if (
+            sp_cnt >= min_topic_speeches
+            and eff_w >= min_topic_effective_weight
+            and isinstance(adj_d, (int, float))
+            and math.isfinite(float(adj_d))
+        ):
+            qualifying.append((float(adj_d), eff_w))
+
+    n_topics = len(qualifying)
+    if n_topics < min_topics:
+        return None, None, n_topics
+
+    w_sum = sum(w for _, w in qualifying)
+    if w_sum <= 0.0:
+        return None, None, n_topics
+
+    w_mean = sum(w * d for d, w in qualifying) / w_sum
+    w_var = sum(w * ((d - w_mean) ** 2) for d, w in qualifying) / w_sum
+    shrunk_var = (w_sum * w_var + prior_weight * (prior_std ** 2)) / (w_sum + prior_weight)
+    shrunk_std = math.sqrt(max(0.0, shrunk_var))
+    score = _std_to_consistency_score(
+        shrunk_std,
+        base=TOPIC_CONSISTENCY_BASE,
+        slope=TOPIC_CONSISTENCY_SLOPE,
+        prior_std=prior_std,
+        min_std=0.015,
+    )
+    return score, round(shrunk_std, 4), n_topics
+
+
+def compute_debater_result_consistency(
+    speeches: Sequence[SpeechRecord],
+    *,
+    min_tournaments: int = MIN_RESULT_CONSISTENCY_TOURNAMENTS,
+    min_total_df: int = MIN_RESULT_CONSISTENCY_DF,
+    prior_df: float = RESULT_CONSISTENCY_PRIOR_DF,
+    tourn_prior_df: float = TOURN_CONSISTENCY_PRIOR_DF,
+    prior_std: float = RESULT_CONSISTENCY_PRIOR_STD,
+) -> Tuple[Optional[int], Optional[float], int, Dict[Tuple[str, str], Tuple[int, float, int]]]:
+    """Compute per-tournament and recency-weighted overall Result Consistency (40-99).
+
+    - Collapses same-round WSDC substantive + reply speeches on standardized round_z (fallback speech_z)
+      so reply points (30-40) never mix with substantive points (60-80), and KP/WSDC/BP share 1 sigma scale.
+    - Groups rounds by (tournament_name, format) so multi-day tournaments (Fri/Sat/Sun Greybox rounds
+      with distinct per-debate dates) stay together in a single tournament bucket.
+    - For each tournament with >= 2 scored rounds, computes unbiased within-tournament sample variance
+      (ddof=1) and a per-tournament 40-99 consistency score.
+    - Aggregates across tournaments using exponential recency weighting (0.60^age, floor 0.15, relative
+      to the debater's latest multi-round tournament year) weighted by df = (k - 1) so early novice years
+      and long-term career improvement never penalize experienced debaters.
+    - Returns (overall_score, shrunk_std, multi_round_tournaments_count, per_tournament_map) where
+      per_tournament_map maps (tournament_name, format) -> (tourn_score, raw_within_std, rounds).
+    """
+    observations = _collapse_wsdc_round_observations(speeches)
+    if not observations:
+        return None, None, 0, {}
+
+    grouped_vals: Dict[Tuple[str, str], List[float]] = defaultdict(list)
+    grouped_years: Dict[Tuple[str, str], List[int]] = defaultdict(list)
+    for obs in observations:
+        t_key = (obs.tournament_name, obs.format.upper())
+        grouped_vals[t_key].append(obs.z_value)
+        yr = _extract_result_year(obs.date)
+        if yr is not None:
+            grouped_years[t_key].append(yr)
+
+    tourn_records: List[Tuple[Tuple[str, str], float, int, Optional[int]]] = []
+    per_tournament: Dict[Tuple[str, str], Tuple[int, float, int]] = {}
+
+    for t_key, vals in grouped_vals.items():
+        k = len(vals)
+        if k < 2:
+            continue
+        mean_t = sum(vals) / k
+        var_t = sum((v - mean_t) ** 2 for v in vals) / float(k - 1)
+        std_t = math.sqrt(max(0.0, var_t))
+        df_t = k - 1
+
+        t_shrunk_var = (df_t * var_t + tourn_prior_df * (prior_std ** 2)) / (df_t + tourn_prior_df)
+        t_shrunk_std = math.sqrt(max(0.0, t_shrunk_var))
+        t_score = _std_to_consistency_score(
+            t_shrunk_std,
+            base=RESULT_CONSISTENCY_BASE,
+            slope=RESULT_CONSISTENCY_SLOPE,
+            prior_std=prior_std,
+            min_std=0.10,
+        )
+        per_tournament[t_key] = (t_score, round(std_t, 3), k)
+        yrs_t = grouped_years.get(t_key)
+        yr = max(yrs_t) if yrs_t else None
+        tourn_records.append((t_key, var_t, df_t, yr))
+
+    n_tourns = len(tourn_records)
+    total_df = sum(df_t for _, _, df_t, _ in tourn_records)
+    if n_tourns == 0 or (n_tourns < min_tournaments and total_df < min_total_df):
+        return None, None, n_tourns, per_tournament
+
+    years = [yr for _, _, _, yr in tourn_records if yr is not None]
+    max_year = max(years) if years else None
+
+    w_sum = 0.0
+    weighted_var_sum = 0.0
+    for _t_key, var_t, df_t, yr in tourn_records:
+        rec_mult = compute_recency_multiplier(yr, max_year)
+        w = float(df_t) * rec_mult
+        w_sum += w
+        weighted_var_sum += w * var_t
+
+    if w_sum <= 0.0:
+        return None, None, n_tourns, per_tournament
+
+    pooled_var = weighted_var_sum / w_sum
+    shrunk_var = (w_sum * pooled_var + prior_df * (prior_std ** 2)) / (w_sum + prior_df)
+    shrunk_std = math.sqrt(max(0.0, shrunk_var))
+    overall_score = _std_to_consistency_score(
+        shrunk_std,
+        base=RESULT_CONSISTENCY_BASE,
+        slope=RESULT_CONSISTENCY_SLOPE,
+        prior_std=prior_std,
+        min_std=0.10,
+    )
+    return overall_score, round(shrunk_std, 4), n_tourns, per_tournament

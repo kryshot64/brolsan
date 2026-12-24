@@ -23,6 +23,8 @@ from scraper.scoring import (
     WSDC_REPLY_WEIGHT,
     aggregate_motion_balance,
     compute_debater_ratings,
+    compute_debater_result_consistency,
+    compute_debater_topic_consistency,
     compute_debater_topic_suits,
     compute_ib_tier,
     compute_tournament_z_scores,
@@ -1051,6 +1053,15 @@ def build_debaters_dataset(
             motion_balance=global_motion_balance,
             speech_deltas_out=speech_deltas,
         )
+        topic_consistency, topic_variance, topic_consistency_topics = compute_debater_topic_consistency(
+            topic_stats
+        )
+        (
+            result_consistency,
+            result_variance,
+            result_consistency_tournaments,
+            per_tourn_consistency,
+        ) = compute_debater_result_consistency(spk_speeches)
         if speeches_out is not None and spk_speeches:
             exported_speeches_by_slug[slug] = (spk_speeches, speech_deltas)
 
@@ -1114,13 +1125,10 @@ def build_debaters_dataset(
             )
             rating_after_by_id[id(r)] = rating_k
 
-        sorted_tournaments = sorted(
-            spk_results,
-            key=lambda r: (r.date or "", r.tournament_name),
-            reverse=True,
-        )
+        sorted_tournaments = list(reversed(chrono_results))
         recent_tournaments: List[Dict[str, Any]] = []
         for r in sorted_tournaments:
+            t_cons = per_tourn_consistency.get((r.tournament_name, r.format.upper()))
             entry: Dict[str, Any] = {
                 "name": r.tournament_name,
                 "format": r.format,
@@ -1130,6 +1138,8 @@ def build_debaters_dataset(
                 "rank": r.rank,
                 "z_score": round(r.z_score, 3) if r.z_score is not None else 0.0,
                 "rating_after": rating_after_by_id.get(id(r)),
+                "consistency": t_cons[0] if t_cons is not None else None,
+                "within_std": t_cons[1] if t_cons is not None else None,
             }
             if r.format == "WSDC" and r.reply_speeches > 0 and r.reply_avg_score is not None:
                 entry["reply_avg_score"] = round(r.reply_avg_score, 2)
@@ -1170,6 +1180,12 @@ def build_debaters_dataset(
                 "topic_stats": topic_stats,
                 "strong_suits": strong_suits,
                 "weak_suits": weak_suits,
+                "topic_consistency": topic_consistency,
+                "topic_variance": topic_variance,
+                "topic_consistency_topics": topic_consistency_topics,
+                "result_consistency": result_consistency,
+                "result_variance": result_variance,
+                "result_consistency_tournaments": result_consistency_tournaments,
                 "synergies": synergies,
                 "rivals": rivals,
                 "rank_deltas": {},

@@ -1599,6 +1599,43 @@
     setTimeout(() => target.classList.remove("is-highlighted"), 1400);
   }
 
+  function buildConsistencyFooterRow({ label, score, variance, subText, titleText }) {
+    const hasScore = typeof score === "number" && Number.isFinite(score);
+    const row = document.createElement("div");
+    row.className = "panel-consistency-row";
+    if (titleText) row.title = titleText;
+
+    const left = document.createElement("div");
+    left.className = "panel-consistency-info";
+
+    const lblEl = document.createElement("span");
+    lblEl.className = "panel-consistency-lbl";
+    lblEl.textContent = label;
+    left.appendChild(lblEl);
+
+    if (subText) {
+      const subEl = document.createElement("span");
+      subEl.className = "panel-consistency-sub tabular";
+      subEl.textContent = subText;
+      left.appendChild(subEl);
+    }
+
+    const valEl = document.createElement("span");
+    const tone = !hasScore
+      ? " is-missing"
+      : score >= 85
+      ? " cons-high"
+      : score < 65
+      ? " cons-low"
+      : "";
+    valEl.className = `panel-consistency-val tabular${tone}`;
+    valEl.textContent = hasScore ? String(score) : "—";
+
+    row.appendChild(left);
+    row.appendChild(valEl);
+    return row;
+  }
+
   function buildSuitsSection(debater) {
     const topicStats = debater.topic_stats || {};
     const strong = debater.strong_suits || [];
@@ -1695,6 +1732,26 @@
     grid.appendChild(buildSuitColumn("Strongest Topics", "strong", strong));
     grid.appendChild(buildSuitColumn("Lowest Delta", "weak", weak));
     card.appendChild(grid);
+
+    const hasTopicCons =
+      typeof debater.topic_consistency === "number" && Number.isFinite(debater.topic_consistency);
+    const topicConsSub =
+      hasTopicCons && typeof debater.topic_variance === "number" && Number.isFinite(debater.topic_variance)
+        ? `±${debater.topic_variance.toFixed(2)}σ across ${debater.topic_consistency_topics || 0} qualifying topics`
+        : "Requires 3+ qualifying topics";
+    const topicConsTitle = hasTopicCons
+      ? `Cross-topic consistency (40–99, higher = steadier across topics). Empirical-Bayes-shrunk spread of ±${Number(debater.topic_variance || 0).toFixed(3)}σ across ${debater.topic_consistency_topics || 0} qualifying topics. Does not affect overall shield rating.`
+      : "Requires at least 3 qualifying topics (n ≥ 3 each). Does not affect overall shield rating.";
+
+    card.appendChild(
+      buildConsistencyFooterRow({
+        label: "Topic consistency",
+        score: debater.topic_consistency,
+        variance: debater.topic_variance,
+        subText: topicConsSub,
+        titleText: topicConsTitle,
+      })
+    );
     return card;
   }
 
@@ -2061,7 +2118,38 @@
         ((typeof t.rating_after === "number" && Number.isFinite(t.rating_after)) ||
           (typeof t.z_score === "number" && Number.isFinite(t.z_score)))
     );
-    if (rawItems.length < 2) return null;
+    const hasResultCons =
+      typeof debater.result_consistency === "number" && Number.isFinite(debater.result_consistency);
+    const resultConsSub =
+      hasResultCons && typeof debater.result_variance === "number" && Number.isFinite(debater.result_variance)
+        ? `±${debater.result_variance.toFixed(2)}σ across ${debater.result_consistency_tournaments || 0} tournament${(debater.result_consistency_tournaments || 0) === 1 ? "" : "s"} · recency-weighted`
+        : "Requires 2+ multi-round tournaments";
+    const resultConsTitle = hasResultCons
+      ? `Within-tournament round-to-round consistency (40–99, higher = steadier across rounds). Recency-weighted spread of ±${Number(debater.result_variance || 0).toFixed(3)}σ across ${debater.result_consistency_tournaments || 0} multi-round tournaments so earlier career years don't penalize veterans. Does not affect overall shield rating.`
+      : "Requires at least 2 multi-round tournaments (or 5+ rounds in one tournament). Does not affect overall shield rating.";
+
+    if (rawItems.length < 2) {
+      if (!hasResultCons) return null;
+      const compactCard = document.createElement("div");
+      compactCard.className = "panel-card trajectory-panel";
+      const cHeader = document.createElement("div");
+      cHeader.className = "panel-header";
+      const cTitle = document.createElement("h2");
+      cTitle.className = "panel-title";
+      cTitle.textContent = "Career trajectory";
+      cHeader.appendChild(cTitle);
+      compactCard.appendChild(cHeader);
+      const cRow = buildConsistencyFooterRow({
+        label: "Result consistency",
+        score: debater.result_consistency,
+        variance: debater.result_variance,
+        subText: resultConsSub,
+        titleText: resultConsTitle,
+      });
+      cRow.classList.add("is-standalone");
+      compactCard.appendChild(cRow);
+      return compactCard;
+    }
 
     const sortedTournaments = rawItems
       .map((t, idx) => ({
@@ -2321,6 +2409,9 @@
       if (typeof t.z_score === "number" && Number.isFinite(t.z_score)) {
         subParts.push(`${formatSigned(t.z_score, 2)}σ`);
       }
+      if (typeof t.consistency === "number" && Number.isFinite(t.consistency)) {
+        subParts.push(`Cons. ${t.consistency}`);
+      }
       if (subParts.length > 0) {
         const subSpan = document.createElement("span");
         subSpan.className = "traj-tt-sub";
@@ -2411,6 +2502,15 @@
     wrap.appendChild(svg);
     wrap.appendChild(tooltip);
     card.appendChild(wrap);
+    card.appendChild(
+      buildConsistencyFooterRow({
+        label: "Result consistency",
+        score: debater.result_consistency,
+        variance: debater.result_variance,
+        subText: resultConsSub,
+        titleText: resultConsTitle,
+      })
+    );
     return card;
   }
 
@@ -2719,6 +2819,36 @@
         textB: renderer.formatStatValue(frB.RP),
       },
       {
+        label: "Topic consistency",
+        valA: numVal(debaterA.topic_consistency),
+        valB: numVal(debaterB.topic_consistency),
+        textA: numVal(debaterA.topic_consistency) != null ? String(debaterA.topic_consistency) : "—",
+        textB: numVal(debaterB.topic_consistency) != null ? String(debaterB.topic_consistency) : "—",
+        titleA:
+          numVal(debaterA.topic_consistency) != null && numVal(debaterA.topic_variance) != null
+            ? `Spread ±${debaterA.topic_variance.toFixed(2)}σ across ${debaterA.topic_consistency_topics || 0} qualifying topics`
+            : "Requires 3+ qualifying topics",
+        titleB:
+          numVal(debaterB.topic_consistency) != null && numVal(debaterB.topic_variance) != null
+            ? `Spread ±${debaterB.topic_variance.toFixed(2)}σ across ${debaterB.topic_consistency_topics || 0} qualifying topics`
+            : "Requires 3+ qualifying topics",
+      },
+      {
+        label: "Result consistency",
+        valA: numVal(debaterA.result_consistency),
+        valB: numVal(debaterB.result_consistency),
+        textA: numVal(debaterA.result_consistency) != null ? String(debaterA.result_consistency) : "—",
+        textB: numVal(debaterB.result_consistency) != null ? String(debaterB.result_consistency) : "—",
+        titleA:
+          numVal(debaterA.result_consistency) != null && numVal(debaterA.result_variance) != null
+            ? `Recency-weighted within-tournament spread ±${debaterA.result_variance.toFixed(2)}σ across ${debaterA.result_consistency_tournaments || 0} tournaments`
+            : "Requires 2+ multi-round tournaments",
+        titleB:
+          numVal(debaterB.result_consistency) != null && numVal(debaterB.result_variance) != null
+            ? `Recency-weighted within-tournament spread ±${debaterB.result_variance.toFixed(2)}σ across ${debaterB.result_consistency_tournaments || 0} tournaments`
+            : "Requires 2+ multi-round tournaments",
+      },
+      {
         label: "Tournaments",
         valA: totA.tournaments,
         valB: totB.tournaments,
@@ -2752,6 +2882,7 @@
 
       const tdA = document.createElement("td");
       tdA.className = `compare-col-a tabular${aWins ? " is-leader" : ""}${r.textA === "??" || r.textA === "—" ? " is-missing" : ""}`;
+      if (r.titleA) tdA.title = r.titleA;
       tdA.textContent = r.textA;
       if (r.ibTierA && r.valA != null) {
         const tierSpan = document.createElement("span");
@@ -2767,6 +2898,7 @@
 
       const tdB = document.createElement("td");
       tdB.className = `compare-col-b tabular${bWins ? " is-leader" : ""}${r.textB === "??" || r.textB === "—" ? " is-missing" : ""}`;
+      if (r.titleB) tdB.title = r.titleB;
       if (r.ibTierB && r.valB != null) {
         const tierSpan = document.createElement("span");
         tierSpan.className = `ib-pill ib-pill-${r.ibTierB} compare-ib-tag`;
@@ -2827,7 +2959,7 @@
     header.className = "panel-header compare-topics-header";
     const title = document.createElement("h2");
     title.className = "panel-title";
-    title.textContent = "Shared topics";
+    title.textContent = "Topics comparison";
     header.appendChild(title);
 
     if (shared.length > 0) {
@@ -3627,6 +3759,9 @@
     const targetDate = tournamentObj.date || "";
     const targetFmt = (tournamentObj.format || "").toUpperCase();
 
+    const targetYearMatch = String(targetDate || "").match(/^(19\d{2}|20\d{2})/);
+    const targetYear = targetYearMatch ? parseInt(targetYearMatch[1], 10) : null;
+
     const rawMatches = [];
     for (const row of rows) {
       if (!Array.isArray(row) || row.length < 14) continue;
@@ -3635,8 +3770,11 @@
       const rFmt = String(row[3] || "").toUpperCase();
       if (targetFmt && rFmt && rFmt !== targetFmt) continue;
       const rDate = row[2] || "";
-      if (targetDate && rDate && rDate !== targetDate && !rDate.startsWith(targetDate) && !targetDate.startsWith(rDate)) {
-        continue;
+      if (targetYear != null && rDate) {
+        const rYearMatch = String(rDate).match(/^(19\d{2}|20\d{2})/);
+        if (rYearMatch && Math.abs(parseInt(rYearMatch[1], 10) - targetYear) > 1) {
+          continue;
+        }
       }
       rawMatches.push(row);
     }
@@ -4057,11 +4195,12 @@
         infoCol.appendChild(nameRow);
         infoCol.appendChild(metaRow);
 
-        function makeStat(valText, lblText) {
+        function makeStat(valText, lblText, titleText = "") {
           const st = document.createElement("div");
           st.className = "history-stat";
+          if (titleText) st.title = titleText;
           const v = document.createElement("span");
-          v.className = "history-stat-val";
+          v.className = `history-stat-val${valText === "—" ? " is-muted" : ""}`;
           v.textContent = valText;
           const l = document.createElement("span");
           l.className = "history-stat-lbl";
@@ -4071,8 +4210,21 @@
           return st;
         }
 
+        const hasTournCons =
+          typeof t.consistency === "number" && Number.isFinite(t.consistency);
+        const tournConsTitle = hasTournCons
+          ? `Within-tournament speaker-point consistency: ${t.consistency}${
+              typeof t.within_std === "number" && Number.isFinite(t.within_std)
+                ? ` (±${t.within_std.toFixed(2)}σ across rounds)`
+                : ""
+            }`
+          : "Requires 2+ scored rounds in this tournament";
+
         rowBtn.appendChild(infoCol);
         rowBtn.appendChild(makeStat(Number(t.avg_score).toFixed(2), "Avg"));
+        rowBtn.appendChild(
+          makeStat(hasTournCons ? String(t.consistency) : "—", "Cons.", tournConsTitle)
+        );
         rowBtn.appendChild(makeStat(t.rank != null ? `#${t.rank}` : "—", "Rank"));
         rowBtn.appendChild(
           makeStat(

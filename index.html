@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Inter:wght@600&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=12" />
+  <link rel="stylesheet" href="./styles.css?v=13" />
 </head>
 <body class="gate-locked">
   <!-- Initial Identity Gate & Pack Reveal Stage -->
@@ -240,7 +240,13 @@
         <div class="method-block">
           <h3>Within-tournament topic deltas (Speaks &Delta;, Win/Bal &Delta;, Combined &Delta;)</h3>
           <p>
-            Each round is standardized across the full field of that round (<code>round_z</code>, falling back to tournament <code>speech_z</code> when a round has fewer than <code>6</code> scored speeches). Same-round WSDC substantive and reply speeches collapse into one standardized observation (<code>1.0</code> substantive, <code>0.5</code> reply). <strong>Speaks &Delta;</strong> measures round-relative outspeaking against the speaker's own tournament mean (eliminating cross-format Simpson's paradox). <strong>Win/Bal &Delta;</strong> centers the debater's motion-balance-adjusted win surprise against their tournament mean and scales to &sigma;-units (<code>0.50</code> for KP/WSDC, <code>0.373</code> for BP). <strong>Combined &Delta;</strong> blends both at <code>0.65 &middot; Speaks &Delta; + 0.35 &middot; Win/Bal &Delta;</code> (falling back to <code>1.0 &middot; Speaks &Delta;</code> when side or result is missing). Primary topics weight at <code>1.0</code> and secondary at <code>0.5</code> across a 14-topic taxonomy (<em>Other</em> excluded from suits), with Empirical Bayes shrinkage (<code>w / (w + 3)</code>), requiring <code>n &ge; 3</code> debates and effective weight <code>&ge; 2.0</code> (entries with <code>n &lt; 5</code> carry a <strong>Low sample</strong> flag).
+            Each round is standardized across the full field of that round (<code>round_z</code>, falling back to tournament <code>speech_z</code> when a round has fewer than <code>6</code> scored speeches). Same-round WSDC substantive and reply speeches collapse into one standardized observation (<code>1.0</code> substantive, <code>0.5</code> reply). <strong>Speaks &Delta;</strong> measures round-relative outspeaking against the speaker's own tournament mean (eliminating cross-format Simpson's paradox). <strong>Win/Bal &Delta;</strong> centers the debater's motion-balance-adjusted win surprise against their tournament mean and scales to &sigma;-units (<code>0.50</code> for KP/WSDC, <code>0.373</code> for BP). <strong>Combined &Delta;</strong> blends both at <code>0.65 &middot; Speaks &Delta; + 0.35 &middot; Win/Bal &Delta;</code> (falling back to <code>1.0 &middot; Speaks &Delta;</code> when side or result is missing). Primary topics weight at <code>1.0</code> and secondary at <code>0.5</code> across a 14-topic taxonomy (<em>Other</em> excluded from suits), with Empirical Bayes shrinkage (<code>w / (w + 3)</code>), requiring <code>n &ge; 3</code> debates, effective weight <code>&ge; 2.0</code>, and <code>|adjusted &Delta;| &gt; 0.06</code> for Strongest / Lowest Delta suits (entries with <code>n &lt; 5</code> carry a <strong>Low sample</strong> flag).
+          </p>
+        </div>
+        <div class="method-block">
+          <h3>Topic &amp; Result consistency</h3>
+          <p>
+            Two separate <code>40–99</code> scouting scores shown on full profiles and Head-to-Head comparisons (they <strong>never</strong> alter FIFA shield ratings). <strong>Topic consistency</strong> measures how evenly a debater performs across different topics using Empirical-Bayes-shrunk weighted dispersion of qualifying non-<em>Other</em> topic deltas (requires <code>&ge; 3</code> qualifying topics): versatile all-rounders score high, while sharp topic specialists score lower. <strong>Result consistency</strong> computes a per-tournament speaker-point consistency score across rounds within each tournament (on standardized <code>round_z</code> so KP/WSDC/BP scales stay comparable and long-term skill growth never counts as inconsistency), then aggregates across tournaments with exponential recency weighting (<code>0.60</code>/yr, floor <code>0.15</code>) and Empirical Bayes shrinkage so earlier novice years do not penalize experienced debaters.
           </p>
         </div>
         <div class="method-block">
@@ -386,7 +392,7 @@
     </div>
   </div>
 
-  <script src="./card_canvas.js?v=12" defer></script>
-  <script src="./app.js?v=12" defer></script>
+  <script src="./card_canvas.js?v=13" defer></script>
+  <script src="./app.js?v=13" defer></script>
 </body>
 </html>
