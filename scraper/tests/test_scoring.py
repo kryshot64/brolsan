@@ -37,6 +37,7 @@ from scraper.scoring import (
     chi2_df3_p_value,
     compute_2team_chi2,
     compute_bp_friedman_q,
+    compute_bp_seat_chi2,
     compute_debater_ratings,
     compute_debater_result_consistency,
     compute_debater_topic_consistency,
@@ -1092,17 +1093,37 @@ def test_bp_friedman_q_asymptotic_p_and_loo_seat_rate():
     assert compute_loo_expected_rate(bp_small, fmt="BP", side="OG", result=1.0) == pytest.approx(0.5)
 
     # LOO for 11 rooms where OG got 1st (result=1.0 -> raw=3.0): remaining N'=10, OG_rem=27 -> r_bar=2.7/3=0.9
+    # Exact per-seat 1-df chi2 LOO depends ONLY on OG's own LOO total (zero other-seat leakage, zero omnibus contamination)
     bp_11 = {
         "format": "BP",
         "rooms": 11,
         "seats": {"OG": [30.0, 11], "OO": [20.0, 11], "CG": [10.0, 11], "CO": [6.0, 11]},
     }
-    rem_totals = {"OG": 27.0, "OO": 19.0, "CG": 9.0, "CO": 5.0}  # subtracts 3 from OG, 1 from each other seat
-    assert sum(rem_totals.values()) == pytest.approx(6.0 * 10.0)
-    q_loo = compute_bp_friedman_q(rem_totals, 10.0)
-    w = q_loo / (q_loo + CHI2_CRIT_DF3)
-    expected_og = 0.5 + w * ((27.0 / 10.0) / 3.0 - 0.5)
+    chi2_og_loo = compute_bp_seat_chi2(27.0, 10.0)
+    w_og = chi2_og_loo / (chi2_og_loo + CHI2_CRIT_DF1)
+    expected_og = 0.5 + w_og * ((27.0 / 10.0) / 3.0 - 0.5)
     assert compute_loo_expected_rate(bp_11, fmt="BP", side="OG", result=1.0) == pytest.approx(expected_og)
+
+    # Zero leakage & zero omnibus cross-contamination:
+    # Massive OG/CO skew (O'=(3, 17, 13, 27) over 10 rooms) must NOT contaminate insignificant OO (17 vs 15)!
+    bp_skewed_og_co = {
+        "format": "BP",
+        "rooms": 11,
+        "seats": {"OG": [4.0, 11], "OO": [19.0, 11], "CG": [14.0, 11], "CO": [29.0, 11]},
+    }
+    # OO got 2nd (raw=2.0) -> remaining OO = 17 over 10 rooms -> chi2 = 4/12.5 = 0.32 -> tiny w ~ 0.077 -> stays ~0.505
+    oo_loo = compute_loo_expected_rate(bp_skewed_og_co, fmt="BP", side="OO", result=2.0 / 3.0)
+    assert abs(oo_loo - 0.5) < 0.01
+
+    # Incomplete seat counts: CO missing from 2 of 10 fair rooms (all seats average exact 1.5 pts) -> Q == 0.0!
+    assert (
+        compute_bp_friedman_q(
+            {"OG": 15.0, "OO": 15.0, "CG": 15.0, "CO": 12.0},
+            10.0,
+            seat_counts={"OG": 10, "OO": 10, "CG": 10, "CO": 8},
+        )
+        == pytest.approx(0.0)
+    )
 
     # Global aggregation sums across multiple tournaments
     t1 = TournamentData("BP1", "BP", "2025", "tabbycat", motion_balance={"m_bp": bp_small})
@@ -1352,5 +1373,217 @@ def test_consistency_scores_exported_on_profile_without_altering_fifa_ratings():
     # Topic consistency is None when no tagged topics exist
     assert alice["topic_consistency"] is None
     assert alice["topic_consistency_topics"] == 0
+
+
+def test_comeback_monotonicity_no_shrinkage_collapse_or_bombing_bonus():
+    # Elite debater: 20 speeches in 2020 at +1.5 sigma -> rating 90
+    elite_2020 = [
+        SpeakerTournamentResult("Elite", "BP 2020", "BP", "2020", 83.0, 20, z_score=1.5)
+    ]
+    z_before, _ = aggregate_z_score(elite_2020)
+    r_before = z_to_fifa_rating(z_before)
+
+    # Returning in 2026 and matching +1.5 (or excelling at +2.5) MUST NOT drop rating!
+    elite_match = elite_2020 + [
+        SpeakerTournamentResult("Elite", "BP 2026", "BP", "2026", 83.0, 1, z_score=1.5)
+    ]
+    elite_peak = elite_2020 + [
+        SpeakerTournamentResult("Elite", "BP 2026", "BP", "2026", 87.0, 1, z_score=2.5)
+    ]
+    r_match = z_to_fifa_rating(aggregate_z_score(elite_match)[0])
+    r_peak = z_to_fifa_rating(aggregate_z_score(elite_peak)[0])
+    assert r_match >= r_before
+    assert r_peak > r_before
+
+    # Weak debater: 20 speeches in 2020 at -1.5 sigma -> rating 58
+    # Returning in 2026 and bombing worse (-2.0 sigma) MUST strictly drop (never gain points!)
+    weak_2020 = [
+        SpeakerTournamentResult("Weak", "BP 2020", "BP", "2020", 70.0, 20, z_score=-1.5)
+    ]
+    weak_bomb = weak_2020 + [
+        SpeakerTournamentResult("Weak", "BP 2026", "BP", "2026", 67.0, 1, z_score=-2.0)
+    ]
+    assert z_to_fifa_rating(aggregate_z_score(weak_bomb)[0]) < z_to_fifa_rating(aggregate_z_score(weak_2020)[0])
+
+
+def test_outround_and_partial_field_buckets_do_not_truncate_finalists_round_z():
+    # 24-speech KP tournament: 18 inround speeches (scores 65..82) + 6 Final speeches (scores 83..88)
+    # Without the outround guard, the 6-speech Final would be re-centered to mean=0 so 84 gets -0.88!
+    inround_scores = [65.0 + i for i in range(18)]
+    final_scores = [83.0, 84.0, 85.0, 86.0, 87.0, 88.0]
+    kp = TournamentData(
+        name="Czech Nationals KP",
+        format="KP",
+        date="2026-04-01",
+        source="greybox",
+        speeches=[
+            SpeechRecord(f"S{i}", "Czech Nationals KP", "KP", "2026-04-01", sc, motion_id="m_inround", round_label=f"d:{i}", source="greybox")
+            for i, sc in enumerate(inround_scores)
+        ]
+        + [
+            SpeechRecord(f"F{i}", "Czech Nationals KP", "KP", "2026-04-01", sc, motion_id="m_final", round_label=f"d:fin{i}", source="greybox")
+            for i, sc in enumerate(final_scores)
+        ],
+    )
+    compute_tournament_z_scores(kp)
+    final_speeches = [s for s in kp.speeches if s.motion_id == "m_final"]
+    # Final bucket (6 < 0.5 * 18) must fall back to full-field speech_z -> ALL finalists stay strongly positive!
+    for s in final_speeches:
+        assert s.round_z == pytest.approx(s.speech_z)
+        assert s.round_z > 0.8
+
+    # Also test explicit Tabbycat outround label ("Grand Final" with 8 speeches in BP)
+    bp = TournamentData(
+        name="EUDC BP",
+        format="BP",
+        date="2026",
+        source="tabbycat",
+        speeches=[
+            SpeechRecord(f"I{i}", "EUDC BP", "BP", "2026", 70.0 + (i % 8), round_label="R1", source="tabbycat")
+            for i in range(16)
+        ]
+        + [
+            SpeechRecord(f"F{i}", "EUDC BP", "BP", "2026", 83.0 + 0.5 * i, round_label="Grand Final", source="tabbycat")
+            for i in range(8)
+        ],
+    )
+    compute_tournament_z_scores(bp)
+    for s in bp.speeches:
+        if s.round_label == "Grand Final":
+            assert s.round_z == pytest.approx(s.speech_z)
+            assert s.round_z > 0.8
+
+
+def test_topic_suits_undefeated_no_attenuation_and_repeated_single_topic_kp_handling():
+    tags = {
+        "m_env": {"primary_topic": "Environment", "secondary_topic": None},
+        "m_pol": {"primary_topic": "Politics", "secondary_topic": None},
+    }
+    bal = {}
+
+    # 1. Undefeated (5-0) tournament on balanced motions -> zero win variance -> falls back to 1.0 * S_r (NOT 0.65 * S_r!)
+    undefeated = [
+        SpeechRecord("A", "T_Undef", "KP", "2026", 86.0, motion_id="m_env", round_label="R1", round_z=1.5, side="prop", result=1.0),
+        SpeechRecord("A", "T_Undef", "KP", "2026", 78.0, motion_id="m_pol", round_label="R2", round_z=0.5, side="opp", result=1.0),
+    ]
+    deltas_u = {}
+    compute_debater_topic_suits(undefeated, tags, motion_balance=bal, speech_deltas_out=deltas_u)
+    assert deltas_u[0] == (0.5, None, 0.5)   # exact 1.0 * S_r, NOT 0.65 * 0.5 = 0.325!
+    assert deltas_u[1] == (-0.5, None, -0.5)
+
+    # 2. Repeated prepared-motion KP tournament (3 Environment rounds at +1.5 + 1 Politics round at +0.3):
+    #    Topic-balanced macro-mean = (1.5 + 0.3)/2 = 0.9 -> symmetric +0.60 / -0.60 (NOT +0.30 / -0.90!)
+    repeated_kp = [
+        SpeechRecord("A", "T_Rep", "KP", "2026", 85.0, motion_id="m_env", round_label="R1", round_z=1.5),
+        SpeechRecord("A", "T_Rep", "KP", "2026", 85.0, motion_id="m_env", round_label="R2", round_z=1.5),
+        SpeechRecord("A", "T_Rep", "KP", "2026", 85.0, motion_id="m_env", round_label="R3", round_z=1.5),
+        SpeechRecord("A", "T_Rep", "KP", "2026", 77.0, motion_id="m_pol", round_label="R4", round_z=0.3),
+    ]
+    deltas_r = {}
+    compute_debater_topic_suits(repeated_kp, tags, motion_balance=bal, speech_deltas_out=deltas_r)
+    assert deltas_r[0][0] == pytest.approx(0.6)
+    assert deltas_r[3][0] == pytest.approx(-0.6)
+
+    # 3. Single-topic 2-round KP tournament alongside another tournament: must fall back to career mean (NOT 0.00!)
+    single_topic = [
+        SpeechRecord("A", "T_SingleEnv", "KP", "2026", 88.0, motion_id="m_env", round_label="R1", round_z=2.0),
+        SpeechRecord("A", "T_SingleEnv", "KP", "2026", 88.0, motion_id="m_env", round_label="R2", round_z=2.0),
+        SpeechRecord("A", "T_Other", "KP", "2026", 75.0, motion_id="m_pol", round_label="R1", round_z=0.0),
+        SpeechRecord("A", "T_Other", "KP", "2026", 75.0, motion_id="m_pol", round_label="R2", round_z=0.0),
+    ]
+    deltas_s = {}
+    compute_debater_topic_suits(single_topic, tags, motion_balance=bal, speech_deltas_out=deltas_s)
+    # Career mean = 1.0 -> Environment gets +1.0 (not 0.0!), Politics gets -1.0
+    assert deltas_s[0][0] == pytest.approx(1.0)
+    assert deltas_s[2][0] == pytest.approx(-1.0)
+
+
+def test_dersimonian_laird_topic_consistency_does_not_penalize_small_sample_generalists():
+    # Flat generalist (true tau=0) at W_T=3 across 5 topics with realistic sampling noise
+    # (std of sample mean = sqrt(0.3389 / 3) = 0.336 -> deltas +/- 0.25 within noise expectation!)
+    small_generalist = {
+        "Economics": {"speeches_count": 3, "effective_weight": 3.0, "delta_vs_own_baseline": 0.20},
+        "Politics": {"speeches_count": 3, "effective_weight": 3.0, "delta_vs_own_baseline": -0.20},
+        "Environment": {"speeches_count": 3, "effective_weight": 3.0, "delta_vs_own_baseline": 0.15},
+        "Sports": {"speeches_count": 3, "effective_weight": 3.0, "delta_vs_own_baseline": -0.15},
+        "Education & Academia": {"speeches_count": 3, "effective_weight": 3.0, "delta_vs_own_baseline": 0.0},
+    }
+    # Under DerSimonian-Laird, Q = 3*(0.04+0.04+0.0225+0.0225) = 0.375 < 4 * 0.3389 = 1.356 -> tau2_hat = 0!
+    g_score, g_std, g_n = compute_debater_topic_consistency(small_generalist)
+    assert g_n == 5
+    assert g_score is not None and g_score >= 75  # NOT penalized below prior by W_T=3 noise!
+
+
+def test_result_consistency_normalizes_kp_vs_wsdc_and_reply_collapse_baselines():
+    # A KP speaker with std=0.747 (KP baseline) and a WSDC collapsed sub+reply speaker with std=0.520
+    # (WSDC collapsed baseline) represent IDENTICAL relative consistency -> both must map to ~74!
+    def _two_point_speeches(name, fmt, std_target, with_reply=False):
+        # 2 rounds at +/- std_target/sqrt(2) have exact unbiased sample std == std_target!
+        d = std_target / math.sqrt(2.0)
+        out = []
+        for t_idx in (1, 2):
+            for r_idx, z in ((1, d), (2, -d)):
+                out.append(
+                    SpeechRecord(name, f"{fmt}_{t_idx}", fmt, "2026", 75.0, round_label=f"R{r_idx}", round_z=z, is_reply=False)
+                )
+                if with_reply:
+                    out.append(
+                        SpeechRecord(name, f"{fmt}_{t_idx}", fmt, "2026", 35.0, round_label=f"R{r_idx}", round_z=z, is_reply=True)
+                    )
+        return out
+
+    kp_score, kp_var, _, _ = compute_debater_result_consistency(_two_point_speeches("KP", "KP", 0.747))
+    wsdc_sub_score, wsdc_sub_var, _, _ = compute_debater_result_consistency(_two_point_speeches("WSub", "WSDC", 0.610))
+    wsdc_col_score, wsdc_col_var, _, _ = compute_debater_result_consistency(
+        _two_point_speeches("WCol", "WSDC", 0.520, with_reply=True)
+    )
+    assert kp_score == 74
+    assert wsdc_sub_score == 74
+    assert wsdc_col_score == 74
+    assert kp_var == pytest.approx(0.69, abs=0.005)
+    assert wsdc_col_var == pytest.approx(0.69, abs=0.005)
+
+
+def test_bp_rivals_use_pairwise_head_to_head_matching_h2h_compare():
+    # Alice finishes 3rd (result=1/3) and Bob finishes 4th (result=0.0) in 4 shared BP rooms.
+    # Previously, Alice's Rival card showed 0-4 (33%) while H2H showed 4-0 (100%)!
+    # Now Alice's Rival entry for Bob MUST show 4-0 (100%) and Bob's for Alice MUST show 0-4 (0%)!
+    kp_anchor = TournamentData(
+        name="KP Anchor",
+        format="KP",
+        date="2026-01-01",
+        source="greybox",
+        results=[
+            SpeakerTournamentResult("Alice", "KP Anchor", "KP", "2026-01-01", 80.0, 2, source="greybox", source_speaker_id="100"),
+            SpeakerTournamentResult("Bob", "KP Anchor", "KP", "2026-01-01", 78.0, 2, source="greybox", source_speaker_id="200"),
+        ],
+    )
+    bp = TournamentData(
+        name="BP H2H",
+        format="BP",
+        date="2026-03-01",
+        source="tabbycat",
+        pre_scored=True,
+        results=[
+            SpeakerTournamentResult("Alice", "BP H2H", "BP", "2026-03-01", 76.0, 4, source="tabbycat", z_score=0.0),
+            SpeakerTournamentResult("Bob", "BP H2H", "BP", "2026-03-01", 74.0, 4, source="tabbycat", z_score=-0.5),
+        ],
+        speeches=[
+            SpeechRecord("Alice", "BP H2H", "BP", "2026-03-01", 76.0, round_label=f"R{i}", source="tabbycat", side="CG", result=1.0 / 3.0, room_id=f"bp:{i}", speech_z=0.0, round_z=0.0, opponents=["200"])
+            for i in range(1, 5)
+        ]
+        + [
+            SpeechRecord("Bob", "BP H2H", "BP", "2026-03-01", 74.0, round_label=f"R{i}", source="tabbycat", side="CO", result=0.0, room_id=f"bp:{i}", speech_z=-0.5, round_z=-0.5, opponents=["100"])
+            for i in range(1, 5)
+        ],
+    )
+    dataset, _ = build_debaters_dataset([kp_anchor, bp], greybox_only=True)
+    by_id = {d["id"]: d for d in dataset["debaters"]}
+    alice_rival_bob = next(r for r in by_id["alice"]["rivals"] if r["id"] == "bob")
+    bob_rival_alice = next(r for r in by_id["bob"]["rivals"] if r["id"] == "alice")
+
+    assert alice_rival_bob["wins"] == 4 and alice_rival_bob["losses"] == 0 and alice_rival_bob["win_rate"] == pytest.approx(1.0)
+    assert bob_rival_alice["wins"] == 0 and bob_rival_alice["losses"] == 4 and bob_rival_alice["win_rate"] == pytest.approx(0.0)
+
 
 
