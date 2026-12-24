@@ -1157,3 +1157,43 @@ def test_convex_topic_blend_scaling_centering_wsdc_collapse_and_missing_wl_fallb
     assert w_deltas[1] == (1.0, None, 1.0)  # both sub and reply rows receive identical collapsed-round delta
     assert w_deltas[2] == (-1.0, None, -1.0)
 
+
+def test_recent_tournaments_include_cumulative_rating_after():
+    t1 = TournamentData(
+        name="DL 2024",
+        format="KP",
+        date="2024-03-01",
+        source="greybox",
+        results=[
+            SpeakerTournamentResult("Anna Nová", "DL 2024", "KP", "2024-03-01", 72.0, 4, source="greybox", source_speaker_id="101"),
+            SpeakerTournamentResult("Opponent One", "DL 2024", "KP", "2024-03-01", 80.0, 4, source="greybox", source_speaker_id="102"),
+        ],
+    )
+    t2 = TournamentData(
+        name="DL 2025",
+        format="KP",
+        date="2025-03-01",
+        source="greybox",
+        results=[
+            SpeakerTournamentResult("Anna Nová", "DL 2025", "KP", "2025-03-01", 85.0, 4, source="greybox", source_speaker_id="101"),
+            SpeakerTournamentResult("Opponent One", "DL 2025", "KP", "2025-03-01", 75.0, 4, source="greybox", source_speaker_id="102"),
+        ],
+    )
+    t3 = TournamentData(
+        name="WSDC 2026",
+        format="WSDC",
+        date="2026",
+        source="tabbycat",
+        special_event="wsdc",
+        results=[
+            SpeakerTournamentResult("Anna Nova", "WSDC 2026", "WSDC", "2026", 73.0, 6, source="tabbycat"),
+            SpeakerTournamentResult("International", "WSDC 2026", "WSDC", "2026", 70.0, 6, source="tabbycat"),
+        ],
+    )
+    dataset, _ = build_debaters_dataset([t1, t2, t3], greybox_only=True)
+    anna = next(d for d in dataset["debaters"] if d["id"] == "anna-nova")
+    by_name = {t["name"]: t["rating_after"] for t in anna["recent_tournaments"]}
+    assert by_name["DL 2024"] < by_name["DL 2025"] < by_name["WSDC 2026"]
+    assert by_name["WSDC 2026"] == anna["overall_rating"]
+
+

@@ -760,6 +760,8 @@ def build_debaters_dataset(
     positions_by_key: Dict[str, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
     wsdc_editions_by_key: Dict[str, Set[Tuple[str, str]]] = defaultdict(set)
     eurosdc_editions_by_key: Dict[str, Set[Tuple[str, str]]] = defaultdict(set)
+    manual_wsdc_by_key: Dict[str, List[Tuple[Tuple[str, str], Optional[int]]]] = defaultdict(list)
+    manual_eurosdc_by_key: Dict[str, List[Tuple[Tuple[str, str], Optional[int]]]] = defaultdict(list)
     years_by_key: Dict[str, List[int]] = defaultdict(list)
     has_greybox_debate: Set[str] = set()
 
@@ -932,8 +934,10 @@ def build_debaters_dataset(
                 continue
             if ev_kind == "wsdc":
                 wsdc_editions_by_key[target_key].add(ev_edition_key)
+                manual_wsdc_by_key[target_key].append((ev_edition_key, extract_year(ev_year_str)))
             else:
                 eurosdc_editions_by_key[target_key].add(ev_edition_key)
+                manual_eurosdc_by_key[target_key].append((ev_edition_key, extract_year(ev_year_str)))
 
     # Build normalized fallback IB lookup by name (exact source_speaker_id takes precedence)
     norm_ib_by_name: Dict[str, float] = {}
@@ -1063,6 +1067,53 @@ def build_debaters_dataset(
             norm_disambig=norm_disambig,
         )
 
+        # Compute exact chronological cumulative FIFA rating after each tournament
+        ref_yr_for_sort = reference_year or datetime.now(timezone.utc).year
+
+        def _chrono_key(r: SpeakerTournamentResult) -> Tuple[int, int, int, str]:
+            dt_r = _parse_tournament_date_utc(r.date, ref_yr_for_sort)
+            if dt_r is not None:
+                return (dt_r.year, dt_r.month, dt_r.day, r.tournament_name)
+            yr_r = extract_year(r.date) or 0
+            return (yr_r, 7, 1, r.tournament_name)
+
+        chrono_results = sorted(spk_results, key=_chrono_key)
+        rating_after_by_id: Dict[int, int] = {}
+        seen_wsdc_prefix: Set[Tuple[str, str]] = set()
+        seen_euro_prefix: Set[Tuple[str, str]] = set()
+        prefix_results: List[SpeakerTournamentResult] = []
+        max_yr_prefix: Optional[int] = None
+        man_wsdc = manual_wsdc_by_key.get(pkey, ())
+        man_euro = manual_eurosdc_by_key.get(pkey, ())
+
+        for r in chrono_results:
+            prefix_results.append(r)
+            yr_r = extract_year(r.date)
+            if yr_r is not None and (max_yr_prefix is None or yr_r > max_yr_prefix):
+                max_yr_prefix = yr_r
+            if r.speeches > 0 or r.reply_speeches > 0:
+                ed_key = (normalize_name(r.tournament_name), (r.date or "").strip())
+                if r.special_event == "wsdc":
+                    seen_wsdc_prefix.add(ed_key)
+                elif r.special_event == "eurosdc":
+                    seen_euro_prefix.add(ed_key)
+            eff_wsdc = set(seen_wsdc_prefix)
+            for m_ed, m_yr in man_wsdc:
+                if m_yr is None or (max_yr_prefix is not None and m_yr <= max_yr_prefix):
+                    eff_wsdc.add(m_ed)
+            eff_euro = set(seen_euro_prefix)
+            for m_ed, m_yr in man_euro:
+                if m_yr is None or (max_yr_prefix is not None and m_yr <= max_yr_prefix):
+                    eff_euro.add(m_ed)
+            rating_k, _, _ = compute_debater_ratings(
+                prefix_results,
+                wsdc_count=len(eff_wsdc),
+                eurosdc_count=len(eff_euro),
+                last_active_year=max_yr_prefix,
+                reference_year=max_yr_prefix,
+            )
+            rating_after_by_id[id(r)] = rating_k
+
         sorted_tournaments = sorted(
             spk_results,
             key=lambda r: (r.date or "", r.tournament_name),
@@ -1078,6 +1129,7 @@ def build_debaters_dataset(
                 "speeches": r.speeches,
                 "rank": r.rank,
                 "z_score": round(r.z_score, 3) if r.z_score is not None else 0.0,
+                "rating_after": rating_after_by_id.get(id(r)),
             }
             if r.format == "WSDC" and r.reply_speeches > 0 and r.reply_avg_score is not None:
                 entry["reply_avg_score"] = round(r.reply_avg_score, 2)

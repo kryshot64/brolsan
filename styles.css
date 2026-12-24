@@ -3159,18 +3159,259 @@ input:focus-visible {
 
 .traj-tt-vals {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  flex-direction: column;
+  gap: 2px;
   font-size: 12px;
   color: var(--text-secondary);
-  padding-top: 3px;
+  padding-top: 4px;
   margin-top: 2px;
   border-top: 1px solid var(--hairline);
 }
 
-.traj-tt-z {
+.traj-tt-rating {
   font-weight: 700;
+  color: var(--text);
+}
+
+.traj-tt-step {
+  font-weight: 700;
+}
+
+.traj-tt-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Soccer-Style Head-to-Head Scoreboard (matte, zero glow) */
+.compare-scoreboard {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  border-color: var(--hairline-strong);
+}
+
+.scoreboard-main {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+
+.scoreboard-side {
+  min-width: 0;
+}
+
+.scoreboard-side.side-a {
+  text-align: right;
+}
+
+.scoreboard-side.side-b {
+  text-align: left;
+}
+
+.scoreboard-name {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scoreboard-score {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px 16px;
+  background: var(--bg);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-control);
+  line-height: 1;
+}
+
+.scoreboard-num {
+  font-family: var(--font-crest);
+  font-variant-numeric: tabular-nums;
+  font-size: 32px;
+  font-weight: 900;
+  color: var(--text);
+  min-width: 24px;
+  text-align: center;
+}
+
+.scoreboard-num.is-winner {
+  color: var(--brand-lime);
+}
+
+.scoreboard-num.is-trailing,
+.scoreboard-num.is-muted {
+  color: var(--text-muted);
+}
+
+.scoreboard-sep {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.scoreboard-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* Collapsible Tournament History & Expandable Per-Tournament Debates (matte, zero glow) */
+.history-panel {
+  padding: 0;
+  overflow: hidden;
+}
+
+.panel-header-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.panel-header-toggle:hover {
+  background: var(--bg-elevated);
+}
+
+.panel-header-toggle-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.history-panel.is-open > .panel-header-toggle .topic-chevron {
+  transform: rotate(90deg);
+  color: var(--brand-blue);
+}
+
+.history-toggle-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.history-toggle-action {
+  color: var(--brand-blue);
+  font-family: var(--font-sans);
+  font-weight: 500;
+}
+
+.history-body-wrap {
+  padding: 4px 12px 14px;
+  border-top: 1px solid var(--hairline);
+}
+
+.history-accordion-item {
+  border-bottom: 1px solid var(--hairline);
+  border-radius: var(--radius-control);
+  transition: background-color 0.12s ease;
+}
+
+.history-accordion-item:last-child {
+  border-bottom: none;
+}
+
+.history-accordion-item.is-open {
+  background: rgba(12, 15, 20, 0.45);
+  border: 1px solid var(--hairline);
+  margin: 6px 0;
+}
+
+.history-row-btn {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-bottom: none;
+  padding: 11px 8px;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radius-control);
+  transition: background-color 0.12s ease;
+}
+
+.history-row-btn:first-child {
+  padding-top: 11px;
+}
+
+.history-row-btn:last-child {
+  padding-bottom: 11px;
+}
+
+.history-row-btn:hover {
+  background: var(--bg-elevated);
+}
+
+.history-info-col {
+  min-width: 0;
+}
+
+.history-name-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.history-accordion-item.is-open .history-row-btn .topic-chevron {
+  transform: rotate(90deg);
+  color: var(--brand-blue);
+}
+
+.history-drawer {
+  padding: 8px 10px 12px;
+  border-top: 1px solid var(--hairline);
+}
+
+.tourn-debate-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tourn-debate-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tourn-round-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.tourn-debate-score {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.motion-text.is-unlinked {
+  color: var(--text-muted);
+  font-style: italic;
+  font-size: 12.5px;
 }
 
 /* Head-to-Head Compare View (Phase D2, matte, zero glow) */
@@ -3498,18 +3739,30 @@ input:focus-visible {
   text-overflow: ellipsis;
 }
 
-.compare-dual-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
+.compare-topic-edge-row {
+  grid-template-columns: minmax(130px, 1.15fr) minmax(90px, 1.25fr) minmax(112px, auto);
+  gap: 12px;
+  padding-bottom: 9px;
 }
 
-.compare-bar-line {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 56px 34px;
-  align-items: center;
-  gap: 8px;
+.compare-edge-val {
+  font-size: 12px;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.compare-edge-val.edge-a {
+  color: var(--brand-blue);
+}
+
+.compare-edge-val.edge-b {
+  color: var(--brand-orange);
+}
+
+.compare-edge-val.edge-even {
+  color: var(--text-muted);
+  font-weight: 500;
 }
 
 .compare-track {
@@ -3709,9 +3962,33 @@ input:focus-visible {
     grid-template-columns: 1fr;
   }
 
-  .compare-topic-row {
+  .compare-topic-row,
+  .compare-topic-edge-row {
+    grid-template-columns: minmax(90px, 1fr) minmax(60px, 1fr) auto;
+    gap: 8px;
+  }
+
+  .compare-edge-val {
+    font-size: 11px;
+  }
+
+  .scoreboard-main {
     grid-template-columns: 1fr;
-    gap: 6px;
+    gap: 8px;
+    justify-items: center;
+  }
+
+  .scoreboard-side.side-a,
+  .scoreboard-side.side-b {
+    text-align: center;
+  }
+
+  .scoreboard-num {
+    font-size: 26px;
+  }
+
+  .panel-header-toggle {
+    padding: 14px;
   }
 }
 

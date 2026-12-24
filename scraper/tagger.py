@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import argparse
+import hashlib
 import json
 import logging
 import os
+import random
+import sys
 import time
+from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Literal, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Literal, Mapping, Optional, Sequence, Tuple
 
 from pydantic import BaseModel, field_validator, model_validator
 
@@ -17,8 +22,15 @@ from scraper.motions import load_motion_tags_cache, save_motion_tags_cache
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
-DEFAULT_BATCH_SIZE = 30
+DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+DEFAULT_THINKING_LEVEL = "medium"
+VALID_THINKING_LEVELS: Tuple[str, ...] = ("minimal", "low", "medium", "high")
+DEFAULT_BATCH_SIZE = 12
+DEFAULT_INTER_BATCH_DELAY = 6.5
+MAX_INFOSLIDE_CHARS = 1500
+
+DEFAULT_PROMPT_PATH = Path(__file__).resolve().parent / "motion_tagger_prompt.md"
+DEFAULT_OVERRIDES_PATH = Path(__file__).resolve().parent / "motion_tag_overrides.json"
 
 TOPIC_LABELS: Tuple[str, ...] = (
     "Economics",
@@ -79,71 +91,76 @@ class MotionTagItem(BaseModel):
         return self
 
 
+class MotionTagDebugItem(MotionTagItem):
+    """Extended sample dry-run item including an optional brief debug rationale."""
+
+    reason: Optional[str] = None
+
+
+class MotionTagOverride(BaseModel):
+    """Validated manual topic override pin from scraper/motion_tag_overrides.json."""
+
+    primary_topic: TopicLabel
+    secondary_topic: Optional[TopicLabel] = None
+    note: Optional[str] = None
+
+    @model_validator(mode="after")
+    def validate_secondary_differs_from_primary(self) -> "MotionTagOverride":
+        if self.secondary_topic is not None and self.secondary_topic == self.primary_topic:
+            raise ValueError(
+                f"override secondary_topic ({self.secondary_topic!r}) must differ from primary_topic"
+            )
+        return self
+
+
 class MotionTagBatchResponse(BaseModel):
     """Batch response envelope validated via model_validate_json()."""
 
     tags: List[MotionTagItem]
 
 
-SYSTEM_INSTRUCTION = """You are an expert parliamentary debate motion classifier.
-Classify each debate motion (in English or Czech, using the infoslide when provided) ONLY by its substantive TOPIC DOMAIN into the exact 14-topic closed taxonomy below.
+class MotionTagDebugBatchResponse(BaseModel):
+    """Batch response envelope for --retag-sample dry runs with brief debug reasons."""
 
-ALLOWED TOPICS (exact strings only):
-1. Economics
-2. International Relations & Military
-3. Politics
-4. Law & Criminal Justice
-5. Science & Technology
-6. Health & Bioethics
-7. Environment
-8. Social Justice & Identity
-9. Education & Academia
-10. Philosophy & Religion
-11. Culture & Relationships
-12. Media & Arts
-13. Sports
-14. Other
+    tags: List[MotionTagDebugItem]
 
-STRICT RULES:
-- NEVER classify by debate format or motion mechanic. Forbidden concepts/labels: Proposal, Policy, Value, Actor, Regret, THW, THBT, THS, Prepared, Impromptu.
-- Output exactly 1 primary_topic (required) and up to 1 secondary_topic (null unless a second domain is genuinely central to the debate; must NEVER equal primary_topic).
-- Output confidence between 0.0 and 1.0.
-- Preserve each item's exact motion_hash verbatim.
-- Classify both Czech and English motions into the same English taxonomy.
 
-OVERLAP DISAMBIGUATION:
-- Social Justice & Identity (gender equality/feminism, racial/ethnic/Indigenous/disability/LGBTQ+ rights, systemic inequality, activism, class) vs. Culture & Relationships (traditions, national identity, heritage, everyday norms, family, marriage, dating, romance, personal sexuality).
-- Media & Arts (journalism, social media, advertising, entertainment industry, film, music, literature, fine art, museums, censorship) vs. Culture & Relationships (customs, heritage, norms, interpersonal/romantic life).
-- Health & Bioethics (healthcare systems, pandemics, abortion, euthanasia, organ markets, pharma, mental health) vs. Philosophy & Religion (abstract ethics, morality, faith, secularism, organized religion).
-- International Relations & Military (diplomacy, treaties, sanctions, NATO, warfare, defense, conscription, weapons) vs. Politics (domestic elections, parties, democracy, public institutions).
-- Other: use ONLY when a motion genuinely fits none of the 13 substantive buckets (e.g. pure fantasy/fictional RPG dilemmas with no real-world domain).
+def load_system_instruction(prompt_path: Optional[Path] = None) -> str:
+    """Load the motion tagger system prompt from scraper/motion_tagger_prompt.md at runtime."""
+    target = Path(prompt_path) if prompt_path is not None else DEFAULT_PROMPT_PATH
+    if not target.is_file():
+        raise FileNotFoundError(f"Motion tagger prompt file not found: {target}")
+    text = target.read_text(encoding="utf-8").strip()
+    if not text:
+        raise ValueError(f"Motion tagger prompt file is empty: {target}")
+    return text
 
-FEW-SHOT EXAMPLES:
-- Motion: "This House Supports Kenya's Special Economic Zones"
-  -> primary_topic: "Economics", secondary_topic: null, confidence: 0.96
-- Motion: "Za nenásilné trestné činy by stát neměl udělovat tresty odnětí svobody"
-  -> primary_topic: "Law & Criminal Justice", secondary_topic: null, confidence: 0.98
-- Motion: "This House Believes That it is in the interest of AI companies to abandon sycophancy as a design strategy"
-  -> primary_topic: "Science & Technology", secondary_topic: "Economics", confidence: 0.93
-- Motion: "Evropské demokratické politické strany by měly odmítnout spolupráci s extremistickými a antisystémovými stranami"
-  -> primary_topic: "Politics", secondary_topic: null, confidence: 0.97
-- Motion: "This house supports the increasing use of private military companies in global conflict zones"
-  -> primary_topic: "International Relations & Military", secondary_topic: null, confidence: 0.97
-- Motion: "This House Believes That Western progressives adopting cultural relativism on feminist issues has done more harm than good"
-  -> primary_topic: "Social Justice & Identity", secondary_topic: "Culture & Relationships", confidence: 0.92
-- Motion: "Úbytek počtu dlouhodobých romantických vztahů v západním světě přináší více škody než užitku"
-  -> primary_topic: "Culture & Relationships", secondary_topic: null, confidence: 0.95
-- Motion: "The culture of biohacking brings more harm than good"
-  -> primary_topic: "Health & Bioethics", secondary_topic: "Science & Technology", confidence: 0.91
-- Motion: "Czech public universities should start charging tuition fees"
-  -> primary_topic: "Education & Academia", secondary_topic: "Economics", confidence: 0.96
-- Motion: "This House Regrets the predominant belief that suffering builds character"
-  -> primary_topic: "Philosophy & Religion", secondary_topic: "Culture & Relationships", confidence: 0.89
-- Motion: "Přístup na sociální sítě by měly mít pouze osoby starší 18 let."
-  -> primary_topic: "Media & Arts", secondary_topic: "Law & Criminal Justice", confidence: 0.90
-- Motion: "This House Would allow fans to veto player personnel decisions of sports clubs"
-  -> primary_topic: "Sports", secondary_topic: null, confidence: 0.98
-"""
+
+def compute_prompt_hash(prompt_text: str) -> str:
+    """Return a short deterministic SHA-256 fingerprint of the active system prompt."""
+    return hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()[:16]
+
+
+def _entry_matches_run_signature(
+    entry: Optional[Mapping[str, Any]],
+    *,
+    model: str,
+    thinking_level: str,
+    prompt_hash: str,
+) -> bool:
+    if not isinstance(entry, Mapping):
+        return False
+    return (
+        entry.get("model") == model
+        and entry.get("thinking_level") == thinking_level
+        and entry.get("prompt_hash") == prompt_hash
+    )
+
+
+# Expose loaded prompt for any callers inspecting module-level SYSTEM_INSTRUCTION
+SYSTEM_INSTRUCTION: str = (
+    load_system_instruction(DEFAULT_PROMPT_PATH) if DEFAULT_PROMPT_PATH.is_file() else ""
+)
 
 
 def load_dotenv_file(env_path: Path = Path(".env")) -> None:
@@ -186,20 +203,127 @@ def get_gemini_config(env_path: Path = Path(".env")) -> Tuple[Optional[str], str
     return api_key, model
 
 
-def build_batch_prompt(batch: Sequence[MotionRecord]) -> str:
-    """Serialize a batch of motions (with infoslides when present) into a compact JSON input."""
+def get_gemini_thinking_level(env_path: Path = Path(".env")) -> str:
+    """Return validated thinking_level from GEMINI_THINKING_LEVEL (default: 'medium')."""
+    load_dotenv_file(env_path)
+    raw_level = os.environ.get("GEMINI_THINKING_LEVEL")
+    if isinstance(raw_level, str) and raw_level.strip():
+        level = raw_level.strip().lower()
+        if level not in VALID_THINKING_LEVELS:
+            raise ValueError(
+                f"Invalid GEMINI_THINKING_LEVEL={level!r}; expected one of {', '.join(VALID_THINKING_LEVELS)}"
+            )
+        return level
+    return DEFAULT_THINKING_LEVEL
+
+
+def get_inter_batch_delay(env_path: Path = Path(".env")) -> float:
+    """Return inter-batch delay in seconds from GEMINI_BATCH_DELAY (default: 6.5s for ~10 RPM pacing)."""
+    load_dotenv_file(env_path)
+    raw_delay = os.environ.get("GEMINI_BATCH_DELAY")
+    if isinstance(raw_delay, str) and raw_delay.strip():
+        val = float(raw_delay.strip())
+        if val < 0.0:
+            raise ValueError(f"GEMINI_BATCH_DELAY must be >= 0, got {val}")
+        return val
+    return DEFAULT_INTER_BATCH_DELAY
+
+
+def load_motion_tag_overrides(
+    overrides_path: Optional[Path] = None,
+    *,
+    create_if_missing: bool = False,
+) -> Dict[str, MotionTagOverride]:
+    """Load and Pydantic-validate manual motion tag pins from scraper/motion_tag_overrides.json."""
+    target = Path(overrides_path) if overrides_path is not None else DEFAULT_OVERRIDES_PATH
+    if not target.is_file():
+        if create_if_missing:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("{}\n", encoding="utf-8")
+        return {}
+
+    raw = json.loads(target.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"Overrides file {target} must contain a JSON object mapping motion_hash -> tag object.")
+
+    validated: Dict[str, MotionTagOverride] = {}
+    for motion_hash, entry in raw.items():
+        key = str(motion_hash).strip()
+        if not key or key.startswith("_"):
+            continue
+        validated[key] = MotionTagOverride.model_validate(entry)
+    return validated
+
+
+def apply_motion_tag_overrides(
+    cache: Dict[str, Dict[str, Any]],
+    overrides: Mapping[str, MotionTagOverride],
+    motions_by_hash: Optional[Mapping[str, MotionRecord]] = None,
+) -> int:
+    """Overlay validated manual pins onto cache deterministically; return count applied."""
+    if not overrides:
+        return 0
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    applied = 0
+    for m_hash, pin in overrides.items():
+        existing = cache.get(m_hash) or {}
+        m_rec = (motions_by_hash or {}).get(m_hash)
+        motion_text = (m_rec.motion_text if m_rec and m_rec.motion_text else str(existing.get("motion_text", "")))
+        infoslide = (m_rec.infoslide if m_rec and m_rec.infoslide else str(existing.get("infoslide", "")))
+        cache[m_hash] = {
+            "motion_hash": m_hash,
+            "motion_text": motion_text,
+            "infoslide": infoslide,
+            "primary_topic": pin.primary_topic,
+            "secondary_topic": pin.secondary_topic,
+            "confidence": 1.0,
+            "model": "manual-override",
+            "tagged_at": str(existing.get("tagged_at") or now_iso)
+            if existing.get("model") == "manual-override"
+            and existing.get("primary_topic") == pin.primary_topic
+            and existing.get("secondary_topic") == pin.secondary_topic
+            else now_iso,
+        }
+        applied += 1
+    return applied
+
+
+def truncate_infoslide(infoslide: str, max_chars: int = MAX_INFOSLIDE_CHARS) -> str:
+    """Trim whitespace and sensibly truncate huge infoslides for the LLM tagging prompt."""
+    clean = str(infoslide or "").strip()
+    if not clean or len(clean) <= max_chars:
+        return clean
+    suffix = " ... [truncated]"
+    keep = max(1, max_chars - len(suffix))
+    return clean[:keep].rstrip() + suffix
+
+
+def build_batch_prompt(
+    batch: Sequence[MotionRecord],
+    *,
+    include_reason: bool = False,
+    max_infoslide_chars: int = MAX_INFOSLIDE_CHARS,
+) -> str:
+    """Serialize a batch of motions (with truncated infoslides when present) into compact JSON input."""
     payload = []
     for m in batch:
         item: Dict[str, str] = {
             "motion_hash": m.motion_hash,
             "motion_text": m.motion_text,
         }
-        if m.infoslide:
-            item["infoslide"] = m.infoslide
+        if m.infoslide and m.infoslide.strip():
+            item["infoslide"] = truncate_infoslide(m.infoslide, max_chars=max_infoslide_chars)
         payload.append(item)
+
+    extra = (
+        " Include a concise 1-sentence 'reason' explaining why the primary (and optional secondary) topic was chosen."
+        if include_reason
+        else ""
+    )
     return (
         "Classify every motion below into the 14-topic taxonomy. "
-        "Return a JSON object with a 'tags' array containing one entry per motion_hash.\n\n"
+        "Return a JSON object with a 'tags' array containing one entry per motion_hash."
+        f"{extra}\n\n"
         + json.dumps(payload, ensure_ascii=False, indent=2)
     )
 
@@ -209,7 +333,10 @@ def _is_rate_limit_or_transient_error(exc: Exception) -> bool:
     if status in (429, 500, 502, 503, 504):
         return True
     msg = str(exc).lower()
-    return any(tok in msg for tok in ("429", "rate limit", "resource_exhausted", "temporarily unavailable", "503", "504"))
+    return any(
+        tok in msg
+        for tok in ("429", "rate limit", "resource_exhausted", "temporarily unavailable", "503", "504")
+    )
 
 
 def _call_gemini_interactions_batch(
@@ -217,21 +344,39 @@ def _call_gemini_interactions_batch(
     *,
     model: str,
     batch: Sequence[MotionRecord],
+    thinking_level: str = DEFAULT_THINKING_LEVEL,
+    system_instruction: Optional[str] = None,
+    prompt_path: Optional[Path] = None,
+    include_reason: bool = False,
     max_retries: int = 4,
     sleep_fn: Callable[[float], None] = time.sleep,
-) -> MotionTagBatchResponse:
-    """Invoke client.interactions.create with MINIMAL thinking and strict Pydantic JSON schema."""
-    prompt = build_batch_prompt(batch)
-    schema = MotionTagBatchResponse.model_json_schema()
+) -> MotionTagBatchResponse | MotionTagDebugBatchResponse:
+    """Invoke client.interactions.create with thinking_level only (zero deprecated sampling params)."""
+    if thinking_level not in VALID_THINKING_LEVELS:
+        raise ValueError(
+            f"Invalid thinking_level={thinking_level!r}; expected one of {', '.join(VALID_THINKING_LEVELS)}"
+        )
+
+    sys_prompt = (
+        system_instruction
+        if system_instruction is not None
+        else load_system_instruction(prompt_path)
+    )
+    prompt = build_batch_prompt(batch, include_reason=include_reason)
+    response_cls = MotionTagDebugBatchResponse if include_reason else MotionTagBatchResponse
+    schema = response_cls.model_json_schema()
+
+    # Strictly pass thinking_level only — never thinking_budget, temperature, top_p, or top_k
+    generation_config = {"thinking_level": thinking_level}
 
     last_exc: Optional[Exception] = None
     for attempt in range(max_retries + 1):
         try:
             interaction = client.interactions.create(
                 model=model,
-                system_instruction=SYSTEM_INSTRUCTION,
+                system_instruction=sys_prompt,
                 input=prompt,
-                generation_config={"thinking_level": "minimal"},
+                generation_config=generation_config,
                 response_format={
                     "type": "text",
                     "mime_type": "application/json",
@@ -241,11 +386,11 @@ def _call_gemini_interactions_batch(
             raw_json = interaction.output_text
             if not raw_json:
                 raise ValueError("Empty output_text returned by Gemini Interactions API.")
-            return MotionTagBatchResponse.model_validate_json(raw_json)
+            return response_cls.model_validate_json(raw_json)
         except Exception as exc:
             last_exc = exc
             if attempt < max_retries and _is_rate_limit_or_transient_error(exc):
-                backoff = 2.0 * (2**attempt)
+                backoff = max(6.0, 2.0 * (2**attempt))
                 logger.warning(
                     "Gemini API transient/rate-limit error (attempt %d/%d): %s — backing off %.1fs.",
                     attempt + 1,
@@ -266,48 +411,96 @@ def tag_motions(
     cache_path: Path = Path("data/motion_tags.json"),
     *,
     force_retag: bool = False,
+    resume_retag: bool = True,
     batch_size: int = DEFAULT_BATCH_SIZE,
     env_path: Path = Path(".env"),
     client: Any = None,
     model: Optional[str] = None,
+    thinking_level: Optional[str] = None,
+    inter_batch_delay: Optional[float] = None,
+    prompt_path: Optional[Path] = None,
+    overrides_path: Optional[Path] = None,
     sleep_fn: Callable[[float], None] = time.sleep,
     persist_cache: bool = True,
     status_out: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Dict[str, Any]]:
     """Tag all untagged motions via Gemini Interactions API, updating data/motion_tags.json per batch.
 
-    Never re-calls the LLM for already-cached motion_hash entries unless force_retag=True.
-    When persist_cache=False (e.g., --dry-run), never writes to cache_path on disk.
+    - Loads system prompt from scraper/motion_tagger_prompt.md at runtime.
+    - Never re-calls the LLM for already-cached motion_hash entries unless force_retag=True.
+    - When force_retag=True and resume_retag=True (default), skips motions already tagged with
+      the exact current (model, thinking_level, prompt_hash) so interrupted runs resume cleanly
+      from the last completed batch without re-paying for completed batches.
+    - Never calls the LLM for motions pinned in scraper/motion_tag_overrides.json, and always
+      applies validated manual pins deterministically after tagging.
+    - Atomically checkpoints data/motion_tags.json after every batch (skipped when persist_cache=False).
     """
     cache = load_motion_tags_cache(cache_path)
+    overrides = load_motion_tag_overrides(overrides_path)
+
+    api_key, resolved_model = get_gemini_config(env_path)
+    active_model = model or resolved_model
+    active_thinking = (
+        thinking_level.strip().lower()
+        if isinstance(thinking_level, str) and thinking_level.strip()
+        else get_gemini_thinking_level(env_path)
+    )
+    active_delay = (
+        float(inter_batch_delay)
+        if inter_batch_delay is not None
+        else get_inter_batch_delay(env_path)
+    )
 
     by_hash: Dict[str, MotionRecord] = {}
     for m in motions:
         if m.motion_hash not in by_hash:
             by_hash[m.motion_hash] = m
 
-    to_tag = [
-        by_hash[h]
-        for h in sorted(by_hash)
-        if force_retag or h not in cache
-    ]
+    sys_prompt: Optional[str] = None
+    prompt_hash: str = ""
+    if force_retag:
+        sys_prompt = load_system_instruction(prompt_path)
+        prompt_hash = compute_prompt_hash(sys_prompt)
+
+    resumed_skipped = 0
+    to_tag: List[MotionRecord] = []
+    for h in sorted(by_hash):
+        if h in overrides:
+            continue
+        if force_retag:
+            if resume_retag and _entry_matches_run_signature(
+                cache.get(h),
+                model=active_model,
+                thinking_level=active_thinking,
+                prompt_hash=prompt_hash,
+            ):
+                resumed_skipped += 1
+                continue
+            to_tag.append(by_hash[h])
+        elif h not in cache:
+            to_tag.append(by_hash[h])
 
     if not to_tag:
+        override_applied = apply_motion_tag_overrides(cache, overrides, by_hash)
+        if override_applied and persist_cache:
+            save_motion_tags_cache(cache_path, cache)
         if status_out is not None:
             status_out["status"] = "all_cached"
             status_out["untagged_remaining"] = 0
+            status_out["resumed_skipped"] = resumed_skipped
         logger.info(
-            "All %d motions are already cached in %s — skipping LLM calls.",
+            "All %d motions are already cached/overridden in %s (resumed_skipped=%d) — skipping LLM calls.",
             len(by_hash),
             cache_path,
+            resumed_skipped,
         )
         return cache
 
-    api_key, resolved_model = get_gemini_config(env_path)
-    active_model = model or resolved_model
-
     if client is None:
         if not api_key:
+            override_applied = apply_motion_tag_overrides(cache, overrides, by_hash)
+            if override_applied and persist_cache:
+                save_motion_tags_cache(cache_path, cache)
             if status_out is not None:
                 status_out["status"] = "skipped_missing_api_key"
                 status_out["untagged_remaining"] = len(to_tag)
@@ -322,17 +515,28 @@ def tag_motions(
 
         client = genai.Client(api_key=api_key)
 
+    if sys_prompt is None:
+        sys_prompt = load_system_instruction(prompt_path)
+        prompt_hash = compute_prompt_hash(sys_prompt)
+
     logger.info(
-        "Tagging %d untagged motions (%d already cached) with model '%s' in batches of %d...",
+        "Tagging %d motions (%d cached/overridden, %d resumed-already-done) with model '%s' "
+        "(thinking_level=%s, prompt_hash=%s) in batches of %d...",
         len(to_tag),
         len(by_hash) - len(to_tag),
+        resumed_skipped,
         active_model,
+        active_thinking,
+        prompt_hash,
         batch_size,
     )
 
     total_batches = (len(to_tag) + batch_size - 1) // batch_size
     rate_limited = False
     for b_idx in range(total_batches):
+        if b_idx > 0 and active_delay > 0.0:
+            sleep_fn(active_delay)
+
         chunk = to_tag[b_idx * batch_size : (b_idx + 1) * batch_size]
         chunk_map = {m.motion_hash: m for m in chunk}
         logger.info("  Tagging batch %d/%d (%d motions)...", b_idx + 1, total_batches, len(chunk))
@@ -342,6 +546,8 @@ def tag_motions(
                 client,
                 model=active_model,
                 batch=chunk,
+                thinking_level=active_thinking,
+                system_instruction=sys_prompt,
                 sleep_fn=sleep_fn,
             )
         except Exception as exc:
@@ -355,6 +561,7 @@ def tag_motions(
                     type(exc).__name__,
                     len(cache),
                 )
+                apply_motion_tag_overrides(cache, overrides, by_hash)
                 if persist_cache:
                     save_motion_tags_cache(cache_path, cache)
                 break
@@ -375,27 +582,349 @@ def tag_motions(
                 "secondary_topic": item.secondary_topic,
                 "confidence": round(item.confidence, 4),
                 "model": active_model,
+                "thinking_level": active_thinking,
+                "prompt_hash": prompt_hash,
                 "tagged_at": now_iso,
             }
             matched_in_batch += 1
 
-        # Persist progress after every batch (skipped during --dry-run)
+        # Always overlay overrides deterministically before checkpointing
+        apply_motion_tag_overrides(cache, overrides, by_hash)
         if persist_cache:
             save_motion_tags_cache(cache_path, cache)
         logger.info("  Saved batch %d/%d (%d/%d tagged).", b_idx + 1, total_batches, matched_in_batch, len(chunk))
 
     if status_out is not None:
-        remaining = sum(1 for h in by_hash if h not in cache)
+        remaining = sum(
+            1
+            for h in by_hash
+            if h not in overrides
+            and (
+                not _entry_matches_run_signature(
+                    cache.get(h),
+                    model=active_model,
+                    thinking_level=active_thinking,
+                    prompt_hash=prompt_hash,
+                )
+                if force_retag
+                else h not in cache
+            )
+        )
         status_out["status"] = "partial_rate_limited_429" if rate_limited else "ok"
         status_out["untagged_remaining"] = remaining
+        status_out["resumed_skipped"] = resumed_skipped
 
     return cache
+
+
+def _resolve_requested_hashes(
+    cache: Mapping[str, Mapping[str, Any]],
+    requested: Sequence[str],
+) -> List[str]:
+    """Resolve full 64-char hashes or unique prefixes against cached motion_tags keys."""
+    resolved: List[str] = []
+    seen: set[str] = set()
+    all_keys = sorted(cache.keys())
+    for raw in requested:
+        tok = str(raw or "").strip().lower()
+        if not tok:
+            continue
+        if tok in cache:
+            match = tok
+        else:
+            matches = [k for k in all_keys if k.startswith(tok)]
+            if not matches:
+                raise ValueError(f"--sample-hashes token {tok!r} matched no motion in cache.")
+            if len(matches) > 1:
+                raise ValueError(
+                    f"--sample-hashes prefix {tok!r} is ambiguous ({len(matches)} matches); provide more characters."
+                )
+            match = matches[0]
+        if match not in seen:
+            seen.add(match)
+            resolved.append(match)
+    return resolved
+
+
+def select_sample_motions(
+    cache: Mapping[str, Mapping[str, Any]],
+    sample_size: int,
+    *,
+    sample_hashes: Optional[Sequence[str]] = None,
+    seed: int = 42,
+) -> List[MotionRecord]:
+    """Select up to sample_size cached motions: explicit --sample-hashes first, then topic-stratified."""
+    if sample_size <= 0:
+        return []
+
+    pinned_hashes = _resolve_requested_hashes(cache, sample_hashes or ())
+    chosen_hashes: List[str] = list(pinned_hashes[:sample_size])
+    chosen_set = set(chosen_hashes)
+
+    remaining_needed = sample_size - len(chosen_hashes)
+    if remaining_needed > 0:
+        by_topic: Dict[str, List[str]] = defaultdict(list)
+        for h in sorted(cache.keys()):
+            if h in chosen_set:
+                continue
+            entry = cache[h]
+            if not str(entry.get("motion_text") or "").strip():
+                continue
+            topic = str(entry.get("primary_topic") or "Other")
+            by_topic[topic].append(h)
+
+        rng = random.Random(seed)
+        topic_keys = sorted(by_topic.keys())
+        for tk in topic_keys:
+            rng.shuffle(by_topic[tk])
+
+        # Round-robin across primary topics for balanced stratification
+        while remaining_needed > 0 and topic_keys:
+            next_topics: List[str] = []
+            for tk in topic_keys:
+                if remaining_needed <= 0:
+                    break
+                bucket = by_topic[tk]
+                if bucket:
+                    chosen_hashes.append(bucket.pop())
+                    remaining_needed -= 1
+                if bucket:
+                    next_topics.append(tk)
+            topic_keys = next_topics
+
+    records: List[MotionRecord] = []
+    for h in chosen_hashes:
+        entry = cache[h]
+        records.append(
+            MotionRecord(
+                motion_hash=h,
+                motion_text=str(entry.get("motion_text") or ""),
+                infoslide=str(entry.get("infoslide") or ""),
+            )
+        )
+    return records
+
+
+def retag_sample(
+    sample_size: int,
+    *,
+    cache_path: Path = Path("data/motion_tags.json"),
+    sample_hashes: Optional[Sequence[str]] = None,
+    seed: int = 42,
+    include_reason: bool = True,
+    batch_size: int = DEFAULT_BATCH_SIZE,
+    env_path: Path = Path(".env"),
+    client: Any = None,
+    model: Optional[str] = None,
+    thinking_level: Optional[str] = None,
+    inter_batch_delay: Optional[float] = None,
+    prompt_path: Optional[Path] = None,
+    overrides_path: Optional[Path] = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
+) -> Dict[str, Any]:
+    """Strict dry-run A/B retag on N cached motions; NEVER modifies cache_path on disk."""
+    cache = load_motion_tags_cache(cache_path)
+    overrides = load_motion_tag_overrides(overrides_path)
+    selected = select_sample_motions(
+        cache,
+        sample_size=sample_size,
+        sample_hashes=sample_hashes,
+        seed=seed,
+    )
+    if not selected:
+        return {
+            "model": model or DEFAULT_GEMINI_MODEL,
+            "thinking_level": thinking_level or DEFAULT_THINKING_LEVEL,
+            "total_sampled": 0,
+            "changed_count": 0,
+            "changed_pct": 0.0,
+            "primary_changed_count": 0,
+            "primary_changed_pct": 0.0,
+            "old_secondary_count": 0,
+            "old_secondary_pct": 0.0,
+            "new_secondary_count": 0,
+            "new_secondary_pct": 0.0,
+            "override_count": 0,
+            "diffs": [],
+        }
+
+    api_key, resolved_model = get_gemini_config(env_path)
+    active_model = model or resolved_model
+    active_thinking = (
+        thinking_level.strip().lower()
+        if isinstance(thinking_level, str) and thinking_level.strip()
+        else get_gemini_thinking_level(env_path)
+    )
+    active_delay = (
+        float(inter_batch_delay)
+        if inter_batch_delay is not None
+        else get_inter_batch_delay(env_path)
+    )
+
+    to_query = [m for m in selected if m.motion_hash not in overrides]
+    llm_results: Dict[str, MotionTagItem | MotionTagDebugItem] = {}
+
+    if to_query:
+        if client is None:
+            if not api_key:
+                raise RuntimeError(
+                    "GEMINI_API_KEY is required for --retag-sample (set in environment or .env)."
+                )
+            from google import genai
+
+            client = genai.Client(api_key=api_key)
+
+        sys_prompt = load_system_instruction(prompt_path)
+        total_batches = (len(to_query) + batch_size - 1) // batch_size
+        for b_idx in range(total_batches):
+            if b_idx > 0 and active_delay > 0.0:
+                sleep_fn(active_delay)
+            chunk = to_query[b_idx * batch_size : (b_idx + 1) * batch_size]
+            resp = _call_gemini_interactions_batch(
+                client,
+                model=active_model,
+                batch=chunk,
+                thinking_level=active_thinking,
+                system_instruction=sys_prompt,
+                include_reason=include_reason,
+                sleep_fn=sleep_fn,
+            )
+            for item in resp.tags:
+                llm_results[item.motion_hash] = item
+
+    diffs: List[Dict[str, Any]] = []
+    changed_count = 0
+    primary_changed_count = 0
+    old_secondary_count = 0
+    new_secondary_count = 0
+    override_count = 0
+
+    for m in selected:
+        old = cache.get(m.motion_hash) or {}
+        old_p = old.get("primary_topic")
+        old_s = old.get("secondary_topic")
+        if old_s:
+            old_secondary_count += 1
+
+        if m.motion_hash in overrides:
+            pin = overrides[m.motion_hash]
+            new_p = pin.primary_topic
+            new_s = pin.secondary_topic
+            conf = 1.0
+            reason = pin.note or "Pinned via motion_tag_overrides.json"
+            overridden = True
+            override_count += 1
+        elif m.motion_hash in llm_results:
+            item = llm_results[m.motion_hash]
+            new_p = item.primary_topic
+            new_s = item.secondary_topic
+            conf = round(item.confidence, 4)
+            reason = getattr(item, "reason", None)
+            overridden = False
+        else:
+            new_p = old_p
+            new_s = old_s
+            conf = float(old.get("confidence") or 0.0)
+            reason = "Missing from model batch response"
+            overridden = False
+
+        if new_s:
+            new_secondary_count += 1
+        p_changed = new_p != old_p
+        s_changed = new_s != old_s
+        changed = p_changed or s_changed
+        if changed:
+            changed_count += 1
+        if p_changed:
+            primary_changed_count += 1
+
+        diffs.append(
+            {
+                "motion_hash": m.motion_hash,
+                "motion_text": m.motion_text,
+                "has_infoslide": bool(m.infoslide and m.infoslide.strip()),
+                "old_primary": old_p,
+                "old_secondary": old_s,
+                "new_primary": new_p,
+                "new_secondary": new_s,
+                "primary_changed": p_changed,
+                "secondary_changed": s_changed,
+                "changed": changed,
+                "overridden": overridden,
+                "confidence": conf,
+                "reason": reason,
+            }
+        )
+
+    total = len(selected)
+    return {
+        "model": active_model,
+        "thinking_level": active_thinking,
+        "total_sampled": total,
+        "changed_count": changed_count,
+        "changed_pct": round((100.0 * changed_count / total), 1) if total else 0.0,
+        "primary_changed_count": primary_changed_count,
+        "primary_changed_pct": round((100.0 * primary_changed_count / total), 1) if total else 0.0,
+        "old_secondary_count": old_secondary_count,
+        "old_secondary_pct": round((100.0 * old_secondary_count / total), 1) if total else 0.0,
+        "new_secondary_count": new_secondary_count,
+        "new_secondary_pct": round((100.0 * new_secondary_count / total), 1) if total else 0.0,
+        "override_count": override_count,
+        "diffs": diffs,
+    }
+
+
+def format_retag_sample_report(report: Mapping[str, Any]) -> str:
+    """Format a readable side-by-side diff and summary table for --retag-sample."""
+    lines: List[str] = [
+        "",
+        f"=== RETAG SAMPLE DRY-RUN ({report['total_sampled']} motions | model={report['model']} | thinking={report['thinking_level']}) ===",
+        "(Strict dry-run: data/motion_tags.json was NOT modified.)",
+        "",
+    ]
+
+    for idx, d in enumerate(report.get("diffs") or (), start=1):
+        old_str = f"{d['old_primary']} | {d['old_secondary'] or 'None'}"
+        new_str = f"{d['new_primary']} | {d['new_secondary'] or 'None'}"
+        if d.get("overridden"):
+            tag = "PINNED"
+        elif d["primary_changed"]:
+            tag = "PRIMARY CHANGED"
+        elif d["secondary_changed"]:
+            tag = "SECONDARY CHANGED"
+        else:
+            tag = "SAME"
+        info_flag = " [+infoslide]" if d.get("has_infoslide") else ""
+        snippet = str(d.get("motion_text") or "").replace("\n", " ")
+        if len(snippet) > 105:
+            snippet = snippet[:102] + "..."
+        lines.append(f"{idx:2d}. [{tag}] {d['motion_hash'][:10]}{info_flag} — {snippet}")
+        lines.append(f"    OLD: {old_str}")
+        lines.append(f"    NEW: {new_str}  (conf={d['confidence']:.2f})")
+        if d.get("reason"):
+            lines.append(f"    WHY: {d['reason']}")
+
+    total = report["total_sampled"]
+    lines.extend(
+        [
+            "",
+            "--- Summary ---",
+            f"  Sampled motions:               {total} (manual pins: {report.get('override_count', 0)})",
+            f"  Total changed:                 {report['changed_count']}/{total} ({report['changed_pct']:.1f}%)",
+            f"  Primary topic changed:         {report['primary_changed_count']}/{total} ({report['primary_changed_pct']:.1f}%)",
+            f"  Secondary non-null (old -> new): {report['old_secondary_count']}/{total} ({report['old_secondary_pct']:.1f}%) -> {report['new_secondary_count']}/{total} ({report['new_secondary_pct']:.1f}%)",
+            "=========================================================================",
+        ]
+    )
+    return "\n".join(lines)
 
 
 def import_motion_tags(
     import_path: Path,
     cache_path: Path = Path("data/motion_tags.json"),
     motions_by_hash: Optional[Dict[str, MotionRecord]] = None,
+    *,
+    overrides_path: Optional[Path] = None,
 ) -> Dict[str, Dict[str, Any]]:
     """Validate externally tagged motion JSON through Pydantic and merge into data/motion_tags.json."""
     raw = json.loads(import_path.read_text(encoding="utf-8"))
@@ -421,6 +950,165 @@ def import_motion_tags(
         }
         imported += 1
 
+    overrides = load_motion_tag_overrides(overrides_path)
+    apply_motion_tag_overrides(cache, overrides, motions_by_hash)
+
     save_motion_tags_cache(cache_path, cache)
     logger.info("Imported and validated %d motion tags into %s.", imported, cache_path)
     return cache
+
+
+def build_tagger_arg_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Standalone motion tagger CLI (sample A/B dry-run & full cache retag without scraping)."
+    )
+    parser.add_argument(
+        "--cache-path",
+        type=Path,
+        default=Path("data/motion_tags.json"),
+        help="Path to motion_tags.json cache (default: data/motion_tags.json).",
+    )
+    parser.add_argument(
+        "--prompt-path",
+        type=Path,
+        default=DEFAULT_PROMPT_PATH,
+        help=f"Path to system prompt markdown (default: {DEFAULT_PROMPT_PATH.name}).",
+    )
+    parser.add_argument(
+        "--overrides-path",
+        type=Path,
+        default=DEFAULT_OVERRIDES_PATH,
+        help=f"Path to manual overrides JSON (default: {DEFAULT_OVERRIDES_PATH.name}).",
+    )
+    parser.add_argument(
+        "--retag-sample",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Strict dry-run: retag N stratified motions and print side-by-side diffs without writing to disk.",
+    )
+    parser.add_argument(
+        "--sample-hashes",
+        type=str,
+        default=None,
+        help="Comma-separated motion hashes (or unique prefixes) to force into --retag-sample.",
+    )
+    parser.add_argument(
+        "--no-reason",
+        action="store_true",
+        help="Omit per-motion debug rationale during --retag-sample.",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Deterministic random seed for stratified --retag-sample selection (default: 42).",
+    )
+    parser.add_argument(
+        "--force-retag",
+        action="store_true",
+        help="Re-tag all non-overridden motions in motion_tags.json in place (checkpoints after every batch and resumes cleanly if interrupted).",
+    )
+    parser.add_argument(
+        "--no-resume",
+        action="store_true",
+        help="With --force-retag, re-tag even motions already tagged with the exact current model, thinking_level, and prompt.",
+    )
+    parser.add_argument(
+        "--model",
+        type=str,
+        default=None,
+        help=f"Override Gemini model (default: GEMINI_MODEL env or {DEFAULT_GEMINI_MODEL}).",
+    )
+    parser.add_argument(
+        "--thinking-level",
+        type=str,
+        default=None,
+        choices=VALID_THINKING_LEVELS,
+        help=f"Override thinking_level (default: GEMINI_THINKING_LEVEL env or {DEFAULT_THINKING_LEVEL}).",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=DEFAULT_BATCH_SIZE,
+        help=f"Motions per API batch (default: {DEFAULT_BATCH_SIZE}).",
+    )
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=None,
+        help=f"Inter-batch pacing delay in seconds (default: GEMINI_BATCH_DELAY env or {DEFAULT_INTER_BATCH_DELAY}s).",
+    )
+    return parser
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = build_tagger_arg_parser()
+    args = parser.parse_args(argv)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        datefmt="%H:%M:%S",
+    )
+
+    if args.retag_sample is not None:
+        hashes = (
+            [h.strip() for h in args.sample_hashes.split(",") if h.strip()]
+            if args.sample_hashes
+            else None
+        )
+        report = retag_sample(
+            args.retag_sample,
+            cache_path=args.cache_path,
+            sample_hashes=hashes,
+            seed=args.seed,
+            include_reason=not args.no_reason,
+            batch_size=args.batch_size,
+            model=args.model,
+            thinking_level=args.thinking_level,
+            inter_batch_delay=args.delay,
+            prompt_path=args.prompt_path,
+            overrides_path=args.overrides_path,
+        )
+        print(format_retag_sample_report(report))
+        return 0
+
+    if args.force_retag:
+        cache = load_motion_tags_cache(args.cache_path)
+        motions = [
+            MotionRecord(
+                motion_hash=h,
+                motion_text=str(entry.get("motion_text") or ""),
+                infoslide=str(entry.get("infoslide") or ""),
+            )
+            for h, entry in sorted(cache.items())
+            if str(entry.get("motion_text") or "").strip()
+        ]
+        status_info: Dict[str, Any] = {}
+        tag_motions(
+            motions,
+            cache_path=args.cache_path,
+            force_retag=True,
+            resume_retag=not args.no_resume,
+            batch_size=args.batch_size,
+            model=args.model,
+            thinking_level=args.thinking_level,
+            inter_batch_delay=args.delay,
+            prompt_path=args.prompt_path,
+            overrides_path=args.overrides_path,
+            status_out=status_info,
+        )
+        logger.info(
+            "Force-retag complete: status=%s, remaining=%s, resumed_skipped=%s",
+            status_info.get("status", "ok"),
+            status_info.get("untagged_remaining", 0),
+            status_info.get("resumed_skipped", 0),
+        )
+        return 0
+
+    parser.print_help()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 from scraper.archive import (
     DEFAULT_ARCHIVE_PATH,
     build_archive_payload,
+    deserialize_greybox_tournament,
     deserialize_tabbycat_tournament,
     load_archive_snapshot,
     purge_speaker_from_archive,
@@ -33,13 +34,17 @@ from scraper.merge import (
     write_unmatched_log,
 )
 from scraper.models import MotionRecord, TournamentData
-from scraper.motions import export_untagged_motions, load_motion_tags_cache
+from scraper.motions import export_untagged_motions, load_motion_tags_cache, save_motion_tags_cache
 from scraper.scoring import MIN_TOPIC_EFFECTIVE_WEIGHT, MIN_TOPIC_SPEECHES
 from scraper.tabbycat import scrape_tabbycat_tournament
 from scraper.tagger import (
     DEFAULT_BATCH_SIZE,
     TOPIC_LABELS,
+    apply_motion_tag_overrides,
+    format_retag_sample_report,
     import_motion_tags,
+    load_motion_tag_overrides,
+    retag_sample,
     tag_motions,
 )
 
@@ -251,6 +256,7 @@ def run_pipeline(
     greybox_only: bool = True,
     tag_all_motions: bool = True,
     incremental: bool = False,
+    rebuild_from_archive: bool = False,
     build_archive: bool = False,
     dry_run: bool = False,
     allow_shrink: bool = False,
@@ -260,7 +266,7 @@ def run_pipeline(
     opt_out_json_path: Path = Path("scraper/opt_out.json"),
     now_utc: Optional[datetime] = None,
 ) -> Dict[str, Any]:
-    """Execute offline pipeline (full or stateless-CI --incremental) with circuit-breaker safety."""
+    """Execute offline pipeline (full, --incremental, or 0-HTTP --rebuild-from-archive) with circuit-breaker safety."""
     sources = load_sources(sources_path)
     name_disambiguation = sources.get("name_disambiguation") or {}
     if speeches_output_path is None:
@@ -268,11 +274,12 @@ def run_pipeline(
 
     archive: Optional[Dict[str, Any]] = None
     existing_baseline: Optional[Dict[str, Any]] = None
-    if incremental:
+    if incremental or rebuild_from_archive:
         archive = load_archive_snapshot(archive_path)
         if archive is None:
+            flag_name = "--rebuild-from-archive" if rebuild_from_archive else "--incremental"
             raise FileNotFoundError(
-                f"--incremental requires an existing archive snapshot at {archive_path}. "
+                f"{flag_name} requires an existing archive snapshot at {archive_path}. "
                 "Generate one locally first with --build-archive."
             )
         existing_baseline = archive.get("weekly_rank_baseline")
@@ -285,11 +292,15 @@ def run_pipeline(
     gb_host = (urlparse(str(greybox_cfg.get("base_url", "https://statistiky.debatovani.cz/"))).hostname or "").lower()
     host_delays = {gb_host: greybox_delay} if gb_host else {}
 
-    client = CachedHttpClient(
-        cache_dir=cache_dir,
-        use_cache=use_cache and not incremental,
-        delay=delay,
-        host_delays=host_delays,
+    client = (
+        None
+        if rebuild_from_archive
+        else CachedHttpClient(
+            cache_dir=cache_dir,
+            use_cache=use_cache and not incremental,
+            delay=delay,
+            host_delays=host_delays,
+        )
     )
 
     all_tournaments: List[TournamentData] = []
@@ -303,7 +314,29 @@ def run_pipeline(
 
     # 1. Czech Debate League (Greybox)
     if greybox_cfg.get("enabled", True):
-        if incremental and archive is not None:
+        if rebuild_from_archive and archive is not None:
+            gb_tournaments = [
+                deserialize_greybox_tournament(tid, obj)
+                for tid, obj in sorted((archive.get("greybox_tournaments") or {}).items())
+            ]
+            gb_res.tournaments = gb_tournaments
+            gb_res.positions_by_source_id = {
+                str(cid): dict(pos_map)
+                for cid, pos_map in (archive.get("greybox_positions_by_source_id") or {}).items()
+                if isinstance(pos_map, dict)
+            }
+            ib_acc: Dict[str, float] = {}
+            for season_map in (archive.get("greybox_ib_by_season") or {}).values():
+                for cid, val in (season_map or {}).items():
+                    if isinstance(val, list):
+                        amt = float(val[1] if len(val) > 1 else val[0])
+                    elif isinstance(val, dict):
+                        amt = float(val.get("ib", 0.0))
+                    else:
+                        amt = float(val)
+                    ib_acc[str(cid)] = ib_acc.get(str(cid), 0.0) + amt
+            gb_res.ib_by_source_id = ib_acc
+        elif incremental and archive is not None:
             gb_res = scrape_greybox_incremental(
                 client,
                 greybox_cfg,
@@ -331,7 +364,7 @@ def run_pipeline(
             }
         )
 
-    # 2. Configurable Tabbycat tournaments (archive-backed in --incremental with live fallback)
+    # 2. Configurable Tabbycat tournaments (archive-backed in --incremental / --rebuild-from-archive)
     archived_tabs = (archive.get("tabbycat_tournaments") or {}) if archive is not None else {}
     tabbycat_refreshed_live = 0
     tabbycat_from_archive = 0
@@ -343,7 +376,14 @@ def run_pipeline(
         wants_live_refresh = bool(tab_cfg.get("refresh_weekly", False))
         tournament: Optional[TournamentData] = None
 
-        if incremental and archived_obj is not None and not wants_live_refresh:
+        if rebuild_from_archive:
+            if archived_obj is not None:
+                tournament = deserialize_tabbycat_tournament(
+                    archived_obj,
+                    special_event_overlay=tab_cfg.get("special_event"),
+                )
+                tabbycat_from_archive += 1
+        elif incremental and archived_obj is not None and not wants_live_refresh:
             # Reuse archived pre-scored tournament & overlay live special_event from sources.json
             tournament = deserialize_tabbycat_tournament(
                 archived_obj,
@@ -455,10 +495,15 @@ def run_pipeline(
             )
         tagging_status_info["status"] = "exported_untagged"
     elif skip_tagging:
-        motion_tags = pre_existing_tags
+        motion_tags = dict(pre_existing_tags)
+        overrides = load_motion_tag_overrides()
+        if overrides:
+            apply_motion_tag_overrides(motion_tags, overrides, motions_by_hash)
+            if not dry_run:
+                save_motion_tags_cache(motion_tags_path, motion_tags)
         tagging_status_info["status"] = "skipped_flag"
-        tagging_status_info["untagged_remaining"] = sum(1 for h in motions_by_hash if h not in pre_existing_tags)
-        logger.info("Skipping LLM tagging (--skip-tagging); using %d cached motion tags.", len(motion_tags))
+        tagging_status_info["untagged_remaining"] = sum(1 for h in motions_by_hash if h not in motion_tags)
+        logger.info("Skipping LLM tagging (--skip-tagging); using %d cached/pinned motion tags.", len(motion_tags))
     else:
         motion_tags = tag_motions(
             motions_by_hash.values(),
@@ -603,13 +648,13 @@ def run_pipeline(
         dataset["total_debaters"],
         len(all_tournaments),
         output_path,
-        client.live_requests,
-        client.cache_hits,
+        client.live_requests if client is not None else 0,
+        client.cache_hits if client is not None else 0,
         len(warnings),
     )
 
     audit_meta = {
-        "mode": "incremental" if incremental else "full",
+        "mode": "rebuild_from_archive" if rebuild_from_archive else ("incremental" if incremental else "full"),
         "dry_run": dry_run,
         "data_changed": data_semantically_changed,
         "active_season_label": gb_res.active_season_label,
@@ -781,6 +826,24 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Stateless CI incremental mode: load historical archive, refresh active Greybox season & unarchived Tabbycat tabs only.",
     )
     parser.add_argument(
+        "--rebuild-from-archive",
+        action="store_true",
+        help="Strictly offline rebuild of debaters.json & speeches.json from archive_snapshot.json.gz (0 scraping HTTP requests).",
+    )
+    parser.add_argument(
+        "--retag-sample",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Strict dry-run A/B test: retag N stratified cached motions and print side-by-side diffs without modifying motion_tags.json.",
+    )
+    parser.add_argument(
+        "--sample-hashes",
+        type=str,
+        default=None,
+        help="Comma-separated motion hashes (or unique prefixes) to force into --retag-sample.",
+    )
+    parser.add_argument(
         "--build-archive",
         action="store_true",
         help="Write/refresh the deterministic historical archive snapshot after a full run.",
@@ -829,6 +892,21 @@ def main(argv: Optional[List[str]] = None) -> int:
         format="%(asctime)s [%(levelname)s] %(message)s",
         datefmt="%H:%M:%S",
     )
+    if args.retag_sample is not None:
+        hashes = (
+            [h.strip() for h in args.sample_hashes.split(",") if h.strip()]
+            if args.sample_hashes
+            else None
+        )
+        report = retag_sample(
+            args.retag_sample,
+            cache_path=args.motion_tags,
+            sample_hashes=hashes,
+            batch_size=args.batch_size,
+        )
+        print(format_retag_sample_report(report))
+        return 0
+
     if args.purge_archive_speaker:
         archive = load_archive_snapshot(args.archive_path)
         if archive is None:
@@ -873,6 +951,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         greybox_only=not args.include_non_greybox,
         tag_all_motions=not args.greybox_motions_only,
         incremental=args.incremental,
+        rebuild_from_archive=args.rebuild_from_archive,
         build_archive=args.build_archive,
         dry_run=args.dry_run,
         allow_shrink=args.allow_shrink,
