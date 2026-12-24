@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Inter:wght@600&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=8" />
+  <link rel="stylesheet" href="./styles.css?v=9" />
 </head>
 <body class="gate-locked">
   <!-- Initial Identity Gate & Pack Reveal Stage -->
@@ -64,6 +64,8 @@
   <header class="site-header">
     <div class="container header-inner">
       <nav class="header-actions" aria-label="Site actions">
+        <button type="button" class="btn-link" id="open-missing-tab-btn">Missing a tab?</button>
+        <span class="header-sep" aria-hidden="true">&middot;</span>
         <button type="button" class="btn-link" id="open-methodology-btn">How ratings work</button>
       </nav>
     </div>
@@ -115,7 +117,10 @@
 
       <div id="leaderboard-section" class="leaderboard-section">
         <div class="section-header leaderboard-header">
-          <h2 class="section-title-sm" id="leaderboard-title">Top rated</h2>
+          <div class="leaderboard-title-group">
+            <h2 class="section-title-sm" id="leaderboard-title">Top rated</h2>
+            <span id="dataset-updated" class="dataset-updated tabular hidden"></span>
+          </div>
           <button
             type="button"
             id="show-legacy-btn"
@@ -171,9 +176,11 @@
     <div class="container footer-inner">
       <span class="footer-brand">Kartičky</span>
       <div class="footer-links">
+        <button type="button" class="footer-link-btn" id="footer-missing-tab-btn">Missing a tab?</button>
+        <span class="footer-sep" aria-hidden="true">&middot;</span>
         <button type="button" class="footer-link-btn" id="footer-methodology-btn">How ratings work</button>
         <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a id="removal-link" class="footer-link" href="#" target="_blank" rel="noopener noreferrer">Request Profile Removal</a>
+        <a id="removal-link" class="footer-link" href="#">Request Profile Removal</a>
       </div>
     </div>
   </footer>
@@ -187,9 +194,9 @@
       </div>
       <div class="modal-body methodology-copy">
         <div class="method-block">
-          <h3>Per-tournament z-scores</h3>
+          <h3>Pure speaker-point FIFA ratings</h3>
           <p>
-            Karl Popper (<strong>KP</strong>) and British Parliamentary (<strong>BP</strong>) run on 50–100, while World Schools (<strong>WS</strong>) uses 60–80 for substantive speeches and 30–40 for Reply speeches (<strong>RP</strong>). Raw points are never averaged across formats; each speaker's tournament average is standardized against that tournament's mean and standard deviation.
+            Karl Popper (<strong>KP</strong>) and British Parliamentary (<strong>BP</strong>) run on 50–100, while World Schools (<strong>WS</strong>) uses 60–80 for substantive speeches and 30–40 for Reply speeches (<strong>RP</strong>). Raw points are never averaged across formats; each speaker's tournament average is standardized against that tournament's mean and standard deviation. Both <code>overall_rating</code> and per-format ratings (<code>KP</code>, <code>WS</code>, <code>BP</code>, <code>RP</code>) remain <strong>100% pure speaker-point z-scores</strong> — win/loss, team results, and motion balance never alter FIFA ratings.
           </p>
         </div>
         <div class="method-block">
@@ -199,10 +206,76 @@
           </p>
         </div>
         <div class="method-block">
-          <h3>Strongest Topics &amp; Lowest Delta</h3>
+          <h3>Within-tournament topic deltas (Speaks &Delta;, Win/Bal &Delta;, Combined &Delta;)</h3>
           <p>
-            Tagged speech z-scores weight primary topics at <code>1.0</code> and secondary topics at <code>0.5</code> across a 14-topic taxonomy (<em>Other</em> is excluded from suits). Same-round WSDC substantive and reply speeches combine into one observation. Deltas are measured against the debater's own baseline with Empirical Bayes shrinkage (<code>w / (w + 3)</code>), requiring at least <code>n = 3</code> debates and effective weight <code>&ge; 2.0</code>; entries with <code>n &lt; 5</code> carry a <strong>Low sample</strong> flag.
+            Each round is standardized across the full field of that round (<code>round_z</code>, falling back to tournament <code>speech_z</code> when a round has fewer than <code>6</code> scored speeches). Same-round WSDC substantive and reply speeches collapse into one standardized observation (<code>1.0</code> substantive, <code>0.5</code> reply). <strong>Speaks &Delta;</strong> measures round-relative outspeaking against the speaker's own tournament mean (eliminating cross-format Simpson's paradox). <strong>Win/Bal &Delta;</strong> centers the debater's motion-balance-adjusted win surprise against their tournament mean and scales to &sigma;-units (<code>0.50</code> for KP/WSDC, <code>0.373</code> for BP). <strong>Combined &Delta;</strong> blends both at <code>0.65 &middot; Speaks &Delta; + 0.35 &middot; Win/Bal &Delta;</code> (falling back to <code>1.0 &middot; Speaks &Delta;</code> when side or result is missing). Primary topics weight at <code>1.0</code> and secondary at <code>0.5</code> across a 14-topic taxonomy (<em>Other</em> excluded from suits), with Empirical Bayes shrinkage (<code>w / (w + 3)</code>), requiring <code>n &ge; 3</code> debates and effective weight <code>&ge; 2.0</code> (entries with <code>n &lt; 5</code> carry a <strong>Low sample</strong> flag).
           </p>
+        </div>
+        <div class="method-block">
+          <h3>Motion-balance adjustments</h3>
+          <p>
+            Expected side and seat win rates are computed globally across all recorded rooms for each motion using <strong>leave-one-room-out (LOO)</strong> totals so a debater's own room never contaminates the baseline (falling back to <code>50%</code> when fewer than <code>6</code> other rooms exist). For <strong>KP &amp; WSDC</strong> (<code>df = 1</code>), balance uses &chi;&sup2; with an <strong>exact two-sided binomial p-value</strong> for <code>N &le; 30</code> (asymptotic for <code>N &gt; 30</code>), confidence-shrunk at <code>3.841</code>. For <strong>BP</strong> (<code>df = 3</code>), balance uses the exact <strong>Friedman Q</strong> statistic on raw room points (<code>3, 2, 1, 0</code>) with a &chi;&sup2;<sub>3</sub> p-value, confidence-shrunk at <code>7.815</code>.
+          </p>
+        </div>
+        <div class="method-block">
+          <h3>Weekly movement &amp; Teammates / Rivals</h3>
+          <p>
+            Leaderboard rank movement badges (<code>&blacktriangle;N</code>, <code>&blacktriangledown;N</code>, <code>NEW</code>) are anchored to <strong>Wednesday 00:00 Europe/Prague</strong> and accumulate any mid-week tab updates through Tuesday night, tracked independently for each Active/Legacy and format filter view. <strong>Teammates &amp; Rivals</strong> deduplicate co-debated or opposed rounds by room (requiring <code>n &ge; 3</code>, top 5 each); <code>z_lift</code> is suppressed as <strong>Low sample</strong> below <code>n = 5</code>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Missing a Tab Modal -->
+  <div id="missing-tab-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="missing-tab-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="missing-tab-title" class="modal-title">Missing a tab?</h2>
+        <button type="button" class="modal-close" data-close-modal="missing-tab-modal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="missing-tab-intro">
+          Spotted a public WSDC or BP Tabbycat speaker tab with Czech debaters that isn't included yet? Share the link below and we'll queue it for the next update.
+        </p>
+        <div class="missing-tab-form">
+          <label class="form-field">
+            <span class="form-label">Tabbycat URL</span>
+            <input
+              type="url"
+              id="missing-tab-url"
+              class="form-input"
+              placeholder="https://tournament.calicotab.com/..."
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </label>
+          <div class="form-row-2">
+            <label class="form-field">
+              <span class="form-label">Format</span>
+              <select id="missing-tab-format" class="form-input form-select">
+                <option value="Auto / Unknown">Auto / Unknown</option>
+                <option value="WSDC">WSDC</option>
+                <option value="BP">BP</option>
+                <option value="KP">KP</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span class="form-label">Year / notes (optional)</span>
+              <input
+                type="text"
+                id="missing-tab-notes"
+                class="form-input"
+                placeholder="e.g. 2026, Czech team, EuroSDC..."
+                autocomplete="off"
+              />
+            </label>
+          </div>
+        </div>
+        <div class="missing-tab-actions">
+          <span id="missing-tab-copy-status" class="missing-tab-copy-status" role="status" aria-live="polite"></span>
+          <button type="button" id="missing-tab-copy-btn" class="btn-secondary">Copy submission details</button>
+          <a id="missing-tab-mailto-btn" class="btn-primary" href="#">Send via email</a>
         </div>
       </div>
     </div>
@@ -281,7 +354,7 @@
     </div>
   </div>
 
-  <script src="./card_canvas.js?v=8" defer></script>
-  <script src="./app.js?v=8" defer></script>
+  <script src="./card_canvas.js?v=9" defer></script>
+  <script src="./app.js?v=9" defer></script>
 </body>
 </html>

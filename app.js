@@ -3,9 +3,14 @@
 (function () {
   "use strict";
 
+  const CONTACT_EMAIL = "krystofolsa@gmail.com";
+
   const SITE_CONFIG = {
     dataUrl: "./data/debaters.json",
-    removalUrl: "mailto:krystofolsa@gmail.com?subject=Karticky%20Profile%20Removal%20Request",
+    speechesUrl: "./data/speeches.json",
+    motionTagsUrl: "./data/motion_tags.json",
+    submissionEmail: CONTACT_EMAIL,
+    removalEmail: CONTACT_EMAIL,
     maxSearchResults: 40,
     maxGateResults: 12,
     leaderboardLimit: 12,
@@ -14,6 +19,13 @@
     minTopicSpeeches: 3,
     minTopicWeight: 2.0,
   };
+
+  function buildMailtoHref(email, subject, body) {
+    const params = [];
+    if (subject) params.push(`subject=${encodeURIComponent(subject)}`);
+    if (body) params.push(`body=${encodeURIComponent(body)}`);
+    return `mailto:${email}${params.length ? "?" + params.join("&") : ""}`;
+  }
 
   const SHORT_TOPIC_LABELS = {
     "Economics": "Economics",
@@ -230,6 +242,11 @@
     debaters: [],
     byId: new Map(),
     demoById: new Map(SHOWCASE_MOCK_DEBATERS.map((d) => [d.id, d])),
+    speechesData: null,
+    motionTagsData: null,
+    motionDetailsStatus: "idle",
+    motionDetailsError: null,
+    motionDetailsPromise: null,
     isShowcaseMode: new URLSearchParams(window.location.search).get("demo") === "showcase",
     isUnlocked: false,
     isRevealing: false,
@@ -259,6 +276,7 @@
     packRevealCard: document.getElementById("pack-reveal-card"),
     packRevealCrestMount: document.getElementById("pack-reveal-crest-mount"),
     datasetMeta: document.getElementById("dataset-meta"),
+    datasetUpdated: document.getElementById("dataset-updated"),
     brandHome: document.getElementById("brand-home"),
     searchInput: document.getElementById("search-input"),
     searchClear: document.getElementById("search-clear"),
@@ -283,6 +301,15 @@
     backBtn: document.getElementById("back-btn"),
     downloadCardBtn: document.getElementById("download-card-btn"),
     removalLink: document.getElementById("removal-link"),
+    openMissingTabBtn: document.getElementById("open-missing-tab-btn"),
+    footerMissingTabBtn: document.getElementById("footer-missing-tab-btn"),
+    missingTabModal: document.getElementById("missing-tab-modal"),
+    missingTabUrl: document.getElementById("missing-tab-url"),
+    missingTabFormat: document.getElementById("missing-tab-format"),
+    missingTabNotes: document.getElementById("missing-tab-notes"),
+    missingTabMailtoBtn: document.getElementById("missing-tab-mailto-btn"),
+    missingTabCopyBtn: document.getElementById("missing-tab-copy-btn"),
+    missingTabCopyStatus: document.getElementById("missing-tab-copy-status"),
     openMethodologyBtn: document.getElementById("open-methodology-btn"),
     footerMethodologyBtn: document.getElementById("footer-methodology-btn"),
     methodologyModal: document.getElementById("methodology-modal"),
@@ -316,6 +343,108 @@
 
   function hideBanner() {
     dom.statusBanner.classList.add("hidden");
+  }
+
+  function ensureMotionDetailsLoaded() {
+    if (state.motionDetailsStatus === "ready" && state.speechesData && state.motionTagsData) {
+      return Promise.resolve({
+        speeches: state.speechesData,
+        motionTags: state.motionTagsData,
+      });
+    }
+    if (state.motionDetailsPromise) {
+      return state.motionDetailsPromise;
+    }
+
+    state.motionDetailsStatus = "loading";
+    state.motionDetailsError = null;
+
+    state.motionDetailsPromise = Promise.all([
+      fetch(SITE_CONFIG.speechesUrl).then((resp) => {
+        if (!resp.ok) throw new Error(`HTTP ${resp.status} loading speeches`);
+        return resp.json();
+      }),
+      fetch(SITE_CONFIG.motionTagsUrl).then((resp) => {
+        if (!resp.ok) throw new Error(`HTTP ${resp.status} loading motion tags`);
+        return resp.json();
+      }),
+    ])
+      .then(([speechesJson, rawTagsJson]) => {
+        const tagsMap =
+          rawTagsJson &&
+          typeof rawTagsJson === "object" &&
+          rawTagsJson.motions &&
+          typeof rawTagsJson.motions === "object"
+            ? rawTagsJson.motions
+            : rawTagsJson || {};
+        state.speechesData = speechesJson || {};
+        state.motionTagsData = tagsMap;
+        state.motionDetailsStatus = "ready";
+        return { speeches: state.speechesData, motionTags: state.motionTagsData };
+      })
+      .catch((err) => {
+        state.motionDetailsStatus = "error";
+        state.motionDetailsError = err ? err.message : "Failed to load motion details";
+        state.motionDetailsPromise = null;
+        throw err;
+      });
+
+    return state.motionDetailsPromise;
+  }
+
+  function updateDatasetUpdatedLabel(isoStr) {
+    if (!dom.datasetUpdated) return;
+    if (!isoStr) {
+      dom.datasetUpdated.classList.add("hidden");
+      return;
+    }
+    const ms = Date.parse(isoStr);
+    if (!Number.isFinite(ms)) {
+      dom.datasetUpdated.classList.add("hidden");
+      return;
+    }
+    const dt = new Date(ms);
+    const shortFmt = new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "Europe/Prague",
+    }).format(dt);
+    const fullFmt = new Intl.DateTimeFormat("en-US", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "Europe/Prague",
+    }).format(dt);
+    dom.datasetUpdated.textContent = `Last updated ${shortFmt}`;
+    dom.datasetUpdated.title = `${fullFmt} Europe/Prague (${isoStr})`;
+    dom.datasetUpdated.classList.remove("hidden");
+  }
+
+  function getActiveRankDeltaKey() {
+    return (state.showLegacy ? "l_" : "a_") + state.activeFormat;
+  }
+
+  function createRankDeltaPill(delta) {
+    if (delta === "NEW") {
+      const pill = document.createElement("span");
+      pill.className = "rank-delta-pill delta-new tabular";
+      pill.textContent = "NEW";
+      pill.title = "New to this leaderboard this week";
+      pill.setAttribute("aria-label", "New to this leaderboard this week");
+      return pill;
+    }
+    if (typeof delta === "number" && Number.isFinite(delta) && delta !== 0) {
+      const pill = document.createElement("span");
+      const isUp = delta > 0;
+      const absVal = Math.abs(delta);
+      pill.className = `rank-delta-pill ${isUp ? "delta-up" : "delta-down"} tabular`;
+      pill.textContent = `${isUp ? "▲" : "▼"}${absVal}`;
+      const label = `${isUp ? "Up" : "Down"} ${absVal} spot${absVal === 1 ? "" : "s"} this week`;
+      pill.title = label;
+      pill.setAttribute("aria-label", label);
+      return pill;
+    }
+    return null;
   }
 
   function renderFormatPills(formats) {
@@ -723,7 +852,7 @@
     return `<span class="row-stars star-kind-${starDisplay.kind} ${countClass}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${icons}</span>`;
   }
 
-  function renderDebaterRow(d) {
+  function createDebaterRowElement(d, { showRankDelta = false } = {}) {
     const tier = window.FifaCardRenderer.getTierKey(d.overall_rating);
     const ibTier = window.FifaCardRenderer.getIbTier(d);
     const starDisplay = window.FifaCardRenderer.getStarDisplay(d);
@@ -734,23 +863,67 @@
         ? `${totals.speeches} speeches · ${totals.replies} replies`
         : `${totals.speeches} speeches`;
 
-    return `
-      <button type="button" class="result-row" data-open-debater="${escapeHtml(d.id)}" data-stars="${starDisplay.kind}:${starDisplay.count}" data-ib-tier="${ibTier}">
-        <div class="result-left">
-          <span class="row-ovr tier-${tier} ib-border-${ibTier} ${d.overall_rating >= 100 ? "ovr-triple" : ""}">
-            ${rowStarsHtml}
-            <span class="row-ovr-val">${d.overall_rating}</span>
-          </span>
-          <div class="sample-meta">
-            <div class="result-name">${escapeHtml(d.display_name)}</div>
-            <div class="result-sub">${totals.tournaments} tournament${totals.tournaments === 1 ? "" : "s"} &middot; ${speechLabel}</div>
-          </div>
-        </div>
-        <div class="result-right">
-          <div class="format-pills">${renderFormatPills(d.formats)}</div>
-        </div>
-      </button>
-    `;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "result-row";
+    btn.setAttribute("data-open-debater", d.id);
+    btn.setAttribute("data-stars", `${starDisplay.kind}:${starDisplay.count}`);
+    btn.setAttribute("data-ib-tier", ibTier);
+
+    const left = document.createElement("div");
+    left.className = "result-left";
+
+    const ovr = document.createElement("span");
+    ovr.className = `row-ovr tier-${tier} ib-border-${ibTier}${d.overall_rating >= 100 ? " ovr-triple" : ""}`;
+    if (rowStarsHtml) {
+      ovr.innerHTML = rowStarsHtml;
+    }
+    const ovrVal = document.createElement("span");
+    ovrVal.className = "row-ovr-val";
+    ovrVal.textContent = String(d.overall_rating);
+    ovr.appendChild(ovrVal);
+    left.appendChild(ovr);
+
+    const meta = document.createElement("div");
+    meta.className = "sample-meta";
+
+    const nameRow = document.createElement("div");
+    nameRow.className = "result-name-row";
+
+    const nameEl = document.createElement("div");
+    nameEl.className = "result-name";
+    nameEl.textContent = d.display_name || "";
+    nameRow.appendChild(nameEl);
+
+    if (showRankDelta && d.rank_deltas && typeof d.rank_deltas === "object") {
+      const deltaKey = getActiveRankDeltaKey();
+      const deltaPill = createRankDeltaPill(d.rank_deltas[deltaKey]);
+      if (deltaPill) nameRow.appendChild(deltaPill);
+    }
+
+    const subEl = document.createElement("div");
+    subEl.className = "result-sub";
+    subEl.textContent = `${totals.tournaments} tournament${totals.tournaments === 1 ? "" : "s"} · ${speechLabel}`;
+
+    meta.appendChild(nameRow);
+    meta.appendChild(subEl);
+    left.appendChild(meta);
+
+    const right = document.createElement("div");
+    right.className = "result-right";
+    const pillsWrap = document.createElement("div");
+    pillsWrap.className = "format-pills";
+    for (const fmt of d.formats || []) {
+      const badge = document.createElement("span");
+      badge.className = `fmt-badge fmt-${fmt}`;
+      badge.textContent = fmt;
+      pillsWrap.appendChild(badge);
+    }
+    right.appendChild(pillsWrap);
+
+    btn.appendChild(left);
+    btn.appendChild(right);
+    return btn;
   }
 
   function updateLeaderboardFooter() {
@@ -798,13 +971,21 @@
       state.activeFormat === "ALL" ? "Top rated" : `Top rated · ${state.activeFormat}`;
 
     if (eligible.length === 0) {
-      dom.leaderboardList.innerHTML = `<div class="empty-state-box">No ${state.showLegacy ? "" : "active "}Gold or Silver crests found for ${escapeHtml(state.activeFormat)}.</div>`;
+      dom.leaderboardList.replaceChildren();
+      const empty = document.createElement("div");
+      empty.className = "empty-state-box";
+      empty.textContent = `No ${state.showLegacy ? "" : "active "}Gold or Silver crests found for ${state.activeFormat}.`;
+      dom.leaderboardList.appendChild(empty);
       updateLeaderboardFooter();
       return;
     }
 
     const slice = eligible.slice(0, state.leaderboardShown);
-    dom.leaderboardList.innerHTML = slice.map(renderDebaterRow).join("");
+    const frag = document.createDocumentFragment();
+    for (const d of slice) {
+      frag.appendChild(createDebaterRowElement(d, { showRankDelta: true }));
+    }
+    dom.leaderboardList.replaceChildren(frag);
     updateLeaderboardFooter();
   }
 
@@ -815,7 +996,11 @@
     state.leaderboardShown = Math.min(total, prev + SITE_CONFIG.leaderboardStep);
     const nextSlice = state.leaderboardPool.slice(prev, state.leaderboardShown);
     if (nextSlice.length > 0) {
-      dom.leaderboardList.insertAdjacentHTML("beforeend", nextSlice.map(renderDebaterRow).join(""));
+      const frag = document.createDocumentFragment();
+      for (const d of nextSlice) {
+        frag.appendChild(createDebaterRowElement(d, { showRankDelta: true }));
+      }
+      dom.leaderboardList.appendChild(frag);
     }
     updateLeaderboardFooter();
   }
@@ -863,73 +1048,670 @@
     return scored.map((item) => item.d);
   }
 
-  function renderSuitsSection(debater) {
+  function formatSideLabel(side) {
+    if (!side) return "";
+    const s = String(side).trim();
+    const low = s.toLowerCase();
+    if (low === "prop" || low === "gov" || low === "aff") return "Prop";
+    if (low === "opp" || low === "neg") return "Opp";
+    if (low === "og" || low === "oo" || low === "cg" || low === "co") return low.toUpperCase();
+    return s;
+  }
+
+  function formatRoundLabel(roundLabel) {
+    if (!roundLabel) return "";
+    const s = String(roundLabel).trim();
+    if (s.startsWith("debata:")) {
+      return `Debata #${s.slice(7)}`;
+    }
+    return s;
+  }
+
+  function formatPValue(p) {
+    if (typeof p !== "number" || !Number.isFinite(p)) return "—";
+    if (p < 0.001) return "<0.001";
+    return p.toFixed(3);
+  }
+
+  function deltaToneClass(val) {
+    if (typeof val !== "number" || !Number.isFinite(val)) return "muted";
+    if (val > 0.005) return "pos";
+    if (val < -0.005) return "neg";
+    return "neutral";
+  }
+
+  function buildMotionBalancePill(bal) {
+    if (!bal || typeof bal !== "object" || !bal.n) return null;
+    const pill = document.createElement("span");
+    const isSkewed = typeof bal.p === "number" && Number.isFinite(bal.p) && bal.p < 0.05;
+    pill.className = `motion-pill balance-pill tabular${isSkewed ? " is-skewed" : ""}`;
+
+    if (bal.fmt === "BP") {
+      const qStr = typeof bal.q === "number" && Number.isFinite(bal.q) ? bal.q.toFixed(2) : "—";
+      pill.textContent = `Q=${qStr} · p=${formatPValue(bal.p)} · n=${bal.n}`;
+      if (bal.seats && typeof bal.seats === "object") {
+        const seatOrder = ["OG", "OO", "CG", "CO"];
+        const parts = [];
+        for (const seat of seatOrder) {
+          const entry = bal.seats[seat];
+          if (Array.isArray(entry) && entry[1] > 0) {
+            parts.push(`${seat} ${(entry[0] / entry[1]).toFixed(2)}`);
+          }
+        }
+        pill.title = parts.length
+          ? `Friedman Q across ${bal.n} rooms — avg pts: ${parts.join(" · ")}`
+          : `Friedman Q across ${bal.n} rooms`;
+      }
+      return pill;
+    }
+
+    const pw = typeof bal.pw === "number" ? bal.pw : 0;
+    const ow = typeof bal.ow === "number" ? bal.ow : 0;
+    const propPct = Math.round((pw / bal.n) * 100);
+    const chiStr = typeof bal.chi2 === "number" && Number.isFinite(bal.chi2) ? bal.chi2.toFixed(2) : "—";
+    pill.textContent = `Prop ${propPct}% · χ²=${chiStr} · p=${formatPValue(bal.p)} · n=${bal.n}`;
+    const expPct = typeof bal.ep === "number" && Number.isFinite(bal.ep) ? Math.round(bal.ep * 100) : 50;
+    pill.title = `Prop ${pw}–${ow} Opp across ${bal.n} rooms (shrunk expected Prop ${expPct}%)`;
+    return pill;
+  }
+
+  function collectDebaterTopicSpeeches(debaterId, topic) {
+    const sp = state.speechesData;
+    const tags = state.motionTagsData;
+    if (!sp || !tags) return [];
+    const rows = (sp.by_debater && sp.by_debater[debaterId]) || [];
+    const tournaments = sp.tournaments || [];
+    const motions = sp.motions || [];
+    const untagged = sp.untagged_motions || {};
+    const balanceMap = sp.motion_balance || {};
+
+    const matched = [];
+    const wsdcBuckets = new Map();
+
+    function makeEntry(row, tag, isPrimary, mIdx, tIdx) {
+      const [
+        ,
+        ,
+        date,
+        fmt,
+        roundLabel,
+        side,
+        res,
+        resLabel,
+        score,
+        speakDelta,
+        winDelta,
+        combinedDelta,
+        roomId,
+        isReply,
+      ] = row;
+      const untaggedPair = untagged[String(mIdx)];
+      const motionText =
+        tag.motion_text || (Array.isArray(untaggedPair) ? untaggedPair[0] : "") || "Motion text unavailable";
+      const infoslide = String(
+        tag.infoslide || (Array.isArray(untaggedPair) ? untaggedPair[1] : "") || ""
+      ).trim();
+
+      return {
+        role: isPrimary ? "Primary" : "Secondary",
+        primaryTopic: tag.primary_topic || null,
+        secondaryTopic: tag.secondary_topic || null,
+        motionText,
+        infoslide,
+        tournamentName: tournaments[tIdx] || "Unknown tournament",
+        date: date || "",
+        fmt: fmt || "",
+        roundLabel: roundLabel || "",
+        side: side || "",
+        res: typeof res === "number" && Number.isFinite(res) ? res : null,
+        resLabel: resLabel || "",
+        score: typeof score === "number" && Number.isFinite(score) ? score : null,
+        replyScore: null,
+        hasReply: false,
+        isReplyOnly: Boolean(isReply),
+        speakDelta: typeof speakDelta === "number" && Number.isFinite(speakDelta) ? speakDelta : null,
+        winDelta: typeof winDelta === "number" && Number.isFinite(winDelta) ? winDelta : null,
+        combinedDelta:
+          typeof combinedDelta === "number" && Number.isFinite(combinedDelta) ? combinedDelta : null,
+        roomId: roomId || null,
+        balance: balanceMap[String(mIdx)] || null,
+      };
+    }
+
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length < 14) continue;
+      const mIdx = row[0];
+      const tIdx = row[1];
+      const fmt = row[3] || "";
+      const roundLabel = row[4] || "";
+      const isReply = Boolean(row[13]);
+
+      if (mIdx == null) continue;
+      const hash = motions[mIdx];
+      const tag = hash ? tags[hash] : null;
+      if (!tag) continue;
+
+      const isPrimary = tag.primary_topic === topic;
+      const isSecondary = tag.secondary_topic === topic;
+      if (!isPrimary && !isSecondary) continue;
+
+      const entry = makeEntry(row, tag, isPrimary, mIdx, tIdx);
+      if (fmt === "WSDC" && roundLabel) {
+        const key = `${tIdx}|${roundLabel}|${mIdx}`;
+        let bucket = wsdcBuckets.get(key);
+        if (!bucket) {
+          bucket = { subs: [], reps: [] };
+          wsdcBuckets.set(key, bucket);
+        }
+        if (isReply) bucket.reps.push(entry);
+        else bucket.subs.push(entry);
+      } else {
+        matched.push(entry);
+      }
+    }
+
+    // Mirror backend _collapse_wsdc_round_observations: same-round WSDC substantive + reply = 1 round card
+    for (const bucket of wsdcBuckets.values()) {
+      if (bucket.subs.length > 0 && bucket.reps.length > 0) {
+        const sub = bucket.subs[0];
+        const rep = bucket.reps[0];
+        const subScores = bucket.subs.map((e) => e.score).filter((v) => v != null);
+        const repScores = bucket.reps.map((e) => e.score).filter((v) => v != null);
+        const avgSub = subScores.length ? subScores.reduce((a, b) => a + b, 0) / subScores.length : null;
+        const avgRep = repScores.length ? repScores.reduce((a, b) => a + b, 0) / repScores.length : null;
+
+        matched.push(
+          Object.assign({}, sub, {
+            score: avgSub,
+            replyScore: avgRep,
+            hasReply: true,
+            isReplyOnly: false,
+            side: sub.side || rep.side,
+            res: sub.res != null ? sub.res : rep.res,
+            resLabel: sub.resLabel || rep.resLabel,
+            speakDelta: sub.speakDelta != null ? sub.speakDelta : rep.speakDelta,
+            winDelta: sub.winDelta != null ? sub.winDelta : rep.winDelta,
+            combinedDelta: sub.combinedDelta != null ? sub.combinedDelta : rep.combinedDelta,
+            roomId: sub.roomId || rep.roomId,
+          })
+        );
+      } else {
+        for (const e of bucket.subs) matched.push(e);
+        for (const e of bucket.reps) matched.push(e);
+      }
+    }
+
+    matched.sort((a, b) => {
+      if (a.date !== b.date) return b.date.localeCompare(a.date);
+      if (a.tournamentName !== b.tournamentName) {
+        return a.tournamentName.localeCompare(b.tournamentName, "cs");
+      }
+      if (a.roundLabel !== b.roundLabel) return b.roundLabel.localeCompare(a.roundLabel);
+      return (a.isReplyOnly ? 1 : 0) - (b.isReplyOnly ? 1 : 0);
+    });
+    return matched;
+  }
+
+  function buildMotionRoundCard(entry, activeTopic) {
+    const card = document.createElement("article");
+    card.className = "motion-round-card";
+
+    // Row 1: Match role + both topic tags
+    const headerRow = document.createElement("div");
+    headerRow.className = "motion-card-tags";
+
+    const rolePill = document.createElement("span");
+    rolePill.className = `motion-role-pill ${entry.role === "Primary" ? "role-primary" : "role-secondary"}`;
+    rolePill.textContent = entry.role === "Primary" ? "Primary" : "Secondary · 0.5×";
+    headerRow.appendChild(rolePill);
+
+    if (entry.primaryTopic) {
+      const pChip = document.createElement("span");
+      pChip.className = `motion-topic-chip${entry.primaryTopic === activeTopic ? " is-current" : ""}`;
+      pChip.textContent = entry.primaryTopic;
+      pChip.title = "Primary topic";
+      headerRow.appendChild(pChip);
+    }
+    if (entry.secondaryTopic) {
+      const sChip = document.createElement("span");
+      sChip.className = `motion-topic-chip is-secondary-tag${entry.secondaryTopic === activeTopic ? " is-current" : ""}`;
+      sChip.textContent = entry.secondaryTopic;
+      sChip.title = "Secondary topic";
+      headerRow.appendChild(sChip);
+    }
+    card.appendChild(headerRow);
+
+    // Row 2: Motion text (safe textContent)
+    const motionEl = document.createElement("p");
+    motionEl.className = "motion-text";
+    motionEl.textContent = entry.motionText;
+    card.appendChild(motionEl);
+
+    // Optional collapsible Infoslide
+    if (entry.infoslide) {
+      const infoWrap = document.createElement("div");
+      infoWrap.className = "infoslide-wrap";
+
+      const infoBtn = document.createElement("button");
+      infoBtn.type = "button";
+      infoBtn.className = "infoslide-toggle";
+      infoBtn.setAttribute("aria-expanded", "false");
+      infoBtn.textContent = "Infoslide ▸";
+
+      const infoBody = document.createElement("div");
+      infoBody.className = "infoslide-body hidden";
+      infoBody.textContent = entry.infoslide;
+
+      infoBtn.addEventListener("click", () => {
+        const expanded = infoBtn.getAttribute("aria-expanded") === "true";
+        infoBtn.setAttribute("aria-expanded", String(!expanded));
+        infoBtn.textContent = expanded ? "Infoslide ▸" : "Infoslide ▾";
+        infoBody.classList.toggle("hidden", expanded);
+      });
+
+      infoWrap.appendChild(infoBtn);
+      infoWrap.appendChild(infoBody);
+      card.appendChild(infoWrap);
+    }
+
+    // Row 3: Tournament, date, format, round
+    const metaRow = document.createElement("div");
+    metaRow.className = "motion-meta-row";
+
+    if (entry.fmt) {
+      const fmtBadge = document.createElement("span");
+      fmtBadge.className = `fmt-badge fmt-${entry.fmt}`;
+      fmtBadge.textContent = entry.fmt;
+      metaRow.appendChild(fmtBadge);
+    }
+    if (entry.hasReply) {
+      const replyBadge = document.createElement("span");
+      replyBadge.className = "motion-reply-badge";
+      replyBadge.textContent = "+ Reply";
+      replyBadge.title = "Substantive (1.0×) and Reply (0.5×) collapsed into 1 round observation";
+      metaRow.appendChild(replyBadge);
+    } else if (entry.isReplyOnly) {
+      const replyBadge = document.createElement("span");
+      replyBadge.className = "motion-reply-badge";
+      replyBadge.textContent = "Reply";
+      metaRow.appendChild(replyBadge);
+    }
+
+    const tournEl = document.createElement("span");
+    tournEl.className = "motion-meta-tourn";
+    tournEl.textContent = entry.tournamentName;
+    metaRow.appendChild(tournEl);
+
+    if (entry.date) {
+      const dateEl = document.createElement("span");
+      dateEl.className = "motion-meta-sep tabular";
+      dateEl.textContent = entry.date;
+      metaRow.appendChild(dateEl);
+    }
+
+    const formattedRound = formatRoundLabel(entry.roundLabel);
+    if (formattedRound) {
+      const roundEl = document.createElement("span");
+      roundEl.className = "motion-meta-sep tabular";
+      roundEl.textContent = formattedRound;
+      metaRow.appendChild(roundEl);
+    }
+
+    card.appendChild(metaRow);
+
+    // Row 4: Side, Result, Motion Balance pills
+    const pillsRow = document.createElement("div");
+    pillsRow.className = "motion-pills-row";
+
+    const sideText = formatSideLabel(entry.side);
+    if (sideText) {
+      const sidePill = document.createElement("span");
+      sidePill.className = "motion-pill side-pill tabular";
+      sidePill.textContent = sideText;
+      pillsRow.appendChild(sidePill);
+    }
+
+    const resultText =
+      entry.resLabel ||
+      (entry.res != null ? (entry.res >= 0.99 ? "Win" : entry.res <= 0.01 ? "Loss" : "Draw") : "");
+    if (resultText) {
+      const resPill = document.createElement("span");
+      let resClass = "res-draw";
+      if (entry.res != null) {
+        if (entry.res >= 0.66) resClass = "res-win";
+        else if (entry.res <= 0.34) resClass = "res-loss";
+      } else if (/^W\b|^1st|^2nd/i.test(resultText)) {
+        resClass = "res-win";
+      } else if (/^L\b|^3rd|^4th/i.test(resultText)) {
+        resClass = "res-loss";
+      }
+      resPill.className = `motion-pill result-pill ${resClass} tabular`;
+      resPill.textContent = resultText;
+      pillsRow.appendChild(resPill);
+    }
+
+    const balancePill = buildMotionBalancePill(entry.balance);
+    if (balancePill) {
+      pillsRow.appendChild(balancePill);
+    }
+
+    if (pillsRow.childNodes.length > 0) {
+      card.appendChild(pillsRow);
+    }
+
+    // Row 5: Tabular metrics strip (Score, Speaks Δ, Win Δ, Combined Δ)
+    const metricsStrip = document.createElement("div");
+    metricsStrip.className = "motion-metrics-strip tabular";
+
+    let scoreText = "—";
+    let scoreTitle = "";
+    if (entry.hasReply) {
+      const subPart = entry.score != null ? entry.score.toFixed(1) : "—";
+      const repPart = entry.replyScore != null ? entry.replyScore.toFixed(1) : "—";
+      scoreText = `${subPart} · RP ${repPart}`;
+      scoreTitle = `Substantive ${subPart} (1.0×) + Reply ${repPart} (0.5×) collapsed into 1 round observation`;
+    } else if (entry.isReplyOnly) {
+      scoreText = entry.score != null ? `RP ${entry.score.toFixed(1)}` : "—";
+    } else if (entry.score != null) {
+      scoreText = entry.score.toFixed(1);
+    }
+
+    const metricItems = [
+      {
+        label: "Score",
+        value: scoreText,
+        title: scoreTitle,
+        tone: entry.score != null || entry.replyScore != null ? "neutral" : "muted",
+        strong: false,
+      },
+      {
+        label: "Speaks Δ",
+        value: entry.speakDelta != null ? `${formatSigned(entry.speakDelta, 2)}σ` : "—",
+        title: "",
+        tone: deltaToneClass(entry.speakDelta),
+        strong: false,
+      },
+      {
+        label: "Win Δ",
+        value: entry.winDelta != null ? `${formatSigned(entry.winDelta, 2)}σ` : "—",
+        title: "",
+        tone: deltaToneClass(entry.winDelta),
+        strong: false,
+      },
+      {
+        label: "Combined Δ",
+        value: entry.combinedDelta != null ? `${formatSigned(entry.combinedDelta, 2)}σ` : "—",
+        title: "",
+        tone: deltaToneClass(entry.combinedDelta),
+        strong: true,
+      },
+    ];
+
+    for (const m of metricItems) {
+      const cell = document.createElement("div");
+      cell.className = `motion-metric-cell${m.strong ? " is-combined" : ""}`;
+      if (m.title) cell.title = m.title;
+
+      const lbl = document.createElement("span");
+      lbl.className = "motion-metric-lbl";
+      lbl.textContent = m.label;
+
+      const val = document.createElement("span");
+      val.className = `motion-metric-val tone-${m.tone}`;
+      val.textContent = m.value;
+
+      cell.appendChild(lbl);
+      cell.appendChild(val);
+      metricsStrip.appendChild(cell);
+    }
+
+    card.appendChild(metricsStrip);
+    return card;
+  }
+
+  function populateTopicDrawer(drawer, debater, topic) {
+    drawer.replaceChildren();
+
+    if (!debater || String(debater.id || "").startsWith("demo-")) {
+      const msg = document.createElement("div");
+      msg.className = "topic-drawer-state";
+      msg.textContent = "Motion drill-down is unavailable for showcase mock profiles.";
+      drawer.appendChild(msg);
+      return;
+    }
+
+    if (state.motionDetailsStatus === "idle" || state.motionDetailsStatus === "loading") {
+      const loading = document.createElement("div");
+      loading.className = "topic-drawer-state";
+      loading.textContent = "Loading motion details...";
+      drawer.appendChild(loading);
+      ensureMotionDetailsLoaded()
+        .then(() => refreshOpenTopicDrawers(debater))
+        .catch(() => refreshOpenTopicDrawers(debater));
+      return;
+    }
+
+    if (state.motionDetailsStatus === "error") {
+      const errBox = document.createElement("div");
+      errBox.className = "topic-drawer-state is-error";
+      const errText = document.createElement("span");
+      errText.textContent = `Could not load motion details (${state.motionDetailsError || "network error"}).`;
+      const retryBtn = document.createElement("button");
+      retryBtn.type = "button";
+      retryBtn.className = "btn-secondary topic-retry-btn";
+      retryBtn.textContent = "Retry";
+      retryBtn.addEventListener("click", () => {
+        populateTopicDrawer(drawer, debater, topic);
+        ensureMotionDetailsLoaded()
+          .then(() => refreshOpenTopicDrawers(debater))
+          .catch(() => refreshOpenTopicDrawers(debater));
+      });
+      errBox.appendChild(errText);
+      errBox.appendChild(retryBtn);
+      drawer.appendChild(errBox);
+      return;
+    }
+
+    const entries = collectDebaterTopicSpeeches(debater.id, topic);
+    if (entries.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "topic-drawer-state";
+      empty.textContent = "No individual motion records available for this topic.";
+      drawer.appendChild(empty);
+      return;
+    }
+
+    const primaryCount = entries.filter((e) => e.role === "Primary").length;
+    const secondaryCount = entries.length - primaryCount;
+    const pairedReplyCount = entries.filter((e) => e.hasReply).length;
+
+    const summary = document.createElement("div");
+    summary.className = "topic-drawer-summary tabular";
+    const parts = [`${entries.length} round${entries.length === 1 ? "" : "s"}`];
+    if (primaryCount > 0) parts.push(`${primaryCount} primary`);
+    if (secondaryCount > 0) parts.push(`${secondaryCount} secondary`);
+    if (pairedReplyCount > 0) parts.push(`${pairedReplyCount} incl. reply`);
+    summary.textContent = parts.join(" · ");
+    drawer.appendChild(summary);
+
+    const list = document.createElement("div");
+    list.className = "motion-round-list";
+    for (const entry of entries) {
+      list.appendChild(buildMotionRoundCard(entry, topic));
+    }
+    drawer.appendChild(list);
+  }
+
+  function refreshOpenTopicDrawers(debater) {
+    if (!state.selectedDebater || !debater || state.selectedDebater.id !== debater.id) return;
+    const openItems = dom.profileMount.querySelectorAll(".topic-accordion-item.is-open");
+    for (const item of openItems) {
+      const topic = item.getAttribute("data-topic");
+      const drawer = item.querySelector(".topic-drawer");
+      if (topic && drawer) {
+        populateTopicDrawer(drawer, debater, topic);
+      }
+    }
+  }
+
+  function setTopicAccordionExpanded(item, debater, expand) {
+    const btn = item.querySelector(".topic-bar-btn");
+    const drawer = item.querySelector(".topic-drawer");
+    const topic = item.getAttribute("data-topic");
+    if (!btn || !drawer || !topic) return;
+
+    item.classList.toggle("is-open", expand);
+    btn.setAttribute("aria-expanded", String(expand));
+    drawer.classList.toggle("hidden", !expand);
+    if (expand) {
+      populateTopicDrawer(drawer, debater, topic);
+    }
+  }
+
+  function jumpToTopicBreakdown(topic, debater) {
+    const items = dom.profileMount.querySelectorAll(".topic-accordion-item");
+    let target = null;
+    for (const item of items) {
+      if (item.getAttribute("data-topic") === topic) {
+        target = item;
+        break;
+      }
+    }
+    if (!target) return;
+
+    setTopicAccordionExpanded(target, debater, true);
+    target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    target.classList.remove("is-highlighted");
+    void target.offsetWidth;
+    target.classList.add("is-highlighted");
+    setTimeout(() => target.classList.remove("is-highlighted"), 1400);
+  }
+
+  function buildSuitsSection(debater) {
     const topicStats = debater.topic_stats || {};
     const strong = debater.strong_suits || [];
     const weak = debater.weak_suits || [];
 
-    function renderSuitBadge(topic, kind) {
+    const card = document.createElement("div");
+    card.className = "panel-card";
+
+    const header = document.createElement("div");
+    header.className = "panel-header";
+    const title = document.createElement("h2");
+    title.className = "panel-title";
+    title.textContent = "Topic suits";
+    header.appendChild(title);
+    card.appendChild(header);
+
+    const grid = document.createElement("div");
+    grid.className = "suits-grid";
+
+    function buildSuitBadge(topic, kind) {
       const st = topicStats[topic] || {};
       const n = st.speeches_count || 0;
       const delta = typeof st.adjusted_delta === "number" ? st.adjusted_delta : 0;
       const isLowSample = n < SITE_CONFIG.lowSampleThreshold;
       const deltaClass = delta >= 0 ? "pos" : "neg";
 
-      return `
-        <div class="suit-badge ${kind} ${isLowSample ? "low-sample" : ""}" title="${escapeHtml(topic)} (effective weight: ${st.effective_weight ?? n})">
-          <span class="suit-topic-name">
-            <span class="topic-full">${escapeHtml(topic)}</span>
-            <span class="topic-short">${escapeHtml(shortTopic(topic))}</span>
-          </span>
-          <span class="suit-metrics">
-            <span class="suit-n">n = ${n}</span>
-            <span class="suit-delta ${deltaClass}">${formatSigned(delta, 2)}&sigma;</span>
-            ${isLowSample ? `<span class="low-sample-tag" title="Fewer than 5 tagged debates">Low sample</span>` : ""}
-          </span>
-        </div>
-      `;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `suit-badge suit-badge-btn ${kind}${isLowSample ? " low-sample" : ""}`;
+      btn.title = `Inspect ${topic} motions (effective weight: ${st.effective_weight ?? n})`;
+      btn.addEventListener("click", () => jumpToTopicBreakdown(topic, debater));
+
+      const nameWrap = document.createElement("span");
+      nameWrap.className = "suit-topic-name";
+      const fullSpan = document.createElement("span");
+      fullSpan.className = "topic-full";
+      fullSpan.textContent = topic;
+      const shortSpan = document.createElement("span");
+      shortSpan.className = "topic-short";
+      shortSpan.textContent = shortTopic(topic);
+      nameWrap.appendChild(fullSpan);
+      nameWrap.appendChild(shortSpan);
+
+      const metrics = document.createElement("span");
+      metrics.className = "suit-metrics";
+
+      const nEl = document.createElement("span");
+      nEl.className = "suit-n";
+      nEl.textContent = `n = ${n}`;
+      metrics.appendChild(nEl);
+
+      const deltaEl = document.createElement("span");
+      deltaEl.className = `suit-delta ${deltaClass}`;
+      deltaEl.textContent = `${formatSigned(delta, 2)}σ`;
+      metrics.appendChild(deltaEl);
+
+      if (isLowSample) {
+        const lowTag = document.createElement("span");
+        lowTag.className = "low-sample-tag";
+        lowTag.title = "Fewer than 5 tagged debates";
+        lowTag.textContent = "Low sample";
+        metrics.appendChild(lowTag);
+      }
+
+      btn.appendChild(nameWrap);
+      btn.appendChild(metrics);
+      return btn;
     }
 
-    const strongHtml =
-      strong.length > 0
-        ? strong.map((t) => renderSuitBadge(t, "strong")).join("")
-        : `<p class="suit-empty">Not enough tagged rounds yet</p>`;
+    function buildSuitColumn(headingText, kind, list) {
+      const box = document.createElement("div");
+      box.className = "suit-box";
+      const h3 = document.createElement("h3");
+      h3.className = `suit-box-title ${kind}`;
+      h3.textContent = headingText;
+      box.appendChild(h3);
 
-    const weakHtml =
-      weak.length > 0
-        ? weak.map((t) => renderSuitBadge(t, "weak")).join("")
-        : `<p class="suit-empty">Not enough tagged rounds yet</p>`;
+      const listEl = document.createElement("div");
+      listEl.className = "suit-list";
+      if (list.length > 0) {
+        for (const t of list) {
+          listEl.appendChild(buildSuitBadge(t, kind));
+        }
+      } else {
+        const empty = document.createElement("p");
+        empty.className = "suit-empty";
+        empty.textContent = "Not enough tagged rounds yet";
+        listEl.appendChild(empty);
+      }
+      box.appendChild(listEl);
+      return box;
+    }
 
-    return `
-      <div class="panel-card">
-        <div class="panel-header">
-          <h2 class="panel-title">Topic suits</h2>
-        </div>
-        <div class="suits-grid">
-          <div class="suit-box">
-            <h3 class="suit-box-title strong">Strongest Topics</h3>
-            <div class="suit-list">${strongHtml}</div>
-          </div>
-          <div class="suit-box">
-            <h3 class="suit-box-title weak">Lowest Delta</h3>
-            <div class="suit-list">${weakHtml}</div>
-          </div>
-        </div>
-      </div>
-    `;
+    grid.appendChild(buildSuitColumn("Strongest Topics", "strong", strong));
+    grid.appendChild(buildSuitColumn("Lowest Delta", "weak", weak));
+    card.appendChild(grid);
+    return card;
   }
 
-  function renderTopicBreakdown(debater) {
+  function buildTopicBreakdownSection(debater) {
     const entries = Object.entries(debater.topic_stats || {});
+    const card = document.createElement("div");
+    card.className = "panel-card";
+
+    const header = document.createElement("div");
+    header.className = "panel-header";
+    const title = document.createElement("h2");
+    title.className = "panel-title";
+    title.textContent = "Topic breakdown";
+    header.appendChild(title);
+
+    if (entries.length > 0) {
+      const hint = document.createElement("span");
+      hint.className = "panel-hint";
+      hint.textContent = "Click any topic to inspect motions";
+      header.appendChild(hint);
+    }
+    card.appendChild(header);
+
     if (entries.length === 0) {
-      return `
-        <div class="panel-card">
-          <div class="panel-header">
-            <h2 class="panel-title">Topic Breakdown</h2>
-          </div>
-          <p class="suit-empty">Not enough tagged rounds yet</p>
-        </div>
-      `;
+      const empty = document.createElement("p");
+      empty.className = "suit-empty";
+      empty.textContent = "Not enough tagged rounds yet";
+      card.appendChild(empty);
+      return card;
     }
 
     entries.sort((a, b) => {
@@ -943,47 +1725,255 @@
       ...entries.map(([, st]) => Math.abs(st.adjusted_delta || 0))
     );
 
-    const rowsHtml = entries
-      .map(([topic, st]) => {
-        const adj = st.adjusted_delta || 0;
-        const n = st.speeches_count || 0;
-        const w = st.effective_weight || 0;
-        const qualifies =
-          topic !== "Other" &&
-          n >= SITE_CONFIG.minTopicSpeeches &&
-          w >= SITE_CONFIG.minTopicWeight;
-        const widthPct = Math.min(50, (Math.abs(adj) / maxAbs) * 48);
-        const dir = adj >= 0 ? "pos" : "neg";
+    const barsWrap = document.createElement("div");
+    barsWrap.className = "topic-bars";
 
-        return `
-          <div class="topic-bar-row ${qualifies ? "" : "muted"}" title="${escapeHtml(topic)}: avg z ${formatSigned(st.avg_z, 2)}σ, effective weight ${w}">
-            <div class="topic-bar-label">
-              <span class="topic-bar-label-text">
-                <span class="topic-full">${escapeHtml(topic)}</span>
-                <span class="topic-short">${escapeHtml(shortTopic(topic))}</span>
-              </span>
-            </div>
-            <div class="topic-bar-track" aria-hidden="true">
-              <div class="topic-bar-center"></div>
-              <div class="topic-bar-fill ${dir}" style="width: ${widthPct.toFixed(1)}%"></div>
-            </div>
-            <div class="topic-bar-vals">
-              <span>n=${n}</span>
-              <span class="topic-bar-delta ${dir}">${formatSigned(adj, 2)}&sigma;</span>
-            </div>
-          </div>
-        `;
-      })
-      .join("");
+    entries.forEach(([topic, st], idx) => {
+      const adj = st.adjusted_delta || 0;
+      const n = st.speeches_count || 0;
+      const w = st.effective_weight || 0;
+      const qualifies =
+        topic !== "Other" &&
+        n >= SITE_CONFIG.minTopicSpeeches &&
+        w >= SITE_CONFIG.minTopicWeight;
+      const widthPct = Math.min(50, (Math.abs(adj) / maxAbs) * 48);
+      const dir = adj >= 0 ? "pos" : "neg";
+      const drawerId = `topic-drawer-${idx}`;
 
-    return `
-      <div class="panel-card">
-        <div class="panel-header">
-          <h2 class="panel-title">Topic breakdown</h2>
-        </div>
-        <div class="topic-bars">${rowsHtml}</div>
-      </div>
-    `;
+      const item = document.createElement("div");
+      item.className = "topic-accordion-item";
+      item.setAttribute("data-topic", topic);
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `topic-bar-row topic-bar-btn${qualifies ? "" : " muted"}`;
+      btn.setAttribute("aria-expanded", "false");
+      btn.setAttribute("aria-controls", drawerId);
+      btn.title = `${topic}: avg delta ${formatSigned(st.avg_z, 2)}σ, effective weight ${w} — click to inspect motions`;
+
+      const labelWrap = document.createElement("span");
+      labelWrap.className = "topic-bar-label";
+
+      const chev = document.createElement("span");
+      chev.className = "topic-chevron";
+      chev.setAttribute("aria-hidden", "true");
+      chev.textContent = "▸";
+
+      const labelText = document.createElement("span");
+      labelText.className = "topic-bar-label-text";
+      const fullSpan = document.createElement("span");
+      fullSpan.className = "topic-full";
+      fullSpan.textContent = topic;
+      const shortSpan = document.createElement("span");
+      shortSpan.className = "topic-short";
+      shortSpan.textContent = shortTopic(topic);
+      labelText.appendChild(fullSpan);
+      labelText.appendChild(shortSpan);
+
+      labelWrap.appendChild(chev);
+      labelWrap.appendChild(labelText);
+
+      const track = document.createElement("span");
+      track.className = "topic-bar-track";
+      track.setAttribute("aria-hidden", "true");
+      const center = document.createElement("span");
+      center.className = "topic-bar-center";
+      const fill = document.createElement("span");
+      fill.className = `topic-bar-fill ${dir}`;
+      fill.style.width = `${widthPct.toFixed(1)}%`;
+      track.appendChild(center);
+      track.appendChild(fill);
+
+      const vals = document.createElement("span");
+      vals.className = "topic-bar-vals";
+      const nSpan = document.createElement("span");
+      nSpan.textContent = `n=${n}`;
+      const deltaSpan = document.createElement("span");
+      deltaSpan.className = `topic-bar-delta ${dir}`;
+      deltaSpan.textContent = `${formatSigned(adj, 2)}σ`;
+      vals.appendChild(nSpan);
+      vals.appendChild(deltaSpan);
+
+      btn.appendChild(labelWrap);
+      btn.appendChild(track);
+      btn.appendChild(vals);
+
+      const drawer = document.createElement("div");
+      drawer.id = drawerId;
+      drawer.className = "topic-drawer hidden";
+      drawer.setAttribute("role", "region");
+      drawer.setAttribute("aria-label", `${topic} motions`);
+
+      btn.addEventListener("click", () => {
+        const isOpen = item.classList.contains("is-open");
+        setTopicAccordionExpanded(item, debater, !isOpen);
+      });
+
+      item.appendChild(btn);
+      item.appendChild(drawer);
+      barsWrap.appendChild(item);
+    });
+
+    card.appendChild(barsWrap);
+    return card;
+  }
+
+  function buildSynergiesRivalsSection(debater) {
+    const synergies = Array.isArray(debater.synergies) ? debater.synergies : [];
+    const rivals = Array.isArray(debater.rivals) ? debater.rivals : [];
+    if (synergies.length === 0 && rivals.length === 0) return null;
+
+    const card = document.createElement("div");
+    card.className = "panel-card sr-panel";
+
+    const header = document.createElement("div");
+    header.className = "panel-header sr-panel-header";
+
+    const title = document.createElement("h2");
+    title.className = "panel-title";
+    title.textContent = "Synergies & Rivals";
+    header.appendChild(title);
+
+    const tabs = document.createElement("div");
+    tabs.className = "sr-tabs";
+    tabs.setAttribute("role", "tablist");
+    tabs.setAttribute("aria-label", "Teammates and Rivals");
+
+    let activeTab = synergies.length > 0 ? "teammates" : "rivals";
+
+    const listContainer = document.createElement("div");
+    listContainer.className = "sr-list-container";
+    listContainer.setAttribute("role", "tabpanel");
+
+    const tabButtons = {};
+
+    function renderActiveList() {
+      listContainer.replaceChildren();
+      const rows = activeTab === "teammates" ? synergies : rivals;
+      const isTeammates = activeTab === "teammates";
+
+      if (rows.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "suit-empty";
+        empty.textContent = isTeammates
+          ? "No teammates with 3+ shared rounds yet"
+          : "No opponents with 3+ shared rounds yet";
+        listContainer.appendChild(empty);
+        return;
+      }
+
+      const listEl = document.createElement("div");
+      listEl.className = "sr-list";
+
+      for (const entry of rows) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "sr-row";
+        btn.setAttribute("data-open-debater", entry.id);
+
+        const nameCol = document.createElement("div");
+        nameCol.className = "sr-name-col";
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "sr-name";
+        nameSpan.textContent = entry.display_name || entry.id;
+        const arrowSpan = document.createElement("span");
+        arrowSpan.className = "sr-arrow";
+        arrowSpan.setAttribute("aria-hidden", "true");
+        arrowSpan.textContent = "→";
+        nameCol.appendChild(nameSpan);
+        nameCol.appendChild(arrowSpan);
+
+        const statsCol = document.createElement("div");
+        statsCol.className = "sr-stats-col tabular";
+
+        const roundsEl = document.createElement("span");
+        roundsEl.className = "sr-rounds";
+        roundsEl.textContent = `${entry.rounds} rd${entry.rounds === 1 ? "" : "s"}`;
+
+        const wlEl = document.createElement("span");
+        wlEl.className = "sr-record";
+        const wins = entry.wins || 0;
+        const losses = entry.losses || 0;
+        const draws = entry.draws || 0;
+        const winPct = Math.round((entry.win_rate || 0) * 100);
+        wlEl.textContent =
+          draws > 0
+            ? `${wins}–${losses}–${draws} (${winPct}%)`
+            : `${wins}–${losses} (${winPct}%)`;
+        wlEl.title = isTeammates
+          ? `Win–Loss record together (${winPct}%)`
+          : `Head-to-head Win–Loss record (${winPct}%)`;
+
+        const liftEl = document.createElement("span");
+        const isLowSample =
+          Boolean(entry.low_sample_lift) ||
+          (entry.rounds || 0) < SITE_CONFIG.lowSampleThreshold ||
+          typeof entry.z_lift !== "number" ||
+          !Number.isFinite(entry.z_lift);
+
+        if (isLowSample) {
+          liftEl.className = "sr-lift is-low-sample";
+          liftEl.textContent = "Low sample";
+          liftEl.title = "Fewer than 5 shared rounds — speaking z-lift suppressed";
+        } else {
+          const tone = deltaToneClass(entry.z_lift);
+          liftEl.className = `sr-lift tone-${tone}`;
+          liftEl.textContent = `${formatSigned(entry.z_lift, 2)}σ`;
+          liftEl.title = isTeammates
+            ? "Average speaking z-score lift when debating together"
+            : "Average speaking z-score lift when debating against this opponent";
+        }
+
+        statsCol.appendChild(roundsEl);
+        statsCol.appendChild(wlEl);
+        statsCol.appendChild(liftEl);
+
+        btn.appendChild(nameCol);
+        btn.appendChild(statsCol);
+        listEl.appendChild(btn);
+      }
+
+      listContainer.appendChild(listEl);
+    }
+
+    function createTabButton(key, label, count) {
+      const tabBtn = document.createElement("button");
+      tabBtn.type = "button";
+      tabBtn.className = `sr-tab${activeTab === key ? " active" : ""}`;
+      tabBtn.setAttribute("role", "tab");
+      tabBtn.setAttribute("aria-selected", String(activeTab === key));
+
+      const lbl = document.createElement("span");
+      lbl.textContent = label;
+      const cnt = document.createElement("span");
+      cnt.className = "sr-tab-count tabular";
+      cnt.textContent = String(count);
+
+      tabBtn.appendChild(lbl);
+      tabBtn.appendChild(cnt);
+      tabBtn.addEventListener("click", () => {
+        if (activeTab === key) return;
+        activeTab = key;
+        for (const k of Object.keys(tabButtons)) {
+          const isSel = k === activeTab;
+          tabButtons[k].classList.toggle("active", isSel);
+          tabButtons[k].setAttribute("aria-selected", String(isSel));
+        }
+        renderActiveList();
+      });
+
+      tabButtons[key] = tabBtn;
+      return tabBtn;
+    }
+
+    tabs.appendChild(createTabButton("teammates", "Teammates", synergies.length));
+    tabs.appendChild(createTabButton("rivals", "Rivals", rivals.length));
+    header.appendChild(tabs);
+
+    card.appendChild(header);
+    card.appendChild(listContainer);
+    renderActiveList();
+    return card;
   }
 
   function renderFormatStats(debater) {
@@ -1275,12 +2265,35 @@
           </div>
 
           ${renderFormatStats(debater)}
-          ${renderSuitsSection(debater)}
-          ${renderTopicBreakdown(debater)}
+          <div id="profile-suits-mount"></div>
+          <div id="profile-topics-mount"></div>
+          <div id="profile-synergies-mount"></div>
           ${renderTournamentHistory(debater)}
         </div>
       </div>
     `;
+
+    const suitsMount = document.getElementById("profile-suits-mount");
+    if (suitsMount) suitsMount.replaceWith(buildSuitsSection(debater));
+
+    const topicsMount = document.getElementById("profile-topics-mount");
+    if (topicsMount) topicsMount.replaceWith(buildTopicBreakdownSection(debater));
+
+    const synergiesMount = document.getElementById("profile-synergies-mount");
+    if (synergiesMount) {
+      const srPanel = buildSynergiesRivalsSection(debater);
+      if (srPanel) {
+        synergiesMount.replaceWith(srPanel);
+      } else {
+        synergiesMount.remove();
+      }
+    }
+
+    if (!String(debater.id || "").startsWith("demo-")) {
+      ensureMotionDetailsLoaded()
+        .then(() => refreshOpenTopicDrawers(debater))
+        .catch(() => refreshOpenTopicDrawers(debater));
+    }
   }
 
   function updateView() {
@@ -1305,10 +2318,25 @@
         matches.length > shown.length
           ? `Showing top ${shown.length} of ${matches.length} matches`
           : `${matches.length} match${matches.length === 1 ? "" : "es"}`;
-      dom.searchResultsList.innerHTML =
-        shown.length > 0
-          ? shown.map(renderDebaterRow).join("")
-          : `<div class="empty-state-box">No debaters matched "<strong>${escapeHtml(state.query)}</strong>". Try clearing the format filter or checking spelling.</div>`;
+      dom.searchResultsList.replaceChildren();
+      if (shown.length > 0) {
+        const frag = document.createDocumentFragment();
+        for (const d of shown) {
+          frag.appendChild(createDebaterRowElement(d, { showRankDelta: false }));
+        }
+        dom.searchResultsList.appendChild(frag);
+      } else {
+        const empty = document.createElement("div");
+        empty.className = "empty-state-box";
+        empty.appendChild(document.createTextNode('No debaters matched "'));
+        const strong = document.createElement("strong");
+        strong.textContent = state.query;
+        empty.appendChild(strong);
+        empty.appendChild(
+          document.createTextNode('". Try clearing the format filter or checking spelling.')
+        );
+        dom.searchResultsList.appendChild(empty);
+      }
     } else {
       dom.searchResultsView.classList.add("hidden");
       dom.discoveryView.classList.remove("hidden");
@@ -1359,18 +2387,95 @@
   }
 
   // Modal helpers
+  function isAnyModalOpen() {
+    return (
+      !dom.methodologyModal.classList.contains("hidden") ||
+      !dom.downloadModal.classList.contains("hidden") ||
+      (dom.missingTabModal && !dom.missingTabModal.classList.contains("hidden"))
+    );
+  }
+
   function openModal(el) {
+    if (!el) return;
     el.classList.remove("hidden");
     document.body.style.overflow = "hidden";
   }
 
   function closeModal(el) {
+    if (!el) return;
     el.classList.add("hidden");
-    const anyOpen =
-      !dom.methodologyModal.classList.contains("hidden") ||
-      !dom.downloadModal.classList.contains("hidden");
-    if (!anyOpen) {
+    if (!isAnyModalOpen()) {
       document.body.style.overflow = "";
+    }
+  }
+
+  function buildMissingTabSubmissionText() {
+    const urlVal =
+      (dom.missingTabUrl ? dom.missingTabUrl.value : "").trim() || "(paste Tabbycat URL here)";
+    const fmtVal = dom.missingTabFormat ? dom.missingTabFormat.value : "Auto / Unknown";
+    const notesVal = (dom.missingTabNotes ? dom.missingTabNotes.value : "").trim();
+    const lines = [
+      "Missing Tab Submission (Kartičky)",
+      `Tabbycat URL: ${urlVal}`,
+      `Format: ${fmtVal}`,
+    ];
+    if (notesVal) lines.push(`Notes: ${notesVal}`);
+    return lines.join("\n");
+  }
+
+  function updateMissingTabMailto() {
+    if (!dom.missingTabMailtoBtn) return;
+    dom.missingTabMailtoBtn.href = buildMailtoHref(
+      SITE_CONFIG.submissionEmail,
+      "Karticky: Missing Tab Submission",
+      buildMissingTabSubmissionText()
+    );
+  }
+
+  let copyStatusTimer = null;
+
+  function showCopyFeedback(text) {
+    if (!dom.missingTabCopyStatus) return;
+    dom.missingTabCopyStatus.textContent = text;
+    if (copyStatusTimer) clearTimeout(copyStatusTimer);
+    copyStatusTimer = setTimeout(() => {
+      if (dom.missingTabCopyStatus) dom.missingTabCopyStatus.textContent = "";
+    }, 2400);
+  }
+
+  function copyMissingTabDetails() {
+    const text = buildMissingTabSubmissionText();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard
+        .writeText(text)
+        .then(() => showCopyFeedback("Copied!"))
+        .catch(() => showCopyFeedback("Copy failed"));
+      return;
+    }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      showCopyFeedback("Copied!");
+    } catch {
+      showCopyFeedback("Copy failed");
+    } finally {
+      ta.remove();
+    }
+  }
+
+  function openMissingTabModal() {
+    if (!dom.missingTabModal) return;
+    if (dom.missingTabCopyStatus) dom.missingTabCopyStatus.textContent = "";
+    updateMissingTabMailto();
+    openModal(dom.missingTabModal);
+    if (dom.missingTabUrl) {
+      setTimeout(() => dom.missingTabUrl.focus(), 40);
     }
   }
 
@@ -1470,7 +2575,11 @@
   }
 
   function bindEvents() {
-    dom.removalLink.href = SITE_CONFIG.removalUrl;
+    dom.removalLink.href = buildMailtoHref(
+      SITE_CONFIG.removalEmail,
+      "Karticky Profile Removal Request"
+    );
+    updateMissingTabMailto();
 
     if (dom.brandHome) {
       dom.brandHome.addEventListener("click", (e) => {
@@ -1577,12 +2686,32 @@
         closeModal(dom.methodologyModal);
       } else if (e.target === dom.downloadModal) {
         closeModal(dom.downloadModal);
+      } else if (dom.missingTabModal && e.target === dom.missingTabModal) {
+        closeModal(dom.missingTabModal);
       }
     });
 
     dom.backBtn.addEventListener("click", () => closeDebater(true));
     dom.openMethodologyBtn.addEventListener("click", () => openModal(dom.methodologyModal));
     dom.footerMethodologyBtn.addEventListener("click", () => openModal(dom.methodologyModal));
+    if (dom.openMissingTabBtn) {
+      dom.openMissingTabBtn.addEventListener("click", openMissingTabModal);
+    }
+    if (dom.footerMissingTabBtn) {
+      dom.footerMissingTabBtn.addEventListener("click", openMissingTabModal);
+    }
+    if (dom.missingTabUrl) {
+      dom.missingTabUrl.addEventListener("input", updateMissingTabMailto);
+    }
+    if (dom.missingTabFormat) {
+      dom.missingTabFormat.addEventListener("change", updateMissingTabMailto);
+    }
+    if (dom.missingTabNotes) {
+      dom.missingTabNotes.addEventListener("input", updateMissingTabMailto);
+    }
+    if (dom.missingTabCopyBtn) {
+      dom.missingTabCopyBtn.addEventListener("click", copyMissingTabDetails);
+    }
     dom.downloadCardBtn.addEventListener("click", openDownloadModal);
 
     dom.photoInput.addEventListener("change", () => {
@@ -1619,11 +2748,13 @@
       if (e.key === "Escape") {
         closeModal(dom.methodologyModal);
         closeModal(dom.downloadModal);
+        closeModal(dom.missingTabModal);
       } else if (
         e.key === "/" &&
         document.activeElement !== dom.searchInput &&
-        dom.methodologyModal.classList.contains("hidden") &&
-        dom.downloadModal.classList.contains("hidden")
+        document.activeElement !== dom.gateSearchInput &&
+        !isAnyModalOpen() &&
+        !(document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))
       ) {
         e.preventDefault();
         dom.searchInput.focus();
@@ -1665,6 +2796,7 @@
         dom.datasetMeta.textContent = `${state.debaters.length} debaters · ${totalTournaments} tournaments`;
       }
 
+      updateDatasetUpdatedLabel(data.generated_at);
       updateFilterCounts();
       renderShowcaseSection();
       hideBanner();
