@@ -3,10 +3,9 @@
 (function () {
   "use strict";
 
-  // TODO: Replace placeholder removalUrl / removalEmail with your real contact email or GitHub Issue URL.
   const SITE_CONFIG = {
     dataUrl: "./data/debaters.json",
-    removalUrl: "mailto:PLACEHOLDER-privacy@example.com?subject=Karticky%20Profile%20Removal%20Request",
+    removalUrl: "mailto:krystofolsa@gmail.com?subject=Karticky%20Profile%20Removal%20Request",
     maxSearchResults: 40,
     maxGateResults: 12,
     leaderboardLimit: 12,
