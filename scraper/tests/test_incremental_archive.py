@@ -11,8 +11,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from scraper.archive import (
+    ARCHIVE_SCHEMA_VERSION,
     CircuitBreakerError,
     build_archive_payload,
+    deserialize_greybox_tournament,
     deserialize_tabbycat_tournament,
     load_archive_snapshot,
     purge_speaker_from_archive,
@@ -410,3 +412,164 @@ def test_stage_pages_copies_only_public_files_and_fails_loudly_on_missing_requir
     (tmp_path / "CNAME").unlink()
     with pytest.raises(FileNotFoundError, match="CNAME"):
         stage_pages(root_dir=tmp_path, output_dir=site_dir)
+
+
+def test_archive_v1_backward_compatible_read_and_v2_deterministic_roundtrip(tmp_path: Path):
+    # v1 archive payload lacking v2 fields (mb, sd, res, rlb, rm, pos, tm, op, rz, weekly_rank_baseline)
+    v1_payload = {
+        "schema_version": 1,
+        "greybox_tournaments": {
+            "101": {
+                "name": "DL 2025",
+                "format": "KP",
+                "date": "2025-11-10",
+                "season_id": "25",
+                "debates_count": 10,
+                "results": [{"n": "Kryštof Olša", "d": "2025-11-10", "a": 83.0, "s": 4, "sid": "3619"}],
+                "speeches": [{"n": "Kryštof Olša", "d": "2025-11-10", "sc": 83.0, "m": "h1", "rl": "debata:1", "sid": "3619"}],
+                "motions": {"h1": {"t": "THW test"}},
+                "warnings": [],
+            }
+        },
+        "greybox_positions_by_source_id": {"3619": {"A1": 4}},
+        "greybox_ib_by_season": {"25": {"3619": ["Kryštof Olša", 100.0]}},
+        "tabbycat_tournaments": {
+            "url:https://ex.calicotab.com/_/": {
+                "name": "Ex Tab",
+                "format": "WSDC",
+                "date": "2025",
+                "pre_scored": True,
+                "results": [{"n": "Krystof Olsa", "d": "2025", "a": 73.0, "s": 4, "z": 1.2}],
+                "positions": {"Krystof Olsa": {"1st": 4}},
+                "speeches": [{"n": "Krystof Olsa", "d": "2025", "sc": 73.0, "m": "h2", "rl": "R1", "z": 1.2}],
+                "motions": {"h2": {"t": "THW wsdc"}},
+                "warnings": [],
+            }
+        },
+    }
+    v1_path = tmp_path / "v1.json.gz"
+    save_archive_snapshot(v1_payload, v1_path)
+    loaded_v1 = load_archive_snapshot(v1_path)
+    gb_t = deserialize_greybox_tournament("101", loaded_v1["greybox_tournaments"]["101"])
+    tc_t = deserialize_tabbycat_tournament(
+        loaded_v1["tabbycat_tournaments"]["url:https://ex.calicotab.com/_/"],
+        special_event_overlay="wsdc",
+    )
+    assert gb_t.motion_balance == {}
+    assert gb_t.speeches[0].side is None
+    assert gb_t.speeches[0].room_id is None
+    assert gb_t.speeches[0].teammates == []
+    assert tc_t.motion_balance == {}
+    assert tc_t.speeches[0].round_z is None
+
+    # Now verify v2 deterministic write & round-trip with enriched fields + weekly_rank_baseline
+    gb_t.motion_balance = {"h1": {"format": "KP", "rooms": 12, "prop_wins": 7.5, "opp_wins": 4.5}}
+    gb_t.speeches[0].side = "prop"
+    gb_t.speeches[0].result = 1.0
+    gb_t.speeches[0].result_label = "W 3:0"
+    gb_t.speeches[0].room_id = "gb:1"
+    gb_t.speeches[0].position = "A1"
+
+    v2_payload = build_archive_payload(
+        greybox_tournaments=[gb_t],
+        greybox_positions_by_source_id={"3619": {"A1": 4}},
+        greybox_ib_by_season={"25": {"3619": ("Kryštof Olša", 100.0)}},
+        tabbycat_entries=[("url:https://ex.calicotab.com/_/", tc_t)],
+        weekly_rank_baseline={"week_id": "2026-12-23", "ranks": {"a_ALL": {"krystof-olsa": 1}}},
+    )
+    assert v2_payload["schema_version"] == ARCHIVE_SCHEMA_VERSION == 2
+    p1 = tmp_path / "v2_a.json.gz"
+    p2 = tmp_path / "v2_b.json.gz"
+    save_archive_snapshot(v2_payload, p1)
+    time.sleep(0.05)
+    save_archive_snapshot(v2_payload, p2)
+    assert p1.read_bytes() == p2.read_bytes()
+
+    reloaded = load_archive_snapshot(p1)
+    gb_rt = deserialize_greybox_tournament("101", reloaded["greybox_tournaments"]["101"])
+    assert gb_rt.motion_balance == {"h1": {"format": "KP", "rooms": 12, "prop_wins": 7.5, "opp_wins": 4.5}}
+    assert gb_rt.speeches[0].side == "prop"
+    assert gb_rt.speeches[0].result == 1.0
+    assert gb_rt.speeches[0].result_label == "W 3:0"
+    assert gb_rt.speeches[0].room_id == "gb:1"
+    assert gb_rt.speeches[0].position == "A1"
+    assert reloaded["weekly_rank_baseline"]["week_id"] == "2026-12-23"
+
+
+def test_archive_v2_privacy_zero_non_greybox_names_in_peers_and_gdpr_purge():
+    gb = _sample_greybox_tournament()
+    # Add an old 2012 Greybox debater to trigger the ±4-year collision guard on a 2025 Tabbycat tab
+    gb_old = TournamentData(
+        name="DL 2012",
+        format="KP",
+        date="2012-10-01",
+        source="greybox",
+        results=[
+            SpeakerTournamentResult(
+                "Old Alumni", "DL 2012", "KP", "2012-10-01", 78.0, 4,
+                source="greybox", source_speaker_id="9999",
+            )
+        ],
+        speeches=[],
+        greybox_turnaj_id="50",
+        greybox_season_id="12",
+    )
+    # Enrich Greybox speeches with raw teammate/opponent names + an unknown guest
+    gb.speeches[0].side = "prop"
+    gb.speeches[0].room_id = "gb:1"
+    gb.speeches[0].teammates = ["Julie Domanská", "Unknown Slovak Guest"]
+    gb.speeches[0].opponents = ["Jan Novák", "Another Guest"]
+    gb.speeches[1].side = "prop"
+    gb.speeches[1].room_id = "gb:1"
+    gb.speeches[1].teammates = ["Kryštof Olša"]
+    gb.speeches[1].opponents = ["Jan Novák"]
+
+    # Tabbycat WSDC speech where Krystof Olsa debates with Julie Domanska (Greybox),
+    # International Student X (non-Greybox), and Old Alumni (2012 vs 2025 -> collision guard!)
+    wsdc = _sample_wsdc_2025()
+    wsdc.speeches[0].side = "prop"
+    wsdc.speeches[0].result = 1.0
+    wsdc.speeches[0].room_id = "tc:wsdc2025:R1:10-20"
+    wsdc.speeches[0].teammates = ["Julie Domanska", "International Teammate"]
+    wsdc.speeches[0].opponents = ["International Opponent A", "Old Alumni", "Jan Novak"]
+    wsdc.motion_balance = {"h_wsdc_25": {"format": "WSDC", "rooms": 40, "prop_wins": 22.0, "opp_wins": 18.0}}
+
+    archive = build_archive_payload(
+        greybox_tournaments=[gb, gb_old],
+        greybox_positions_by_source_id={"3619": {"A2": 4}, "3538": {"N3": 4}},
+        greybox_ib_by_season={"26": {"3619": ("Kryštof Olša", 250.0), "3538": ("Julie Domanská", 170.0)}},
+        tabbycat_entries=[("url:https://wsdc2025.calicotab.com/_/", wsdc)],
+    )
+
+    valid_cids = {"3619", "3538", "4000", "9999"}
+    # Assert ONLY valid Greybox clovek_ids appear in tm/op — ZERO raw names, ZERO international students, ZERO 2012 collisions!
+    gb_sp0 = next(s for s in archive["greybox_tournaments"]["101"]["speeches"] if s["sid"] == "3619")
+    assert gb_sp0["tm"] == ["3538"]
+    assert gb_sp0["op"] == ["4000"]
+
+    tc_sp0 = archive["tabbycat_tournaments"]["url:https://wsdc2025.calicotab.com/_/"]["speeches"][0]
+    assert tc_sp0["tm"] == ["3538"]
+    assert tc_sp0["op"] == ["4000"]  # "International Opponent A" and 2012 "Old Alumni" both excluded!
+    assert archive["tabbycat_tournaments"]["url:https://wsdc2025.calicotab.com/_/"]["mb"]["h_wsdc_25"]["rooms"] == 40
+
+    for section in ("greybox_tournaments", "tabbycat_tournaments"):
+        for t_obj in archive[section].values():
+            for sp in t_obj.get("speeches", []):
+                for key in ("tm", "op"):
+                    for peer in sp.get(key, []):
+                        assert peer in valid_cids
+                        assert peer.isdigit()
+
+    # GDPR purge by speaker_name ("Julie Domanská" -> clovek_id 3538) must scrub 3538 from ALL tm/op lists!
+    removed = purge_speaker_from_archive(archive, speaker_name="Julie Domanská")
+    assert removed >= 5
+    gb_sp0_after = next(s for s in archive["greybox_tournaments"]["101"]["speeches"] if s["sid"] == "3619")
+    assert "tm" not in gb_sp0_after  # 3538 scrubbed and empty list removed!
+    tc_sp0_after = archive["tabbycat_tournaments"]["url:https://wsdc2025.calicotab.com/_/"]["speeches"][0]
+    assert "tm" not in tc_sp0_after
+    # And purging Jan Novák by clovek_id:4000 scrubs op everywhere too
+    removed2 = purge_speaker_from_archive(archive, clovek_id="4000")
+    assert removed2 >= 3
+    assert "op" not in gb_sp0_after
+    assert "op" not in tc_sp0_after
+

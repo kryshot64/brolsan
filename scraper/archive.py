@@ -25,7 +25,7 @@ from scraper.normalize import is_placeholder_speaker, normalize_name
 from scraper.scoring import compute_tournament_z_scores
 from scraper.tabbycat import parse_special_event, resolve_tabbycat_root
 
-ARCHIVE_SCHEMA_VERSION = 1
+ARCHIVE_SCHEMA_VERSION = 2
 DEFAULT_ARCHIVE_PATH = Path("scraper/archive_snapshot.json.gz")
 REQUIRED_DEBATER_KEYS = (
     "id",
@@ -106,7 +106,151 @@ def _deserialize_result(
     )
 
 
-def _serialize_speech(s: SpeechRecord, *, include_z: bool) -> Dict[str, Any]:
+def _build_peer_resolution_context(
+    greybox_tournaments: Sequence[TournamentData],
+    *,
+    name_disambiguation: Optional[Mapping[str, str]] = None,
+    tolerance_years: int = CAREER_OVERLAP_TOLERANCE_YEARS,
+) -> Dict[str, Any]:
+    """Build reusable Greybox identity index for GDPR-safe clovek_id-only peer resolution."""
+    gb_norm_to_keys, gb_sorted_tokens, gb_span_by_key, gb_sample_name = _build_greybox_index(
+        greybox_tournaments
+    )
+    valid_gb_cids: Set[str] = set()
+    for t in greybox_tournaments:
+        if t.source != "greybox":
+            continue
+        for r in t.results:
+            if r.source_speaker_id:
+                valid_gb_cids.add(str(r.source_speaker_id).strip())
+        for s in t.speeches:
+            if s.source_speaker_id:
+                valid_gb_cids.add(str(s.source_speaker_id).strip())
+    norm_disambig = {
+        normalize_name(k): str(v).strip()
+        for k, v in (name_disambiguation or {}).items()
+        if normalize_name(k) and str(v).strip()
+    }
+    return {
+        "gb_norm_to_keys": gb_norm_to_keys,
+        "gb_sorted_tokens": gb_sorted_tokens,
+        "gb_span_by_key": gb_span_by_key,
+        "gb_sample_name": gb_sample_name,
+        "valid_gb_cids": valid_gb_cids,
+        "norm_disambig": norm_disambig,
+        "tolerance_years": tolerance_years,
+    }
+
+
+def _resolve_peer_clovek_ids(
+    raw_peers: Sequence[str],
+    *,
+    self_cid: Optional[str],
+    tournament_name: str,
+    date_str: Optional[str],
+    ctx: Mapping[str, Any],
+    room_name_to_cids: Optional[Mapping[str, Set[str]]] = None,
+) -> List[str]:
+    """Resolve raw peer names strictly to valid Greybox clovek_id strings (ZERO raw non-Greybox names)."""
+    if not raw_peers:
+        return []
+    valid_gb_cids: Set[str] = ctx["valid_gb_cids"]
+    resolved: Set[str] = set()
+
+    for raw in raw_peers:
+        p_str = str(raw or "").strip()
+        if not p_str:
+            continue
+        # Already a canonical Greybox clovek_id (e.g. round-trip from deserialized Archive v2)
+        if p_str in valid_gb_cids:
+            if not self_cid or p_str != self_cid:
+                resolved.add(p_str)
+            continue
+
+        norm = normalize_name(p_str)
+        if not norm or is_placeholder_speaker(p_str):
+            continue
+
+        # Prefer exact Greybox room-level clovek_id lookup when unambiguous
+        if room_name_to_cids:
+            room_cids = room_name_to_cids.get(norm)
+            if room_cids and len(room_cids) == 1:
+                cid = next(iter(room_cids))
+                if cid in valid_gb_cids and (not self_cid or cid != self_cid):
+                    resolved.add(cid)
+                continue
+
+        target_key, _ = _resolve_tabbycat_target(
+            speaker_name=p_str,
+            tournament_name=tournament_name,
+            date_str=date_str,
+            gb_norm_to_keys=ctx["gb_norm_to_keys"],
+            gb_sorted_tokens_to_keys=ctx["gb_sorted_tokens"],
+            gb_span_by_key=ctx["gb_span_by_key"],
+            gb_sample_name=ctx["gb_sample_name"],
+            tolerance_years=ctx["tolerance_years"],
+            name_disambiguation=ctx["norm_disambig"],
+        )
+        if target_key.startswith("gb:"):
+            cid = target_key[3:].strip()
+            if cid in valid_gb_cids and (not self_cid or cid != self_cid):
+                resolved.add(cid)
+
+    return sorted(resolved)
+
+
+def _serialize_motion_balance(
+    motion_balance: Optional[Mapping[str, Mapping[str, Any]]],
+) -> Dict[str, Dict[str, Any]]:
+    """Serialize tournament motion_balance deterministically keyed by canonical SHA-256 motion_hash."""
+    if not motion_balance:
+        return {}
+    out: Dict[str, Dict[str, Any]] = {}
+    for m_hash in sorted(motion_balance):
+        entry = motion_balance[m_hash]
+        if not isinstance(entry, Mapping):
+            continue
+        fmt = str(entry.get("format") or "").upper()
+        rooms = int(entry.get("rooms") or 0)
+        if rooms <= 0:
+            continue
+        if fmt == "BP" or "seats" in entry:
+            raw_seats = entry.get("seats") or {}
+            seats_out: Dict[str, List[Any]] = {}
+            for seat in ("OG", "OO", "CG", "CO"):
+                vals = raw_seats.get(seat)
+                if isinstance(vals, (list, tuple)) and len(vals) >= 2:
+                    seats_out[seat] = [round(float(vals[0]), 3), int(vals[1])]
+                else:
+                    seats_out[seat] = [0.0, 0]
+            out[str(m_hash)] = {
+                "format": "BP",
+                "rooms": rooms,
+                "seats": seats_out,
+            }
+        else:
+            out[str(m_hash)] = {
+                "format": fmt or "KP",
+                "rooms": rooms,
+                "prop_wins": round(float(entry.get("prop_wins") or 0.0), 3),
+                "opp_wins": round(float(entry.get("opp_wins") or 0.0), 3),
+            }
+    return out
+
+
+def _deserialize_motion_balance(raw: Optional[Mapping[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    if not isinstance(raw, Mapping):
+        return {}
+    return _serialize_motion_balance(raw)
+
+
+def _serialize_speech(
+    s: SpeechRecord,
+    *,
+    include_z: bool,
+    teammates_cids: Optional[List[str]] = None,
+    opponents_cids: Optional[List[str]] = None,
+) -> Dict[str, Any]:
     obj: Dict[str, Any] = {
         "n": s.speaker_name,
         "d": s.date,
@@ -122,6 +266,22 @@ def _serialize_speech(s: SpeechRecord, *, include_z: bool) -> Dict[str, Any]:
         obj["sid"] = str(s.source_speaker_id)
     if include_z and s.speech_z is not None:
         obj["z"] = round(float(s.speech_z), 6)
+    if s.round_z is not None:
+        obj["rz"] = round(float(s.round_z), 6)
+    if s.side:
+        obj["sd"] = str(s.side)
+    if s.result is not None:
+        obj["res"] = round(float(s.result), 6)
+    if s.result_label:
+        obj["rlb"] = str(s.result_label)
+    if s.room_id:
+        obj["rm"] = str(s.room_id)
+    if s.position:
+        obj["pos"] = str(s.position)
+    if teammates_cids:
+        obj["tm"] = teammates_cids
+    if opponents_cids:
+        obj["op"] = opponents_cids
     return obj
 
 
@@ -144,6 +304,14 @@ def _deserialize_speech(
         source=source,
         source_speaker_id=str(obj["sid"]) if obj.get("sid") is not None else None,
         speech_z=float(obj["z"]) if obj.get("z") is not None else None,
+        side=str(obj["sd"]) if obj.get("sd") else None,
+        result=float(obj["res"]) if obj.get("res") is not None else None,
+        result_label=str(obj.get("rlb") or ""),
+        room_id=str(obj["rm"]) if obj.get("rm") else None,
+        round_z=float(obj["rz"]) if obj.get("rz") is not None else None,
+        position=str(obj["pos"]) if obj.get("pos") else None,
+        teammates=[str(x) for x in (obj.get("tm") or ()) if str(x).strip()],
+        opponents=[str(x) for x in (obj.get("op") or ()) if str(x).strip()],
     )
 
 
@@ -174,8 +342,22 @@ def _deserialize_motions(
     return out
 
 
-def serialize_greybox_tournament(t: TournamentData) -> Dict[str, Any]:
-    """Serialize one Greybox TournamentData deterministically."""
+def serialize_greybox_tournament(
+    t: TournamentData,
+    *,
+    peer_ctx: Optional[Mapping[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Serialize one Greybox TournamentData deterministically with GDPR-safe clovek_id peer lists."""
+    ctx = peer_ctx if peer_ctx is not None else _build_peer_resolution_context([t])
+
+    # Build exact per-room normalized-name -> clovek_id map so same-room Greybox peers never collide
+    room_name_to_cids: Dict[str, Dict[str, Set[str]]] = defaultdict(lambda: defaultdict(set))
+    for s in t.speeches:
+        if s.room_id and s.source_speaker_id:
+            norm = normalize_name(s.speaker_name)
+            if norm:
+                room_name_to_cids[s.room_id][norm].add(str(s.source_speaker_id).strip())
+
     sorted_results = sorted(
         t.results,
         key=lambda r: (str(r.source_speaker_id or ""), normalize_name(r.speaker_name), r.date),
@@ -190,17 +372,50 @@ def serialize_greybox_tournament(t: TournamentData) -> Dict[str, Any]:
             float(s.score),
         ),
     )
-    return {
+    serialized_speeches: List[Dict[str, Any]] = []
+    for s in sorted_speeches:
+        self_cid = str(s.source_speaker_id).strip() if s.source_speaker_id else None
+        room_map = room_name_to_cids.get(s.room_id) if s.room_id else None
+        tm_cids = _resolve_peer_clovek_ids(
+            s.teammates,
+            self_cid=self_cid,
+            tournament_name=t.name,
+            date_str=s.date or t.date,
+            ctx=ctx,
+            room_name_to_cids=room_map,
+        )
+        op_cids = _resolve_peer_clovek_ids(
+            s.opponents,
+            self_cid=self_cid,
+            tournament_name=t.name,
+            date_str=s.date or t.date,
+            ctx=ctx,
+            room_name_to_cids=room_map,
+        )
+        serialized_speeches.append(
+            _serialize_speech(
+                s,
+                include_z=False,
+                teammates_cids=tm_cids,
+                opponents_cids=op_cids,
+            )
+        )
+
+    out: Dict[str, Any] = {
         "name": t.name,
         "format": t.format,
         "date": t.date,
         "season_id": t.greybox_season_id or "",
         "debates_count": int(t.greybox_debates_count or 0),
         "results": [_serialize_result(r, include_scores=False) for r in sorted_results],
-        "speeches": [_serialize_speech(s, include_z=False) for s in sorted_speeches],
+        "speeches": serialized_speeches,
         "motions": _serialize_motions(t.motions),
         "warnings": sorted(set(t.unlinked_motion_warnings)),
     }
+    mb = _serialize_motion_balance(t.motion_balance)
+    if mb:
+        out["mb"] = mb
+    return out
 
 
 def deserialize_greybox_tournament(turnaj_id: str, obj: Mapping[str, Any]) -> TournamentData:
@@ -222,6 +437,7 @@ def deserialize_greybox_tournament(turnaj_id: str, obj: Mapping[str, Any]) -> To
         ],
         motions=_deserialize_motions(obj.get("motions") or {}, source_tag="greybox"),
         unlinked_motion_warnings=list(obj.get("warnings") or ()),
+        motion_balance=_deserialize_motion_balance(obj.get("mb")),
         special_event=None,
         pre_scored=False,
         greybox_turnaj_id=str(turnaj_id),
@@ -236,8 +452,9 @@ def serialize_tabbycat_tournament_pre_scored(
     greybox_tournaments: Sequence[TournamentData],
     name_disambiguation: Optional[Mapping[str, str]] = None,
     tolerance_years: int = CAREER_OVERLAP_TOLERANCE_YEARS,
+    peer_ctx: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Compute full-field z-scores, then serialize ONLY Greybox-matched records + all motions cleanly.
+    """Compute full-field z-scores, then serialize ONLY Greybox-matched records, clovek_id peers & full-field motion_balance.
 
     Does NOT freeze special_event into the archive — special_event is always overlaid from sources.json
     at merge time so config edits take effect immediately without rebuilding the archive.
@@ -245,62 +462,99 @@ def serialize_tabbycat_tournament_pre_scored(
     if not t.pre_scored:
         compute_tournament_z_scores(t)
 
-    gb_norm_to_keys, gb_sorted_tokens, gb_span_by_key, gb_sample_name = _build_greybox_index(
-        greybox_tournaments
+    ctx = (
+        peer_ctx
+        if peer_ctx is not None
+        else _build_peer_resolution_context(
+            greybox_tournaments,
+            name_disambiguation=name_disambiguation,
+            tolerance_years=tolerance_years,
+        )
     )
-    norm_disambig = {
-        normalize_name(k): str(v).strip()
-        for k, v in (name_disambiguation or {}).items()
-        if normalize_name(k) and str(v).strip()
-    }
 
-    def _is_gb_matched(speaker_name: str, date_str: Optional[str]) -> bool:
+    def _resolve_gb_cid(speaker_name: str, date_str: Optional[str]) -> Optional[str]:
         if not speaker_name or is_placeholder_speaker(speaker_name):
-            return False
+            return None
         target_key, _ = _resolve_tabbycat_target(
             speaker_name=speaker_name,
             tournament_name=t.name,
             date_str=date_str or t.date,
-            gb_norm_to_keys=gb_norm_to_keys,
-            gb_sorted_tokens_to_keys=gb_sorted_tokens,
-            gb_span_by_key=gb_span_by_key,
-            gb_sample_name=gb_sample_name,
-            tolerance_years=tolerance_years,
-            name_disambiguation=norm_disambig,
+            gb_norm_to_keys=ctx["gb_norm_to_keys"],
+            gb_sorted_tokens_to_keys=ctx["gb_sorted_tokens"],
+            gb_span_by_key=ctx["gb_span_by_key"],
+            gb_sample_name=ctx["gb_sample_name"],
+            tolerance_years=ctx["tolerance_years"],
+            name_disambiguation=ctx["norm_disambig"],
         )
-        return not target_key.startswith("ext:")
+        if target_key.startswith("ext:"):
+            return None
+        return target_key[3:].strip() if target_key.startswith("gb:") else ""
 
     kept_results = sorted(
-        [r for r in t.results if _is_gb_matched(r.speaker_name, r.date)],
+        [r for r in t.results if _resolve_gb_cid(r.speaker_name, r.date) is not None],
         key=lambda r: (normalize_name(r.speaker_name), r.date, r.avg_score),
     )
-    kept_speeches = sorted(
-        [s for s in t.speeches if _is_gb_matched(s.speaker_name, s.date)],
-        key=lambda s: (
-            normalize_name(s.speaker_name),
-            s.round_label,
-            bool(s.is_reply),
-            s.motion_id or "",
-            float(s.score),
+    kept_speeches_raw = sorted(
+        [
+            (s, self_cid)
+            for s in t.speeches
+            if (self_cid := _resolve_gb_cid(s.speaker_name, s.date)) is not None
+        ],
+        key=lambda pair: (
+            normalize_name(pair[0].speaker_name),
+            pair[0].round_label,
+            bool(pair[0].is_reply),
+            pair[0].motion_id or "",
+            float(pair[0].score),
         ),
     )
+    serialized_speeches: List[Dict[str, Any]] = []
+    for s, self_cid in kept_speeches_raw:
+        cid_clean = self_cid or None
+        tm_cids = _resolve_peer_clovek_ids(
+            s.teammates,
+            self_cid=cid_clean,
+            tournament_name=t.name,
+            date_str=s.date or t.date,
+            ctx=ctx,
+        )
+        op_cids = _resolve_peer_clovek_ids(
+            s.opponents,
+            self_cid=cid_clean,
+            tournament_name=t.name,
+            date_str=s.date or t.date,
+            ctx=ctx,
+        )
+        serialized_speeches.append(
+            _serialize_speech(
+                s,
+                include_z=True,
+                teammates_cids=tm_cids,
+                opponents_cids=op_cids,
+            )
+        )
+
     kept_positions = {
         spk: {pos: int(cnt) for pos, cnt in sorted(pmap.items()) if cnt > 0}
         for spk, pmap in sorted(t.positions.items())
-        if _is_gb_matched(spk, t.date) and pmap
+        if _resolve_gb_cid(spk, t.date) is not None and pmap
     }
 
-    return {
+    out: Dict[str, Any] = {
         "name": t.name,
         "format": t.format,
         "date": t.date,
         "pre_scored": True,
         "results": [_serialize_result(r, include_scores=True) for r in kept_results],
         "positions": kept_positions,
-        "speeches": [_serialize_speech(s, include_z=True) for s in kept_speeches],
+        "speeches": serialized_speeches,
         "motions": _serialize_motions(t.motions),
         "warnings": sorted(set(t.unlinked_motion_warnings)),
     }
+    mb = _serialize_motion_balance(t.motion_balance)
+    if mb:
+        out["mb"] = mb
+    return out
 
 
 def deserialize_tabbycat_tournament(
@@ -338,6 +592,7 @@ def deserialize_tabbycat_tournament(
         ],
         motions=_deserialize_motions(obj.get("motions") or {}, source_tag=f"tabbycat:{name}"),
         unlinked_motion_warnings=list(obj.get("warnings") or ()),
+        motion_balance=_deserialize_motion_balance(obj.get("mb")),
         special_event=resolved_event,
         pre_scored=bool(obj.get("pre_scored", True)),
     )
@@ -350,12 +605,18 @@ def build_archive_payload(
     greybox_ib_by_season: Mapping[str, Mapping[str, Tuple[str, float]]],
     tabbycat_entries: Sequence[Tuple[str, TournamentData]],
     name_disambiguation: Optional[Mapping[str, str]] = None,
+    weekly_rank_baseline: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Build a canonical, deterministic archive dict suitable for gzip-with-mtime=0 persistence."""
+    """Build a canonical, deterministic Archive v2 dict suitable for gzip-with-mtime=0 persistence."""
+    peer_ctx = _build_peer_resolution_context(
+        greybox_tournaments,
+        name_disambiguation=name_disambiguation,
+    )
+
     gb_map: Dict[str, Dict[str, Any]] = {}
     for t in greybox_tournaments:
         tid = t.greybox_turnaj_id or f"name:{normalize_name(t.name)}:{t.date}"
-        gb_map[str(tid)] = serialize_greybox_tournament(t)
+        gb_map[str(tid)] = serialize_greybox_tournament(t, peer_ctx=peer_ctx)
 
     pos_map = {
         str(cid): {str(p): int(c) for p, c in sorted(pmap.items()) if int(c) > 0}
@@ -378,15 +639,19 @@ def build_archive_payload(
             t,
             greybox_tournaments=greybox_tournaments,
             name_disambiguation=name_disambiguation,
+            peer_ctx=peer_ctx,
         )
 
-    return {
+    payload: Dict[str, Any] = {
         "schema_version": ARCHIVE_SCHEMA_VERSION,
         "greybox_tournaments": gb_map,
         "greybox_positions_by_source_id": pos_map,
         "greybox_ib_by_season": ib_seasons_map,
         "tabbycat_tournaments": tab_map,
     }
+    if weekly_rank_baseline is not None:
+        payload["weekly_rank_baseline"] = dict(weekly_rank_baseline)
+    return payload
 
 
 def sum_ib_by_season(
@@ -452,7 +717,9 @@ def purge_speaker_from_archive(
 ) -> int:
     """Permanently purge a speaker from an archive dict (for GDPR / removal requests).
 
-    Returns total number of removed records/entries across Greybox, IB, positions, and Tabbycat.
+    Also scrubs the purged speaker's clovek_id (and any matching name) from every speech's
+    'tm' (teammates) and 'op' (opponents) lists across both Greybox and Tabbycat tournaments.
+    Returns total number of removed records/entries across Greybox, IB, positions, peers, and Tabbycat.
     """
     target_cid = str(clovek_id).strip() if clovek_id else None
     target_norm = normalize_name(speaker_name) if speaker_name else None
@@ -465,6 +732,45 @@ def purge_speaker_from_archive(
             return True
         return False
 
+    # Discover all clovek_ids belonging to the target speaker so tm/op peer lists are scrubbed completely
+    purged_cids: Set[str] = set()
+    if target_cid:
+        purged_cids.add(target_cid)
+    if target_norm:
+        for t_obj in (archive.get("greybox_tournaments") or {}).values():
+            for r in t_obj.get("results") or ():
+                if r.get("sid") and normalize_name(str(r.get("n") or "")) == target_norm:
+                    purged_cids.add(str(r["sid"]).strip())
+            for s in t_obj.get("speeches") or ():
+                if s.get("sid") and normalize_name(str(s.get("n") or "")) == target_norm:
+                    purged_cids.add(str(s["sid"]).strip())
+        for season_map in (archive.get("greybox_ib_by_season") or {}).values():
+            for cid, entry in season_map.items():
+                if isinstance(entry, list) and entry and normalize_name(str(entry[0])) == target_norm:
+                    purged_cids.add(str(cid).strip())
+
+    def _scrub_peer_lists(speeches: List[Dict[str, Any]]) -> int:
+        scrubbed = 0
+        for s in speeches:
+            for key in ("tm", "op"):
+                peers = s.get(key)
+                if not isinstance(peers, list) or not peers:
+                    continue
+                kept = [
+                    p
+                    for p in peers
+                    if str(p).strip() not in purged_cids
+                    and (not target_norm or normalize_name(str(p)) != target_norm)
+                ]
+                diff = len(peers) - len(kept)
+                if diff > 0:
+                    scrubbed += diff
+                    if kept:
+                        s[key] = kept
+                    else:
+                        del s[key]
+        return scrubbed
+
     for t_obj in (archive.get("greybox_tournaments") or {}).values():
         orig_r = t_obj.get("results") or []
         kept_r = [r for r in orig_r if not _matches(r.get("sid"), r.get("n"))]
@@ -474,12 +780,14 @@ def purge_speaker_from_archive(
         orig_s = t_obj.get("speeches") or []
         kept_s = [s for s in orig_s if not _matches(s.get("sid"), s.get("n"))]
         removed += len(orig_s) - len(kept_s)
+        removed += _scrub_peer_lists(kept_s)
         t_obj["speeches"] = kept_s
 
     pos_map = archive.get("greybox_positions_by_source_id") or {}
-    if target_cid and target_cid in pos_map:
-        del pos_map[target_cid]
-        removed += 1
+    for cid in list(purged_cids):
+        if cid in pos_map:
+            del pos_map[cid]
+            removed += 1
 
     for season_map in (archive.get("greybox_ib_by_season") or {}).values():
         to_del = [
@@ -500,6 +808,7 @@ def purge_speaker_from_archive(
         orig_s = t_obj.get("speeches") or []
         kept_s = [s for s in orig_s if not _matches(s.get("sid"), s.get("n"))]
         removed += len(orig_s) - len(kept_s)
+        removed += _scrub_peer_lists(kept_s)
         t_obj["speeches"] = kept_s
 
         pos = t_obj.get("positions") or {}

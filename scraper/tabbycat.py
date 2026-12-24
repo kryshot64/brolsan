@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import html
 import json
 import logging
 import re
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Set, Tuple
 from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
@@ -23,16 +24,39 @@ from scraper.models import (
     VALID_SPECIAL_EVENTS,
 )
 from scraper.motions import clean_motion_display_text, make_motion_record, normalize_motion_field
-from scraper.normalize import normalize_name
+from scraper.normalize import normalize_name, slugify_name
 
 logger = logging.getLogger(__name__)
 
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _ROUND_COL_RE = re.compile(r"^R(\d+)$", re.IGNORECASE)
 _ROUND_URL_SEQ_RE = re.compile(r"/rounds/(\d+)/?$")
+_TEAM_ID_PATH_RE = re.compile(r"/participants/team/(\d+)/?")
 _SPEAK_TOOLTIP_RE = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)\s+for\s+(.+?)\s*$")
 _BR_SPLIT_RE = re.compile(r"<br\s*/?>", re.IGNORECASE)
 _DIGITS_RE = re.compile(r"\d+")
+_WS_COLLAPSE_RE = re.compile(r"\s+")
+
+_BP_SEATS = ("OG", "OO", "CG", "CO")
+_BP_SIDE_NORMALIZED: Dict[str, str] = {
+    "opening government": "OG",
+    "opening opposition": "OO",
+    "closing government": "CG",
+    "closing opposition": "CO",
+}
+_TWO_TEAM_SIDE_NORMALIZED: Dict[str, str] = {
+    "proposition": "prop",
+    "government": "prop",
+    "affirmative": "prop",
+    "prop": "prop",
+    "gov": "prop",
+    "aff": "prop",
+    "opposition": "opp",
+    "negative": "opp",
+    "opp": "opp",
+    "neg": "opp",
+}
+_TABBYCAT_SKIP_RESULT_MARKERS = ("bye", "forfeit", "walkover", "absent", "unplayed")
 
 _BP_SIDE_POSITIONS: Dict[str, Tuple[str, str]] = {
     "opening government": ("PM", "DPM"),
@@ -499,6 +523,75 @@ def parse_team_record_html(
     )
 
 
+def _normalize_tabbycat_side(raw_side: str) -> Optional[str]:
+    """Normalize Tabbycat raw side labels; returns None for 'Bye' or unrecognized/empty cells."""
+    cleaned = _WS_COLLAPSE_RE.sub(" ", (raw_side or "").strip()).lower()
+    if not cleaned or cleaned in ("bye", "—", "-", "–", "n/a"):
+        return None
+    if cleaned in _BP_SIDE_NORMALIZED:
+        return _BP_SIDE_NORMALIZED[cleaned]
+    if cleaned in _TWO_TEAM_SIDE_NORMALIZED:
+        return _TWO_TEAM_SIDE_NORMALIZED[cleaned]
+    return None
+
+
+def _extract_team_id(raw_url: Optional[str]) -> Optional[str]:
+    """Extract canonical integer team ID string from any Tabbycat /participants/team/<id>/ URL or path."""
+    if not raw_url:
+        return None
+    match = _TEAM_ID_PATH_RE.search(str(raw_url))
+    return match.group(1) if match else None
+
+
+def _parse_tabbycat_result(
+    rc: Mapping[str, Any],
+    *,
+    fmt: str,
+    side: Optional[str],
+) -> Tuple[Optional[float], str]:
+    """Parse Tabbycat team-record result cell into (normalized_result, result_label).
+
+    - Skips Bye / unplayed / forfeit / missing-result rows -> (None, '').
+    - WSDC: chevron-up / 'Won' -> (1.0, 'W'); chevron-down / 'Lost' -> (0.0, 'L').
+    - BP: '1st' -> (1.0, '1st'), '2nd' -> (2/3, '2nd'), '3rd' -> (1/3, '3rd'), '4th' -> (0.0, '4th').
+    """
+    if side is None or not isinstance(rc, Mapping):
+        return None, ""
+    res_text = _strip_html(str(rc.get("text", "")))
+    res_low = res_text.lower().strip()
+    popover = rc.get("popover") or {}
+    pop_title = str(popover.get("title") or "").strip() if isinstance(popover, Mapping) else ""
+    pop_title_low = pop_title.lower()
+
+    if res_low in ("", "—", "-", "–", "n/a", "bye"):
+        return None, ""
+    if any(m in res_low or m in pop_title_low for m in _TABBYCAT_SKIP_RESULT_MARKERS):
+        return None, ""
+
+    is_bp = (fmt.upper() == "BP") or (side in _BP_SEATS)
+    if is_bp:
+        bp_map = {
+            "1st": (1.0, "1st"),
+            "2nd": (2.0 / 3.0, "2nd"),
+            "3rd": (1.0 / 3.0, "3rd"),
+            "4th": (0.0, "4th"),
+        }
+        return bp_map.get(res_low, (None, ""))
+
+    icon = str(rc.get("icon") or "").strip().lower()
+    if icon == "chevron-up" or pop_title_low.startswith("won"):
+        return 1.0, "W"
+    if icon == "chevron-down" or pop_title_low.startswith("lost"):
+        return 0.0, "L"
+
+    sort_val = rc.get("sort")
+    if sort_val == 2:
+        return 1.0, "W"
+    if sort_val == 1:
+        return 0.0, "L"
+    return None, ""
+
+
 def extract_team_record_speeches(
     page_html: str,
     *,
@@ -506,8 +599,9 @@ def extract_team_record_speeches(
     fmt: str,
     date_str: str,
     motion_index: Dict[str, Any],
+    team_url: Optional[str] = None,
 ) -> Tuple[List[SpeechRecord], Dict[str, MotionRecord], List[str]]:
-    """Extract preliminary-round speeches and unambiguous motion links from a Tabbycat team record page.
+    """Extract preliminary-round speeches, side, result, canonical room_id, and motion links from a Tabbycat team page.
 
     Matches each room's debated motion cell against the Tabbycat API v1 motion index to attach
     infoslides. Leaves motion_id=None and emits a warning whenever the round is unreleased,
@@ -526,6 +620,8 @@ def extract_team_record_speeches(
     round_idx: Optional[int] = None
     speaks_idx: Optional[int] = None
     motion_idx: Optional[int] = None
+    side_idx: Optional[int] = None
+    result_idx: Optional[int] = None
 
     for idx, col in enumerate(head):
         key = str(col.get("key", "")).strip().lower()
@@ -536,6 +632,10 @@ def extract_team_record_speeches(
             speaks_idx = idx
         elif key == "motion" or title == "motion":
             motion_idx = idx
+        elif key == "side" or title == "side":
+            side_idx = idx
+        elif key == "result" or title == "result":
+            result_idx = idx
 
     if speaks_idx is None:
         return [], {}, []
@@ -545,6 +645,9 @@ def extract_team_record_speeches(
     motions_by_round_seq = motion_index.get("motions_by_round_seq", {})
     motion_by_norm_text = motion_index.get("motion_by_norm_text", {})
     motion_by_round_and_ref = motion_index.get("motion_by_round_and_ref", {})
+
+    self_team_id = _extract_team_id(team_url)
+    t_slug = slugify_name(tournament_name) or "tab"
 
     speeches: List[SpeechRecord] = []
     discovered_motions: Dict[str, MotionRecord] = {}
@@ -583,6 +686,70 @@ def extract_team_record_speeches(
 
         if not parsed_entries:
             continue
+
+        # Parse side, result, canonical room_id, and opponent names
+        raw_side_text = (
+            _strip_html(str(row[side_idx].get("text", "")))
+            if side_idx is not None and side_idx < len(row)
+            else ""
+        )
+        side = _normalize_tabbycat_side(raw_side_text)
+        rc = row[result_idx] if result_idx is not None and result_idx < len(row) else {}
+        res_val, res_label = _parse_tabbycat_result(rc, fmt=fmt, side=side)
+
+        # Bye / unplayed / forfeit / missing-result rows: force side=None, result=None, room_id=None
+        room_id: Optional[str] = None
+        row_opponents: List[str] = []
+        if side is None or res_val is None:
+            side = None
+            res_val = None
+            res_label = ""
+        else:
+            norm_round = round_text.strip().upper()
+            popover = rc.get("popover") if isinstance(rc, Mapping) else None
+            pop_content = (popover.get("content") or []) if isinstance(popover, Mapping) else []
+            is_bp_row = (fmt.upper() == "BP") or (side in _BP_SEATS)
+
+            if is_bp_row:
+                teams_blob = ""
+                for item in pop_content:
+                    if not isinstance(item, Mapping):
+                        continue
+                    txt = str(item.get("text") or "")
+                    if "Teams in debate" in txt or "(OG)" in txt or "(OO)" in txt or "(CG)" in txt or "(CO)" in txt:
+                        teams_blob = txt
+                        break
+                if teams_blob:
+                    team_lines = [
+                        _WS_COLLAPSE_RE.sub(" ", _strip_html(seg)).strip().lower()
+                        for seg in _BR_SPLIT_RE.split(teams_blob)
+                        if seg.strip() and "teams in debate" not in seg.lower()
+                    ]
+                    team_lines = [ln for ln in team_lines if ln]
+                    if len(team_lines) >= 2:
+                        digest = hashlib.sha256("|".join(sorted(team_lines)).encode("utf-8")).hexdigest()[:12]
+                        room_id = f"tc:{t_slug}:{norm_round}:bp-{digest}"
+            else:
+                opp_team_id: Optional[str] = None
+                opp_names_set: Set[str] = set()
+                for item in pop_content:
+                    if not isinstance(item, Mapping):
+                        continue
+                    lk = item.get("link")
+                    if isinstance(lk, str) and "/participants/team/" in lk:
+                        if opp_team_id is None:
+                            opp_team_id = _extract_team_id(lk)
+                    elif item.get("text"):
+                        raw_opp = _strip_html(str(item["text"]))
+                        if raw_opp and not raw_opp.lower().startswith("view "):
+                            for piece in raw_opp.split(","):
+                                cleaned_opp = piece.strip()
+                                if cleaned_opp:
+                                    opp_names_set.add(cleaned_opp)
+                row_opponents = sorted(opp_names_set)
+                if self_team_id and opp_team_id and self_team_id != opp_team_id:
+                    lo, hi = sorted((int(self_team_id), int(opp_team_id)))
+                    room_id = f"tc:{t_slug}:{norm_round}:{lo}-{hi}"
 
         # Resolve unambiguous motion_id for this debate room
         round_seq = round_seq_by_label.get(round_text.lower())
@@ -637,8 +804,22 @@ def extract_team_record_speeches(
                     f"(ref='{ref_text}'); setting motion_id=null."
                 )
 
+        row_speakers = [spk for _, spk in parsed_entries]
+        bp_roles = _BP_SIDE_POSITIONS.get(raw_side_text.strip().lower())
+
         for order_idx, (score_val, speaker) in enumerate(parsed_entries):
             is_reply = fmt == "WSDC" and order_idx == 3
+            pos_label: Optional[str] = None
+            if fmt == "WSDC" and order_idx < len(_WSDC_ORDER_POSITIONS):
+                pos_label = _WSDC_ORDER_POSITIONS[order_idx]
+            elif fmt == "BP" and bp_roles and order_idx < len(bp_roles):
+                pos_label = bp_roles[order_idx]
+
+            teammates = (
+                sorted({s for s in row_speakers if s != speaker})
+                if side is not None and res_val is not None
+                else []
+            )
             speeches.append(
                 SpeechRecord(
                     speaker_name=speaker,
@@ -650,10 +831,125 @@ def extract_team_record_speeches(
                     is_reply=is_reply,
                     round_label=round_text,
                     source="tabbycat",
+                    side=side,
+                    result=res_val,
+                    result_label=res_label,
+                    room_id=room_id,
+                    position=pos_label,
+                    teammates=teammates,
+                    opponents=list(row_opponents),
                 )
             )
 
     return speeches, discovered_motions, warnings
+
+
+def populate_tabbycat_motion_balance_and_opponents(tournament: TournamentData) -> None:
+    """Populate full-field motion_balance and room-grouped opponents across ALL speeches in a Tabbycat tournament.
+
+    Must run across the full international field BEFORE greybox_only archive pruning.
+    - Every room-grouping loop is guarded by `if sp.room_id:`.
+    - WSDC schema per canonical motion_hash: {"format": "WSDC", "rooms": int, "prop_wins": float, "opp_wins": float}.
+    - BP schema per canonical motion_hash: RAW BP points (3, 2, 1, 0) in
+      {"format": "BP", "rooms": int, "seats": {"OG": [sum_raw_pts, count], "OO": [...], "CG": [...], "CO": [...]}}.
+    """
+    by_room: Dict[str, List[SpeechRecord]] = defaultdict(list)
+    for sp in tournament.speeches:
+        if sp.room_id:
+            by_room[sp.room_id].append(sp)
+
+    # 1. Enrich opponents by room grouping (especially BP 4-team rooms, plus WSDC cross-check)
+    for room_speeches in by_room.values():
+        speakers_by_side: Dict[str, Set[str]] = defaultdict(set)
+        for sp in room_speeches:
+            if sp.side:
+                name = sp.speaker_name.strip()
+                if name:
+                    speakers_by_side[sp.side].add(name)
+        for sp in room_speeches:
+            if not sp.side:
+                continue
+            self_name = sp.speaker_name.strip()
+            opp_set: Set[str] = set(sp.opponents)
+            for other_side, other_names in speakers_by_side.items():
+                if other_side != sp.side:
+                    opp_set.update(other_names)
+            opp_set.discard(self_name)
+            sp.opponents = sorted(opp_set)
+
+    # 2. Full-field motion_balance keyed by canonical SHA-256 motion_hash
+    if tournament.format.upper() == "BP":
+        # Deduplicate each (motion_id, room_id, seat) -> RAW BP points (3, 2, 1, 0)
+        bp_room_seats: Dict[str, Dict[str, Dict[str, float]]] = defaultdict(lambda: defaultdict(dict))
+        for sp in tournament.speeches:
+            if not sp.room_id or not sp.motion_id or sp.side not in _BP_SEATS or sp.result is None:
+                continue
+            raw_pts = float(round(float(sp.result) * 3.0))
+            if raw_pts < 0.0 or raw_pts > 3.0:
+                continue
+            bp_room_seats[sp.motion_id][sp.room_id].setdefault(sp.side, raw_pts)
+
+        balance_out: Dict[str, Dict[str, Any]] = {}
+        for m_hash in sorted(bp_room_seats):
+            rooms_map = bp_room_seats[m_hash]
+            seats_acc: Dict[str, List[float]] = {seat: [0.0, 0] for seat in _BP_SEATS}
+            valid_rooms = 0
+            for room_seats in rooms_map.values():
+                if not room_seats:
+                    continue
+                valid_rooms += 1
+                for seat, pts in room_seats.items():
+                    seats_acc[seat][0] += pts
+                    seats_acc[seat][1] += 1
+            if valid_rooms > 0:
+                balance_out[m_hash] = {
+                    "format": "BP",
+                    "rooms": valid_rooms,
+                    "seats": {
+                        seat: [round(seats_acc[seat][0], 3), int(seats_acc[seat][1])]
+                        for seat in _BP_SEATS
+                    },
+                }
+        tournament.motion_balance = balance_out
+    else:
+        # 2-team (WSDC / KP): deduplicate each (motion_id, room_id) -> inferred room winner
+        two_team_outcomes: Dict[str, Dict[str, Set[str]]] = defaultdict(lambda: defaultdict(set))
+        for sp in tournament.speeches:
+            if not sp.room_id or not sp.motion_id or sp.side not in ("prop", "opp") or sp.result is None:
+                continue
+            if abs(sp.result - 0.5) < 1e-6:
+                outcome = "draw"
+            elif (sp.side == "prop" and sp.result >= 0.5) or (sp.side == "opp" and sp.result < 0.5):
+                outcome = "prop"
+            else:
+                outcome = "opp"
+            two_team_outcomes[sp.motion_id][sp.room_id].add(outcome)
+
+        balance_out = {}
+        for m_hash in sorted(two_team_outcomes):
+            rooms_cnt = 0
+            prop_wins = 0.0
+            opp_wins = 0.0
+            for outs in two_team_outcomes[m_hash].values():
+                if len(outs) != 1:
+                    continue
+                only = next(iter(outs))
+                rooms_cnt += 1
+                if only == "prop":
+                    prop_wins += 1.0
+                elif only == "opp":
+                    opp_wins += 1.0
+                elif only == "draw":
+                    prop_wins += 0.5
+                    opp_wins += 0.5
+            if rooms_cnt > 0:
+                balance_out[m_hash] = {
+                    "format": tournament.format.upper(),
+                    "rooms": rooms_cnt,
+                    "prop_wins": round(prop_wins, 3),
+                    "opp_wins": round(opp_wins, 3),
+                }
+        tournament.motion_balance = balance_out
 
 
 def parse_manual_speaker_csv(
@@ -1033,6 +1329,7 @@ def scrape_tabbycat_tournament(
                 fmt=fmt,
                 date_str=date_str,
                 motion_index=motion_index,
+                team_url=team_url,
             )
             combined_motions.update(team_motions)
             unlinked_warnings.extend(team_warnings)
@@ -1085,7 +1382,7 @@ def scrape_tabbycat_tournament(
 
     # Retain ALL debated motions from this tournament (prelims + outrounds) so motion topic
     # analysis covers every motion debated across admitted tournaments.
-    return TournamentData(
+    t_out = TournamentData(
         name=name,
         format=fmt,
         date=date_str,
@@ -1097,3 +1394,5 @@ def scrape_tabbycat_tournament(
         unlinked_motion_warnings=sorted(set(unlinked_warnings)),
         special_event=special_event,
     )
+    populate_tabbycat_motion_balance_and_opponents(t_out)
+    return t_out

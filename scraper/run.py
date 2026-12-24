@@ -515,6 +515,7 @@ def run_pipeline(
             greybox_ib_by_season=gb_res.ib_by_season,
             tabbycat_entries=tabbycat_keyed_tournaments,
             name_disambiguation=name_disambiguation,
+            weekly_rank_baseline=archive.get("weekly_rank_baseline") if archive else None,
         )
         archive_bytes = save_archive_snapshot(archive_payload, archive_path)
         logger.info(

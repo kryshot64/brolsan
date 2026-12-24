@@ -9,15 +9,18 @@ from scraper.greybox import (
     parse_clovek_debaty_positions,
     parse_clovek_debaty_speeches,
     parse_clovek_total_ib,
+    parse_greybox_debater_result,
     parse_lide_ibody_html,
     parse_lide_vsichni_html,
     parse_seasons_html,
     parse_tournament_debate_ids,
     parse_tournament_kidy_html,
+    parse_tournament_motion_balance,
     parse_tournaments_html,
+    populate_greybox_room_links,
 )
 from scraper.http_client import CachedHttpClient
-from scraper.models import TournamentData
+from scraper.models import SpeechRecord, TournamentData
 from scraper.motions import compute_motion_hash
 from scraper.tabbycat import (
     build_tabbycat_motion_index,
@@ -26,6 +29,7 @@ from scraper.tabbycat import (
     parse_speaker_tab_html,
     parse_special_event,
     parse_team_record_html,
+    populate_tabbycat_motion_balance_and_opponents,
     resolve_tabbycat_root,
     scrape_tabbycat_tournament,
 )
@@ -521,5 +525,362 @@ def test_parse_tabbycat_v2_window_vue_data_tables_fallback():
     assert results[0].avg_score == 72.5
     assert results[0].speeches == 2
     assert results[0].rank == 1
+
+
+def test_greybox_turnaj_table2_motion_balance_draws_forfeits_and_dedup():
+    m1_text = "Stát by měl zavést uhlíkovou daň"
+    m2_text = "Školy by měly zakázat mobily"
+    h1 = compute_motion_hash(m1_text, "")
+    h2 = compute_motion_hash(m2_text, "")
+
+    turnaj_html = (
+        '<div id="mainbody">'
+        "<table><tr><th>role</th><th>člověk</th><th>faktor</th></tr>"
+        "<tr><td>organizátor</td><td>Václav</td><td>1</td></tr></table>"
+        "<table>"
+        "<tr><th>datum</th><th>aff</th><th>neg</th><th>teze</th><th>výsledek</th><th></th></tr>"
+        f'<tr><td>2025-11-01</td><td>A</td><td>B</td><td><a href="?page=teze" title="{m1_text}">Uhlík</a></td>'
+        '<td>aff 3:0</td><td><a href="./?page=debata&amp;debata_id=101">více</a></td></tr>'
+        # Duplicate debata_id=101 must NOT be double-counted
+        f'<tr><td>2025-11-01</td><td>A</td><td>B</td><td><a href="?page=teze" title="{m1_text}">Uhlík</a></td>'
+        '<td>aff 3:0</td><td><a href="./?page=debata&amp;debata_id=101">více</a></td></tr>'
+        f'<tr><td>2025-11-01</td><td>C</td><td>D</td><td><a href="?page=teze" title="{m1_text}">Uhlík</a></td>'
+        '<td>neg 2:1</td><td><a href="./?page=debata&amp;debata_id=102">více</a></td></tr>'
+        f'<tr><td>2025-11-01</td><td>E</td><td>F</td><td><a href="?page=teze" title="{m1_text}">Uhlík</a></td>'
+        '<td>remíza</td><td><a href="./?page=debata&amp;debata_id=103">více</a></td></tr>'
+        # Forfeit / kontumace must be excluded cleanly
+        f'<tr><td>2025-11-01</td><td>G</td><td>H</td><td><a href="?page=teze" title="{m1_text}">Uhlík</a></td>'
+        '<td>aff kontumace</td><td><a href="./?page=debata&amp;debata_id=104">více</a></td></tr>'
+        f'<tr><td>2025-11-01</td><td>I</td><td>J</td><td><a href="?page=teze" title="{m2_text}">Mobily</a></td>'
+        '<td>neg 3:0</td><td><a href="./?page=debata&amp;debata_id=105">více</a></td></tr>'
+        "</table></div>"
+    )
+    mb = parse_tournament_motion_balance(turnaj_html, fmt="KP")
+    assert set(mb.keys()) == {h1, h2}
+    assert mb[h1] == {"format": "KP", "rooms": 3, "prop_wins": 1.5, "opp_wins": 1.5}
+    assert mb[h2] == {"format": "KP", "rooms": 1, "prop_wins": 0.0, "opp_wins": 1.0}
+
+
+def test_greybox_clovek_debaty_v2_fields_and_room_links():
+    assert parse_greybox_debater_result("vyhráli 3:0") == (1.0, "W 3:0")
+    assert parse_greybox_debater_result("prohráli 2:1") == (0.0, "L 2:1")
+    assert parse_greybox_debater_result("remíza") == (0.5, "Draw")
+    assert parse_greybox_debater_result("kontumace") == (None, "")
+    assert parse_greybox_debater_result("") == (None, "")
+
+    t_data = TournamentData(name="DL1", format="KP", date="2026-10-16", source="greybox")
+    html_a1 = (
+        '<div id="mainbody"><table>'
+        "<tr><th>datum</th><th>aff</th><th>neg</th><th>teze</th><th>výsledek</th><th></th><th>role</th><th></th></tr>"
+        '<tr><td>2026-10-18</td><td>T1</td><td>T2</td>'
+        '<td><a title="Motion Alpha">Alpha</a></td>'
+        '<td>vyhráli 3:0</td><td><a href="?page=debata&amp;debata_id=5001">detaily</a></td><td>A1</td><td>84</td></tr>'
+        '<tr><td>2026-10-18</td><td>T1</td><td>T3</td>'
+        '<td><a title="Motion Beta">Beta</a></td>'
+        '<td>remíza</td><td><a href="?page=debata&amp;debata_id=5002">detaily</a></td><td>A2</td><td>81</td></tr>'
+        '<tr><td>2026-10-18</td><td>T1</td><td>T4</td>'
+        '<td><a title="Motion Gamma">Gamma</a></td>'
+        '<td>kontumace</td><td><a href="?page=debata&amp;debata_id=5003">detaily</a></td><td>A3</td><td>75</td></tr>'
+        "</table></div>"
+    )
+    html_a2 = (
+        '<div id="mainbody"><table>'
+        "<tr><th>datum</th><th>aff</th><th>neg</th><th>teze</th><th>výsledek</th><th></th><th>role</th><th></th></tr>"
+        '<tr><td>2026-10-18</td><td>T1</td><td>T2</td>'
+        '<td><a title="Motion Alpha">Alpha</a></td>'
+        '<td>vyhráli 3:0</td><td><a href="?page=debata&amp;debata_id=5001">detaily</a></td><td>A2</td><td>82</td></tr>'
+        "</table></div>"
+    )
+    html_n1 = (
+        '<div id="mainbody"><table>'
+        "<tr><th>datum</th><th>aff</th><th>neg</th><th>teze</th><th>výsledek</th><th></th><th>role</th><th></th></tr>"
+        '<tr><td>2026-10-18</td><td>T1</td><td>T2</td>'
+        '<td><a title="Motion Alpha">Alpha</a></td>'
+        '<td>prohráli 2:1</td><td><a href="?page=debata&amp;debata_id=5001">detaily</a></td><td>N1</td><td>79</td></tr>'
+        "</table></div>"
+    )
+    dmap = {"5001": t_data, "5002": t_data, "5003": t_data}
+    for html_src, spk, cid in ((html_a1, "Kryštof Olša", "3619"), (html_a2, "Julie Domanská", "3538"), (html_n1, "Jan Novák", "4000")):
+        linked, _, _ = parse_clovek_debaty_speeches(
+            html_src, speaker_name=spk, debata_to_tournament=dmap, source_speaker_id=cid
+        )
+        for td, sp in linked:
+            td.speeches.append(sp)
+
+    # Also add an unlinked speech (room_id=None) to prove the `if room_id:` guard never mis-groups it
+    t_data.speeches.append(
+        SpeechRecord("Ghost Speaker", "DL1", "KP", "2026-10-18", 70.0, side="prop", room_id=None)
+    )
+    populate_greybox_room_links([t_data])
+
+    by_key = {(s.speaker_name, s.room_id): s for s in t_data.speeches}
+    s_k = by_key[("Kryštof Olša", "gb:5001")]
+    assert s_k.side == "prop"
+    assert s_k.position == "A1"
+    assert s_k.result == 1.0
+    assert s_k.result_label == "W 3:0"
+    assert s_k.teammates == ["Julie Domanská"]
+    assert s_k.opponents == ["Jan Novák"]
+
+    s_draw = by_key[("Kryštof Olša", "gb:5002")]
+    assert s_draw.result == 0.5
+    assert s_draw.result_label == "Draw"
+
+    s_forfeit = by_key[("Kryštof Olša", "gb:5003")]
+    assert s_forfeit.result is None
+    assert s_forfeit.result_label == ""
+
+    s_n1 = by_key[("Jan Novák", "gb:5001")]
+    assert s_n1.side == "opp"
+    assert s_n1.result == 0.0
+    assert s_n1.result_label == "L 2:1"
+    assert s_n1.teammates == []
+    assert s_n1.opponents == ["Julie Domanská", "Kryštof Olša"]
+
+    s_ghost = by_key[("Ghost Speaker", None)]
+    assert s_ghost.teammates == []
+    assert s_ghost.opponents == []
+
+
+def test_tabbycat_wsdc_government_bye_missing_popover_and_canonical_room_id():
+    m_hash = compute_motion_hash("THW subsidize nuclear fusion", "")
+    motion_index = build_tabbycat_motion_index(
+        [
+            {
+                "id": 1,
+                "text": "THW subsidize nuclear fusion",
+                "reference": "Fusion",
+                "info_slide_plain": "",
+                "rounds": [{"round": "https://ex.calicotab.com/api/v1/tournaments/_/rounds/1", "seq": 1}],
+            }
+        ],
+        [{"seq": 1, "abbreviation": "R1", "name": "Round 1", "motions_released": True}],
+        tournament_name="Euro Test 2026",
+    )
+
+    # Team 100 (Government -> prop, Won vs team 200) + R2 Bye + R3 missing popover
+    t100_payload = [
+        {
+            "head": [{"key": "round"}, {"key": "result"}, {"key": "speaks"}, {"key": "side"}, {"key": "motion"}],
+            "data": [
+                [
+                    {"text": "R1"},
+                    {
+                        "text": " vs Opp Team",
+                        "icon": "chevron-up",
+                        "sort": 2,
+                        "popover": {
+                            "title": "Won against Opp Team",
+                            "content": [
+                                {"text": "Foreign One, Foreign Two"},
+                                {"text": "View Opp Team's Record", "link": "/euro2026/participants/team/200/"},
+                            ],
+                        },
+                    },
+                    {"tooltip": "73.00 for Alice<br>72.00 for Bob<br>71.00 for Carol<br>36.00 for Alice"},
+                    {"text": "Government"},
+                    {"text": "Fusion", "popover": {"content": [{"text": "THW subsidize nuclear fusion"}]}},
+                ],
+                [
+                    {"text": "R2"},
+                    {"text": "—", "icon": None, "sort": None},
+                    {"tooltip": "70.00 for Alice"},
+                    {"text": "Bye"},
+                    {"text": "Fusion", "popover": {"content": [{"text": "THW subsidize nuclear fusion"}]}},
+                ],
+                [
+                    {"text": "R3"},
+                    {"text": " vs Unknown", "icon": "chevron-down", "sort": 1},
+                    {"tooltip": "71.00 for Alice"},
+                    {"text": "Opposition"},
+                    {"text": "Fusion", "popover": {"content": [{"text": "THW subsidize nuclear fusion"}]}},
+                ],
+            ],
+        }
+    ]
+    # Team 200 (Opposition -> opp, Lost to team 100, using /_/ prefix to test canonical ID matching!)
+    t200_payload = [
+        {
+            "head": [{"key": "round"}, {"key": "result"}, {"key": "speaks"}, {"key": "side"}, {"key": "motion"}],
+            "data": [
+                [
+                    {"text": "R1"},
+                    {
+                        "text": " vs Prop Team",
+                        "icon": "chevron-down",
+                        "sort": 1,
+                        "popover": {
+                            "title": "Lost to Prop Team",
+                            "content": [
+                                {"text": "Alice, Bob, Carol"},
+                                {"text": "View Prop Team's Record", "link": "/_/participants/team/100/"},
+                            ],
+                        },
+                    },
+                    {"tooltip": "69.00 for Foreign One<br>68.00 for Foreign Two"},
+                    {"text": "Opposition"},
+                    {"text": "Fusion", "popover": {"content": [{"text": "THW subsidize nuclear fusion"}]}},
+                ]
+            ],
+        }
+    ]
+    h100 = f'<script id="vue-tables-data" type="application/json">{json.dumps(t100_payload)}</script>'
+    h200 = f'<script id="vue-tables-data" type="application/json">{json.dumps(t200_payload)}</script>'
+
+    sp100, m100, _ = extract_team_record_speeches(
+        h100,
+        tournament_name="Euro Test 2026",
+        fmt="WSDC",
+        date_str="2026",
+        motion_index=motion_index,
+        team_url="https://ex.calicotab.com/_/participants/team/100/",
+    )
+    sp200, m200, _ = extract_team_record_speeches(
+        h200,
+        tournament_name="Euro Test 2026",
+        fmt="WSDC",
+        date_str="2026",
+        motion_index=motion_index,
+        team_url="https://ex.calicotab.com/euro2026/participants/team/200/",
+    )
+
+    t_out = TournamentData(
+        name="Euro Test 2026",
+        format="WSDC",
+        date="2026",
+        source="tabbycat",
+        speeches=sp100 + sp200,
+        motions={**m100, **m200},
+    )
+    populate_tabbycat_motion_balance_and_opponents(t_out)
+
+    # Team 100 R1 ("Government" -> "prop") and Team 200 R1 ("Opposition" -> "opp") share identical canonical room_id!
+    r1_alice = next(s for s in sp100 if s.round_label == "R1" and s.speaker_name == "Alice" and not s.is_reply)
+    r1_f1 = next(s for s in sp200 if s.round_label == "R1" and s.speaker_name == "Foreign One")
+    assert r1_alice.side == "prop"
+    assert r1_alice.result == 1.0
+    assert r1_alice.result_label == "W"
+    assert r1_alice.position == "1st"
+    assert r1_alice.room_id == "tc:euro-test-2026:R1:100-200"
+    assert r1_f1.room_id == r1_alice.room_id
+    assert r1_alice.teammates == ["Bob", "Carol"]
+    assert r1_alice.opponents == ["Foreign One", "Foreign Two"]
+
+    # Bye row MUST have side=None, result=None, room_id=None
+    r2_bye = next(s for s in sp100 if s.round_label == "R2")
+    assert r2_bye.side is None
+    assert r2_bye.result is None
+    assert r2_bye.room_id is None
+    assert r2_bye.teammates == []
+
+    # Missing popover row MUST have room_id=None (excluded from room balance)
+    r3_nopop = next(s for s in sp100 if s.round_label == "R3")
+    assert r3_nopop.side == "opp"
+    assert r3_nopop.result == 0.0
+    assert r3_nopop.room_id is None
+
+    # Full-field motion_balance counts ONLY the 1 valid deduplicated R1 room (not Bye, not R3 missing room_id, not 6 speeches)
+    assert t_out.motion_balance == {
+        m_hash: {"format": "WSDC", "rooms": 1, "prop_wins": 1.0, "opp_wins": 0.0}
+    }
+
+
+def test_tabbycat_bp_raw_points_motion_balance_and_room_opponents():
+    m_hash = compute_motion_hash("THW abolish private tutoring", "")
+    motion_index = build_tabbycat_motion_index(
+        [
+            {
+                "id": 1,
+                "text": "THW abolish private tutoring",
+                "reference": "Tutoring",
+                "info_slide_plain": "",
+                "rounds": [{"round": "https://bp.calicotab.com/api/v1/tournaments/_/rounds/1", "seq": 1}],
+            }
+        ],
+        [{"seq": 1, "abbreviation": "R1", "name": "Round 1", "motions_released": True}],
+        tournament_name="BP Test 2025",
+    )
+
+    def _bp_team_html(side_full: str, place: str, spk1: str, spk2: str, highlight_idx: int) -> str:
+        teams = ["Team Alpha (OG)", "Team Beta (OO)", "Team Gamma (CG)", "Team Delta (CO)"]
+        rendered = [f"<strong>{t}</strong>" if i == highlight_idx else t for i, t in enumerate(teams)]
+        payload = [
+            {
+                "head": [{"key": "round"}, {"key": "result"}, {"key": "speaks"}, {"key": "side"}, {"key": "motion"}],
+                "data": [
+                    [
+                        {"text": "R1"},
+                        {
+                            "text": place,
+                            "popover": {
+                                "title": f"Placed {place}",
+                                "content": [{"text": "Teams in debate:<br />" + "<br />".join(rendered)}],
+                            },
+                        },
+                        {"tooltip": f"80.00 for {spk1}<br>79.00 for {spk2}"},
+                        {"text": side_full},
+                        {"text": "Tutoring", "popover": {"content": [{"text": "THW abolish private tutoring"}]}},
+                    ]
+                ],
+            }
+        ]
+        return f'<script id="vue-tables-data" type="application/json">{json.dumps(payload)}</script>'
+
+    all_sp = []
+    all_m = {}
+    room_specs = [
+        ("Opening Government", "1st", "P1", "P2", 0),
+        ("Opening Opposition", "2nd", "P3", "P4", 1),
+        ("Closing Government", "3rd", "P5", "P6", 2),
+        ("Closing Opposition", "4th", "P7", "P8", 3),
+    ]
+    for side_full, place, s1, s2, hi in room_specs:
+        sp, m, _ = extract_team_record_speeches(
+            _bp_team_html(side_full, place, s1, s2, hi),
+            tournament_name="BP Test 2025",
+            fmt="BP",
+            date_str="2025",
+            motion_index=motion_index,
+        )
+        all_sp.extend(sp)
+        all_m.update(m)
+
+    t_bp = TournamentData(
+        name="BP Test 2025",
+        format="BP",
+        date="2025",
+        source="tabbycat",
+        speeches=all_sp,
+        motions=all_m,
+    )
+    populate_tabbycat_motion_balance_and_opponents(t_bp)
+
+    # All 8 speakers across the 4 teams share the exact same canonical BP room_id
+    room_ids = {s.room_id for s in t_bp.speeches}
+    assert len(room_ids) == 1
+    assert None not in room_ids
+
+    p1 = next(s for s in t_bp.speeches if s.speaker_name == "P1")
+    assert p1.side == "OG"
+    assert p1.position == "PM"
+    assert p1.result == 1.0
+    assert p1.result_label == "1st"
+    assert p1.teammates == ["P2"]
+    assert p1.opponents == ["P3", "P4", "P5", "P6", "P7", "P8"]
+
+    # RAW BP points (3, 2, 1, 0) stored in motion_balance["seats"] for Phase B Friedman Q test!
+    assert t_bp.motion_balance == {
+        m_hash: {
+            "format": "BP",
+            "rooms": 1,
+            "seats": {
+                "OG": [3.0, 1],
+                "OO": [2.0, 1],
+                "CG": [1.0, 1],
+                "CO": [0.0, 1],
+            },
+        }
+    }
+
 
 
