@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Inter:wght@600&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=9" />
+  <link rel="stylesheet" href="./styles.css?v=10" />
 </head>
 <body class="gate-locked">
   <!-- Initial Identity Gate & Pack Reveal Stage -->
@@ -157,6 +157,15 @@
           <span>Back</span>
         </button>
         <div class="profile-topbar-actions">
+          <button type="button" id="compare-profile-btn" class="btn-secondary">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <polyline points="17 1 21 5 17 9"></polyline>
+              <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+              <polyline points="7 23 3 19 7 15"></polyline>
+              <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+            </svg>
+            <span>Compare</span>
+          </button>
           <button type="button" id="download-card-btn" class="btn-primary">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -169,6 +178,29 @@
       </div>
 
       <div id="profile-mount"></div>
+    </section>
+
+    <!-- Head-to-Head Compare View -->
+    <section id="compare-view" class="view-section hidden" aria-live="polite">
+      <div class="profile-topbar">
+        <button type="button" id="compare-back-btn" class="btn-ghost">
+          <span aria-hidden="true">&larr;</span>
+          <span>Back</span>
+        </button>
+        <div class="profile-topbar-actions">
+          <button type="button" id="compare-swap-btn" class="btn-secondary hidden">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <polyline points="17 1 21 5 17 9"></polyline>
+              <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+              <polyline points="7 23 3 19 7 15"></polyline>
+              <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+            </svg>
+            <span>Swap A &harr; B</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="compare-mount"></div>
     </section>
   </main>
 
@@ -354,7 +386,7 @@
     </div>
   </div>
 
-  <script src="./card_canvas.js?v=9" defer></script>
-  <script src="./app.js?v=9" defer></script>
+  <script src="./card_canvas.js?v=10" defer></script>
+  <script src="./app.js?v=10" defer></script>
 </body>
 </html>

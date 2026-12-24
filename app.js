@@ -247,6 +247,7 @@
     motionDetailsStatus: "idle",
     motionDetailsError: null,
     motionDetailsPromise: null,
+    refYear: new Date().getUTCFullYear(),
     isShowcaseMode: new URLSearchParams(window.location.search).get("demo") === "showcase",
     isUnlocked: false,
     isRevealing: false,
@@ -259,6 +260,9 @@
     leaderboardPool: [],
     leaderboardShown: SITE_CONFIG.leaderboardLimit,
     selectedDebater: null,
+    compareA: null,
+    compareB: null,
+    compareQuery: "",
     uploadedImage: null,
     uploadedFilename: "",
   };
@@ -299,7 +303,12 @@
     profileView: document.getElementById("profile-view"),
     profileMount: document.getElementById("profile-mount"),
     backBtn: document.getElementById("back-btn"),
+    compareProfileBtn: document.getElementById("compare-profile-btn"),
     downloadCardBtn: document.getElementById("download-card-btn"),
+    compareView: document.getElementById("compare-view"),
+    compareMount: document.getElementById("compare-mount"),
+    compareBackBtn: document.getElementById("compare-back-btn"),
+    compareSwapBtn: document.getElementById("compare-swap-btn"),
     removalLink: document.getElementById("removal-link"),
     openMissingTabBtn: document.getElementById("open-missing-tab-btn"),
     footerMissingTabBtn: document.getElementById("footer-missing-tab-btn"),
@@ -690,6 +699,9 @@
     state.isUnlocked = false;
     state.isRevealing = false;
     state.selectedDebater = null;
+    state.compareA = null;
+    state.compareB = null;
+    state.compareQuery = "";
     state.query = "";
     state.gateQuery = "";
     if (dom.searchInput) dom.searchInput.value = "";
@@ -1976,6 +1988,1387 @@
     return card;
   }
 
+  const FORMAT_CHART_COLORS = {
+    KP: "#d1d626",
+    WSDC: "#23a3dd",
+    BP: "#d88230",
+  };
+
+  function formatChartTickDate(dateStr, spanYears) {
+    if (!dateStr) return "";
+    const s = String(dateStr).trim();
+    const ym = s.match(/^(\d{4})-(\d{2})/);
+    if (ym && spanYears <= 2) {
+      const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      const mIdx = parseInt(ym[2], 10) - 1;
+      if (mIdx >= 0 && mIdx < 12) {
+        return `${monthNames[mIdx]} '${ym[1].slice(2)}`;
+      }
+    }
+    const yOnly = s.match(/^(19\d{2}|20\d{2})/);
+    return yOnly ? yOnly[1] : s.slice(0, 7);
+  }
+
+  function buildCareerTrajectorySection(debater) {
+    const rawItems = (debater.recent_tournaments || []).filter(
+      (t) => t && typeof t.z_score === "number" && Number.isFinite(t.z_score)
+    );
+    if (rawItems.length < 2) return null;
+
+    const points = rawItems
+      .map((t, idx) => ({
+        t,
+        ms: parseTournamentDateMs(t.date, state.refYear),
+        origIdx: idx,
+      }))
+      .sort((a, b) => {
+        if (a.ms !== b.ms) return a.ms - b.ms;
+        const nameCmp = String(a.t.name || "").localeCompare(String(b.t.name || ""), "cs");
+        if (nameCmp !== 0) return nameCmp;
+        return b.origIdx - a.origIdx;
+      })
+      .map((item) => item.t);
+
+    // Find peak tournament (highest z_score; tie-break latest chronologically)
+    let peakIdx = 0;
+    for (let i = 1; i < points.length; i++) {
+      if (points[i].z_score >= points[peakIdx].z_score) {
+        peakIdx = i;
+      }
+    }
+    const peakT = points[peakIdx];
+
+    const card = document.createElement("div");
+    card.className = "panel-card trajectory-panel";
+
+    // Header with title, peak callout, and format legend
+    const header = document.createElement("div");
+    header.className = "panel-header trajectory-header";
+
+    const titleGroup = document.createElement("div");
+    titleGroup.className = "trajectory-title-group";
+    const title = document.createElement("h2");
+    title.className = "panel-title";
+    title.textContent = "Career trajectory";
+    titleGroup.appendChild(title);
+
+    const peakBadge = document.createElement("span");
+    peakBadge.className = "trajectory-peak-callout tabular";
+    const peakYearMatch = String(peakT.date || "").match(/^(19\d{2}|20\d{2})/);
+    const peakShortName =
+      String(peakT.name || "").length > 26
+        ? `${String(peakT.name).slice(0, 25)}…`
+        : String(peakT.name || "");
+    peakBadge.textContent = `Peak ${formatSigned(peakT.z_score, 2)}σ · ${peakShortName}${peakYearMatch ? ` (${peakYearMatch[1]})` : ""}`;
+    peakBadge.title = `Peak tournament: ${peakT.name || ""} (${peakT.date || ""}) — ${formatSigned(peakT.z_score, 2)}σ`;
+    titleGroup.appendChild(peakBadge);
+    header.appendChild(titleGroup);
+
+    const presentFormats = ["KP", "WSDC", "BP"].filter((f) => points.some((p) => p.format === f));
+    if (presentFormats.length > 0) {
+      const legend = document.createElement("div");
+      legend.className = "trajectory-legend";
+      for (const fmt of presentFormats) {
+        const item = document.createElement("span");
+        item.className = "trajectory-legend-item tabular";
+        const dot = document.createElement("span");
+        dot.className = `trajectory-legend-dot fmt-dot-${fmt}`;
+        dot.setAttribute("aria-hidden", "true");
+        const lbl = document.createElement("span");
+        lbl.textContent = fmt;
+        item.appendChild(dot);
+        item.appendChild(lbl);
+        legend.appendChild(item);
+      }
+      header.appendChild(legend);
+    }
+
+    card.appendChild(header);
+
+    // SVG dimensions & scales
+    const W = 640;
+    const H = 224;
+    const padL = 46;
+    const padR = 20;
+    const padT = 20;
+    const padB = 32;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    const zs = points.map((p) => p.z_score);
+    const rawMin = Math.min(-0.5, ...zs);
+    const rawMax = Math.max(0.5, ...zs);
+    const rawRange = Math.max(1.0, rawMax - rawMin);
+    const step = rawRange > 3.5 ? 1.0 : 0.5;
+    const yMin = Math.floor((rawMin - rawRange * 0.12) / step) * step;
+    const yMax = Math.ceil((rawMax + rawRange * 0.14) / step) * step;
+    const ySpan = Math.max(0.5, yMax - yMin);
+
+    const xFor = (i) =>
+      points.length === 1 ? padL + plotW / 2 : padL + (i / (points.length - 1)) * plotW;
+    const yFor = (z) => padT + ((yMax - z) / ySpan) * plotH;
+
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    function svgEl(tag, attrs = {}) {
+      const el = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        el.setAttribute(k, String(v));
+      }
+      return el;
+    }
+
+    const wrap = document.createElement("div");
+    wrap.className = "trajectory-chart-wrap";
+
+    const svg = svgEl("svg", {
+      class: "trajectory-svg",
+      viewBox: `0 0 ${W} ${H}`,
+      role: "img",
+      "aria-label": `Chronological tournament z-score trajectory across ${points.length} tournaments`,
+    });
+
+    // Horizontal gridlines + Y-axis labels
+    const yTicks = [];
+    for (let v = yMin; v <= yMax + 1e-6; v += step) {
+      yTicks.push(Math.round(v * 100) / 100);
+    }
+    for (const tv of yTicks) {
+      const y = yFor(tv);
+      const isZero = Math.abs(tv) < 1e-6;
+      svg.appendChild(
+        svgEl("line", {
+          x1: padL,
+          y1: y.toFixed(1),
+          x2: W - padR,
+          y2: y.toFixed(1),
+          class: isZero ? "traj-zero-line" : "traj-grid-line",
+        })
+      );
+      const lbl = svgEl("text", {
+        x: padL - 7,
+        y: (y + 3.5).toFixed(1),
+        "text-anchor": "end",
+        class: isZero ? "traj-axis-label is-zero" : "traj-axis-label",
+      });
+      lbl.textContent = isZero ? "0.0σ" : `${formatSigned(tv, 1)}σ`;
+      svg.appendChild(lbl);
+    }
+
+    // Thinned X-axis ticks (max 5-6 non-overlapping labels, always including first & last)
+    const firstMs = parseTournamentDateMs(points[0].date, state.refYear);
+    const lastMs = parseTournamentDateMs(points[points.length - 1].date, state.refYear);
+    const spanYears =
+      firstMs && lastMs ? Math.max(0, (lastMs - firstMs) / (365.25 * 24 * 3600 * 1000)) : 3;
+
+    const maxTicks = Math.min(points.length, 6);
+    const tickIndices = [];
+    if (points.length <= maxTicks) {
+      for (let i = 0; i < points.length; i++) tickIndices.push(i);
+    } else {
+      for (let k = 0; k < maxTicks; k++) {
+        const idx = Math.round((k * (points.length - 1)) / (maxTicks - 1));
+        if (tickIndices[tickIndices.length - 1] !== idx) tickIndices.push(idx);
+      }
+    }
+
+    let lastTickX = -Infinity;
+    let lastTickText = "";
+    for (let k = 0; k < tickIndices.length; k++) {
+      const idx = tickIndices[k];
+      const isFirst = k === 0;
+      const isLast = k === tickIndices.length - 1;
+      const x = xFor(idx);
+      const labelText = formatChartTickDate(points[idx].date, spanYears);
+      if (!labelText) continue;
+      if (!isLast && x - lastTickX < 68) continue;
+      if (!isFirst && !isLast && labelText === lastTickText) continue;
+
+      const anchor = isFirst ? "start" : isLast ? "end" : "middle";
+      const tEl = svgEl("text", {
+        x: x.toFixed(1),
+        y: H - 8,
+        "text-anchor": anchor,
+        class: "traj-axis-label",
+      });
+      tEl.textContent = labelText;
+      svg.appendChild(tEl);
+      lastTickX = x;
+      lastTickText = labelText;
+    }
+
+    // Connecting polyline
+    const polyPts = points
+      .map((p, i) => `${xFor(i).toFixed(1)},${yFor(p.z_score).toFixed(1)}`)
+      .join(" ");
+    svg.appendChild(
+      svgEl("polyline", {
+        points: polyPts,
+        class: "traj-polyline",
+      })
+    );
+
+    // Floating matte tooltip (pointer-events: none, clamped horizontally)
+    const tooltip = document.createElement("div");
+    tooltip.className = "traj-tooltip hidden";
+    tooltip.setAttribute("role", "status");
+
+    const dotRadius = points.length >= 30 ? 3.5 : 4.2;
+
+    function showTooltipFor(i) {
+      const t = points[i];
+      const cx = xFor(i);
+      const cy = yFor(t.z_score);
+
+      tooltip.replaceChildren();
+
+      const nameDiv = document.createElement("div");
+      nameDiv.className = "traj-tt-name";
+      nameDiv.textContent = t.name || "Tournament";
+      tooltip.appendChild(nameDiv);
+
+      const metaDiv = document.createElement("div");
+      metaDiv.className = "traj-tt-meta tabular";
+      const fmtSpan = document.createElement("span");
+      fmtSpan.className = `traj-tt-fmt fmt-text-${t.format || "KP"}`;
+      fmtSpan.textContent = t.format || "";
+      metaDiv.appendChild(fmtSpan);
+      if (t.date) {
+        metaDiv.appendChild(document.createTextNode(` · ${t.date}`));
+      }
+      if (t.rank != null) {
+        metaDiv.appendChild(document.createTextNode(` · #${t.rank}`));
+      }
+      tooltip.appendChild(metaDiv);
+
+      const valsDiv = document.createElement("div");
+      valsDiv.className = "traj-tt-vals tabular";
+      const avgText =
+        typeof t.avg_score === "number" && Number.isFinite(t.avg_score)
+          ? `Avg ${t.avg_score.toFixed(2)}`
+          : "";
+      const zSpan = document.createElement("span");
+      zSpan.className = `traj-tt-z tone-${deltaToneClass(t.z_score)}`;
+      zSpan.textContent = `${formatSigned(t.z_score, 2)}σ`;
+      if (avgText) {
+        const avgSpan = document.createElement("span");
+        avgSpan.textContent = avgText;
+        valsDiv.appendChild(avgSpan);
+      }
+      valsDiv.appendChild(zSpan);
+      tooltip.appendChild(valsDiv);
+
+      tooltip.classList.remove("hidden");
+
+      const wrapW = wrap.clientWidth || W;
+      const svgRect = svg.getBoundingClientRect();
+      const wrapRect = wrap.getBoundingClientRect();
+      const pxX = (svgRect.left - wrapRect.left) + (cx / W) * svgRect.width;
+      const pxY = (svgRect.top - wrapRect.top) + (cy / H) * svgRect.height;
+
+      const ttW = tooltip.offsetWidth || 180;
+      const ttH = tooltip.offsetHeight || 64;
+      const clampedLeft = Math.max(8, Math.min(wrapW - ttW - 8, pxX - ttW / 2));
+      const placeBelow = pxY - ttH - 12 < 4;
+      const topPos = placeBelow ? pxY + 14 : pxY - ttH - 12;
+
+      tooltip.style.left = `${clampedLeft.toFixed(1)}px`;
+      tooltip.style.top = `${topPos.toFixed(1)}px`;
+    }
+
+    function hideTooltip() {
+      tooltip.classList.add("hidden");
+    }
+
+    // Peak subtle matte outer ring (drawn under dot, zero glow)
+    const peakCx = xFor(peakIdx);
+    const peakCy = yFor(peakT.z_score);
+    svg.appendChild(
+      svgEl("circle", {
+        cx: peakCx.toFixed(1),
+        cy: peakCy.toFixed(1),
+        r: (dotRadius + 4).toFixed(1),
+        fill: "none",
+        stroke: FORMAT_CHART_COLORS[peakT.format] || "#23a3dd",
+        "stroke-opacity": "0.55",
+        "stroke-width": "1.25",
+        class: "traj-peak-ring",
+      })
+    );
+
+    // Data points + generous hit targets
+    const dotsGroup = svgEl("g", { class: "traj-dots-group" });
+    points.forEach((t, i) => {
+      const cx = xFor(i);
+      const cy = yFor(t.z_score);
+      const color = FORMAT_CHART_COLORS[t.format] || "#9AA3B0";
+
+      const dot = svgEl("circle", {
+        cx: cx.toFixed(1),
+        cy: cy.toFixed(1),
+        r: dotRadius.toFixed(1),
+        fill: color,
+        class: "traj-dot",
+      });
+      dotsGroup.appendChild(dot);
+
+      const hit = svgEl("circle", {
+        cx: cx.toFixed(1),
+        cy: cy.toFixed(1),
+        r: "14",
+        fill: "transparent",
+        class: "traj-hit",
+        tabindex: "0",
+        role: "button",
+        "aria-label": `${t.name || "Tournament"} (${t.date || ""}, ${t.format || ""}): avg ${Number(t.avg_score || 0).toFixed(2)}, z-score ${formatSigned(t.z_score, 2)}σ`,
+      });
+
+      hit.addEventListener("mouseenter", () => showTooltipFor(i));
+      hit.addEventListener("focus", () => showTooltipFor(i));
+      hit.addEventListener("click", (e) => {
+        e.stopPropagation();
+        showTooltipFor(i);
+      });
+      hit.addEventListener("blur", hideTooltip);
+
+      dotsGroup.appendChild(hit);
+    });
+    svg.appendChild(dotsGroup);
+
+    wrap.addEventListener("mouseleave", hideTooltip);
+    wrap.appendChild(svg);
+    wrap.appendChild(tooltip);
+    card.appendChild(wrap);
+    return card;
+  }
+
+  /* ================= Head-to-Head Compare View (Phase D2) ================= */
+
+  function buildMiniIdentityCard(debater, { slotLabel, onClear } = {}) {
+    const renderer = window.FifaCardRenderer;
+    const tier = renderer.getTierKey(debater.overall_rating || 0);
+    const ibTier = renderer.getIbTier(debater);
+    const starDisplay = renderer.getStarDisplay(debater);
+
+    const box = document.createElement("div");
+    box.className = "compare-id-card";
+
+    const topRow = document.createElement("div");
+    topRow.className = "compare-id-top";
+    const slotTag = document.createElement("span");
+    slotTag.className = "compare-slot-tag tabular";
+    slotTag.textContent = slotLabel || "";
+    topRow.appendChild(slotTag);
+
+    if (onClear) {
+      const changeBtn = document.createElement("button");
+      changeBtn.type = "button";
+      changeBtn.className = "btn-link compare-change-btn";
+      changeBtn.textContent = "Change";
+      changeBtn.addEventListener("click", onClear);
+      topRow.appendChild(changeBtn);
+    }
+    box.appendChild(topRow);
+
+    const mainRow = document.createElement("div");
+    mainRow.className = "compare-id-main";
+
+    const ovr = document.createElement("span");
+    ovr.className = `row-ovr tier-${tier} ib-border-${ibTier}${debater.overall_rating >= 100 ? " ovr-triple" : ""}`;
+    const rowStarsHtml = renderRowStars(starDisplay);
+    if (rowStarsHtml) ovr.innerHTML = rowStarsHtml;
+    const ovrVal = document.createElement("span");
+    ovrVal.className = "row-ovr-val";
+    ovrVal.textContent = String(debater.overall_rating);
+    ovr.appendChild(ovrVal);
+    mainRow.appendChild(ovr);
+
+    const info = document.createElement("div");
+    info.className = "compare-id-info";
+
+    const nameBtn = document.createElement("button");
+    nameBtn.type = "button";
+    nameBtn.className = "compare-name-link";
+    nameBtn.setAttribute("data-open-debater", debater.id);
+    nameBtn.textContent = debater.display_name || "";
+    info.appendChild(nameBtn);
+
+    const pills = document.createElement("div");
+    pills.className = "format-pills";
+    for (const fmt of debater.formats || []) {
+      const b = document.createElement("span");
+      b.className = `fmt-badge fmt-${fmt}`;
+      b.textContent = fmt;
+      pills.appendChild(b);
+    }
+    if (typeof debater.total_ib === "number" && Number.isFinite(debater.total_ib)) {
+      const ibP = document.createElement("span");
+      ibP.className = `ib-pill ib-pill-${ibTier}`;
+      ibP.textContent = `IB ${debater.total_ib.toFixed(1)}`;
+      pills.appendChild(ibP);
+    }
+    info.appendChild(pills);
+
+    mainRow.appendChild(info);
+    box.appendChild(mainRow);
+    return box;
+  }
+
+  function buildComparePickerSlot(debaterA) {
+    const box = document.createElement("div");
+    box.className = "compare-id-card compare-picker-card";
+
+    const topRow = document.createElement("div");
+    topRow.className = "compare-id-top";
+    const slotTag = document.createElement("span");
+    slotTag.className = "compare-slot-tag tabular";
+    slotTag.textContent = "Debater B";
+    topRow.appendChild(slotTag);
+    box.appendChild(topRow);
+
+    const searchWrap = document.createElement("div");
+    searchWrap.className = "compare-search-wrap";
+
+    const input = document.createElement("input");
+    input.type = "search";
+    input.id = "compare-b-search";
+    input.className = "form-input compare-search-input";
+    input.placeholder = "Search debater to compare...";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.value = state.compareQuery || "";
+    input.setAttribute("aria-label", "Search second debater to compare");
+    searchWrap.appendChild(input);
+
+    const resultsEl = document.createElement("div");
+    resultsEl.className = "compare-search-results hidden";
+    resultsEl.setAttribute("role", "listbox");
+    searchWrap.appendChild(resultsEl);
+
+    function renderMatches() {
+      const norm = normalizeSearch(input.value);
+      state.compareQuery = input.value;
+      resultsEl.replaceChildren();
+      if (!norm) {
+        resultsEl.classList.add("hidden");
+        return;
+      }
+      const tokens = norm.split(" ").filter(Boolean);
+      const scored = [];
+      for (const d of state.debaters) {
+        if (d.id === debaterA.id) continue;
+        if (!tokens.every((tok) => d._searchKey.includes(tok))) continue;
+        let rank = 0;
+        if (d._searchKey === norm) rank = 3;
+        else if (d._searchKey.startsWith(norm)) rank = 2;
+        else if (d._tokens.some((t) => t.startsWith(tokens[0]))) rank = 1;
+        scored.push({ d, rank });
+      }
+      scored.sort((a, b) => (b.rank !== a.rank ? b.rank - a.rank : b.d.overall_rating - a.d.overall_rating));
+      const shown = scored.slice(0, 8);
+      resultsEl.classList.remove("hidden");
+
+      if (shown.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "compare-search-empty";
+        empty.textContent = `No debaters matched "${input.value.trim()}".`;
+        resultsEl.appendChild(empty);
+        return;
+      }
+
+      for (const { d } of shown) {
+        const opt = document.createElement("button");
+        opt.type = "button";
+        opt.className = "compare-search-option";
+        opt.setAttribute("role", "option");
+
+        const nSpan = document.createElement("span");
+        nSpan.className = "compare-opt-name";
+        nSpan.textContent = d.display_name || "";
+
+        const rSpan = document.createElement("span");
+        rSpan.className = "compare-opt-ovr tabular";
+        rSpan.textContent = String(d.overall_rating);
+
+        opt.appendChild(nSpan);
+        opt.appendChild(rSpan);
+        opt.addEventListener("click", () => {
+          state.compareQuery = "";
+          openCompare(debaterA.id, d.id, true);
+        });
+        resultsEl.appendChild(opt);
+      }
+    }
+
+    input.addEventListener("input", renderMatches);
+    box.appendChild(searchWrap);
+
+    // Quick-pick chips from Debater A's Synergies & Rivals
+    const quickPicks = [];
+    const seenIds = new Set([debaterA.id]);
+    for (const s of debaterA.synergies || []) {
+      if (s && s.id && !seenIds.has(s.id) && state.byId.has(s.id)) {
+        seenIds.add(s.id);
+        quickPicks.push({ id: s.id, name: s.display_name || s.id, kind: "Teammate", rounds: s.rounds });
+      }
+    }
+    for (const r of debaterA.rivals || []) {
+      if (r && r.id && !seenIds.has(r.id) && state.byId.has(r.id)) {
+        seenIds.add(r.id);
+        quickPicks.push({ id: r.id, name: r.display_name || r.id, kind: "Rival", rounds: r.rounds });
+      }
+    }
+
+    if (quickPicks.length > 0) {
+      const quickWrap = document.createElement("div");
+      quickWrap.className = "compare-quick-picks";
+      const lbl = document.createElement("div");
+      lbl.className = "compare-quick-lbl";
+      lbl.textContent = "Quick pick from teammates & rivals";
+      quickWrap.appendChild(lbl);
+
+      const chipRow = document.createElement("div");
+      chipRow.className = "compare-chip-row";
+      for (const qp of quickPicks.slice(0, 8)) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "compare-quick-chip";
+        const nm = document.createElement("span");
+        nm.textContent = qp.name;
+        const meta = document.createElement("span");
+        meta.className = "compare-chip-meta tabular";
+        meta.textContent = `${qp.kind === "Teammate" ? "TM" : "RV"} · ${qp.rounds}`;
+        chip.appendChild(nm);
+        chip.appendChild(meta);
+        chip.title = `Compare with ${qp.name} (${qp.kind}, ${qp.rounds} shared rounds)`;
+        chip.addEventListener("click", () => {
+          state.compareQuery = "";
+          openCompare(debaterA.id, qp.id, true);
+        });
+        chipRow.appendChild(chip);
+      }
+      quickWrap.appendChild(chipRow);
+      box.appendChild(quickWrap);
+    }
+
+    if (state.compareQuery) {
+      renderMatches();
+    }
+
+    return box;
+  }
+
+  function buildCompareRatingsPanel(debaterA, debaterB) {
+    const renderer = window.FifaCardRenderer;
+    const totA = totalCareerStats(debaterA);
+    const totB = totalCareerStats(debaterB);
+    const frA = debaterA.format_ratings || {};
+    const frB = debaterB.format_ratings || {};
+
+    const card = document.createElement("div");
+    card.className = "panel-card";
+
+    const header = document.createElement("div");
+    header.className = "panel-header";
+    const title = document.createElement("h2");
+    title.className = "panel-title";
+    title.textContent = "Ratings & career splits";
+    header.appendChild(title);
+    card.appendChild(header);
+
+    const tableWrap = document.createElement("div");
+    tableWrap.className = "telemetry-table-wrap";
+
+    const table = document.createElement("table");
+    table.className = "compare-table";
+
+    const thead = document.createElement("thead");
+    const hRow = document.createElement("tr");
+
+    const thA = document.createElement("th");
+    thA.className = "compare-col-a";
+    thA.textContent = debaterA.display_name || "Debater A";
+
+    const thMid = document.createElement("th");
+    thMid.className = "compare-col-mid";
+    thMid.textContent = "Metric";
+
+    const thB = document.createElement("th");
+    thB.className = "compare-col-b";
+    thB.textContent = debaterB.display_name || "Debater B";
+
+    hRow.appendChild(thA);
+    hRow.appendChild(thMid);
+    hRow.appendChild(thB);
+    thead.appendChild(hRow);
+    table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+
+    function numVal(v) {
+      return typeof v === "number" && Number.isFinite(v) ? v : null;
+    }
+
+    const rowsSpec = [
+      {
+        label: "Overall",
+        valA: numVal(debaterA.overall_rating),
+        valB: numVal(debaterB.overall_rating),
+        textA: String(debaterA.overall_rating),
+        textB: String(debaterB.overall_rating),
+        isMajor: true,
+      },
+      {
+        label: "KP",
+        valA: numVal(frA.KP),
+        valB: numVal(frB.KP),
+        textA: renderer.formatStatValue(frA.KP),
+        textB: renderer.formatStatValue(frB.KP),
+      },
+      {
+        label: "WSDC",
+        valA: numVal(frA.WSDC),
+        valB: numVal(frB.WSDC),
+        textA: renderer.formatStatValue(frA.WSDC),
+        textB: renderer.formatStatValue(frB.WSDC),
+      },
+      {
+        label: "BP",
+        valA: numVal(frA.BP),
+        valB: numVal(frB.BP),
+        textA: renderer.formatStatValue(frA.BP),
+        textB: renderer.formatStatValue(frB.BP),
+      },
+      {
+        label: "Reply (RP)",
+        valA: numVal(frA.RP),
+        valB: numVal(frB.RP),
+        textA: renderer.formatStatValue(frA.RP),
+        textB: renderer.formatStatValue(frB.RP),
+      },
+      {
+        label: "Tournaments",
+        valA: totA.tournaments,
+        valB: totB.tournaments,
+        textA: String(totA.tournaments),
+        textB: String(totB.tournaments),
+      },
+      {
+        label: "Speeches",
+        valA: totA.speeches,
+        valB: totB.speeches,
+        textA: String(totA.speeches),
+        textB: String(totB.speeches),
+      },
+      {
+        label: "Career IB",
+        valA: numVal(debaterA.total_ib),
+        valB: numVal(debaterB.total_ib),
+        textA: numVal(debaterA.total_ib) != null ? debaterA.total_ib.toFixed(1) : "—",
+        textB: numVal(debaterB.total_ib) != null ? debaterB.total_ib.toFixed(1) : "—",
+        ibTierA: renderer.getIbTier(debaterA),
+        ibTierB: renderer.getIbTier(debaterB),
+      },
+    ];
+
+    for (const r of rowsSpec) {
+      const tr = document.createElement("tr");
+      if (r.isMajor) tr.className = "compare-row-major";
+
+      const aWins = r.valA != null && r.valB != null && r.valA > r.valB;
+      const bWins = r.valA != null && r.valB != null && r.valB > r.valA;
+
+      const tdA = document.createElement("td");
+      tdA.className = `compare-col-a tabular${aWins ? " is-leader" : ""}${r.textA === "??" || r.textA === "—" ? " is-missing" : ""}`;
+      tdA.textContent = r.textA;
+      if (r.ibTierA && r.valA != null) {
+        const tierSpan = document.createElement("span");
+        tierSpan.className = `ib-pill ib-pill-${r.ibTierA} compare-ib-tag`;
+        tierSpan.textContent = r.ibTierA === "white" ? "none" : r.ibTierA;
+        tdA.appendChild(document.createTextNode(" "));
+        tdA.appendChild(tierSpan);
+      }
+
+      const tdMid = document.createElement("td");
+      tdMid.className = "compare-col-mid";
+      tdMid.textContent = r.label;
+
+      const tdB = document.createElement("td");
+      tdB.className = `compare-col-b tabular${bWins ? " is-leader" : ""}${r.textB === "??" || r.textB === "—" ? " is-missing" : ""}`;
+      if (r.ibTierB && r.valB != null) {
+        const tierSpan = document.createElement("span");
+        tierSpan.className = `ib-pill ib-pill-${r.ibTierB} compare-ib-tag`;
+        tierSpan.textContent = r.ibTierB === "white" ? "none" : r.ibTierB;
+        tdB.appendChild(tierSpan);
+        tdB.appendChild(document.createTextNode(" "));
+      }
+      tdB.appendChild(document.createTextNode(r.textB));
+
+      tr.appendChild(tdA);
+      tr.appendChild(tdMid);
+      tr.appendChild(tdB);
+      tbody.appendChild(tr);
+    }
+
+    table.appendChild(tbody);
+    tableWrap.appendChild(table);
+    card.appendChild(tableWrap);
+    return card;
+  }
+
+  function buildCompareTopicsPanel(debaterA, debaterB) {
+    const tsA = debaterA.topic_stats || {};
+    const tsB = debaterB.topic_stats || {};
+
+    const shared = [];
+    for (const topic of Object.keys(tsA)) {
+      if (topic === "Other") continue;
+      if (!Object.prototype.hasOwnProperty.call(tsB, topic)) continue;
+      const a = tsA[topic];
+      const b = tsB[topic];
+      const qualA =
+        (a.speeches_count || 0) >= SITE_CONFIG.minTopicSpeeches &&
+        (a.effective_weight || 0) >= SITE_CONFIG.minTopicWeight;
+      const qualB =
+        (b.speeches_count || 0) >= SITE_CONFIG.minTopicSpeeches &&
+        (b.effective_weight || 0) >= SITE_CONFIG.minTopicWeight;
+      if (!qualA && !qualB) continue;
+      shared.push({
+        topic,
+        a,
+        b,
+        bothQualified: qualA && qualB,
+        diff: Math.abs((a.adjusted_delta || 0) - (b.adjusted_delta || 0)),
+      });
+    }
+
+    shared.sort((x, y) => {
+      if (x.bothQualified !== y.bothQualified) return x.bothQualified ? -1 : 1;
+      if (y.diff !== x.diff) return y.diff - x.diff;
+      return x.topic.localeCompare(y.topic);
+    });
+
+    const card = document.createElement("div");
+    card.className = "panel-card";
+
+    const header = document.createElement("div");
+    header.className = "panel-header compare-topics-header";
+    const title = document.createElement("h2");
+    title.className = "panel-title";
+    title.textContent = "Shared topics";
+    header.appendChild(title);
+
+    if (shared.length > 0) {
+      const legend = document.createElement("div");
+      legend.className = "compare-topic-legend";
+      const legA = document.createElement("span");
+      legA.className = "compare-legend-item";
+      const swA = document.createElement("span");
+      swA.className = "compare-swatch swatch-a";
+      legA.appendChild(swA);
+      legA.appendChild(document.createTextNode(debaterA.display_name || "A"));
+
+      const legB = document.createElement("span");
+      legB.className = "compare-legend-item";
+      const swB = document.createElement("span");
+      swB.className = "compare-swatch swatch-b";
+      legB.appendChild(swB);
+      legB.appendChild(document.createTextNode(debaterB.display_name || "B"));
+
+      legend.appendChild(legA);
+      legend.appendChild(legB);
+      header.appendChild(legend);
+    }
+    card.appendChild(header);
+
+    if (shared.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "suit-empty";
+      empty.textContent = "No shared qualified topics yet (requires n ≥ 3 tagged rounds in a common topic).";
+      card.appendChild(empty);
+      return card;
+    }
+
+    const maxAbs = Math.max(
+      0.35,
+      ...shared.flatMap((s) => [Math.abs(s.a.adjusted_delta || 0), Math.abs(s.b.adjusted_delta || 0)])
+    );
+
+    const list = document.createElement("div");
+    list.className = "compare-topic-list";
+
+    for (const item of shared) {
+      const row = document.createElement("div");
+      row.className = `compare-topic-row${item.bothQualified ? "" : " is-partial"}`;
+
+      const lbl = document.createElement("div");
+      lbl.className = "compare-topic-label";
+      const fullSpan = document.createElement("span");
+      fullSpan.className = "topic-full";
+      fullSpan.textContent = item.topic;
+      const shortSpan = document.createElement("span");
+      shortSpan.className = "topic-short";
+      shortSpan.textContent = shortTopic(item.topic);
+      lbl.appendChild(fullSpan);
+      lbl.appendChild(shortSpan);
+
+      const barsCol = document.createElement("div");
+      barsCol.className = "compare-dual-bars";
+
+      function buildSingleBar(st, whoClass, debaterName) {
+        const adj = st.adjusted_delta || 0;
+        const n = st.speeches_count || 0;
+        const widthPct = Math.min(50, (Math.abs(adj) / maxAbs) * 48);
+        const dir = adj >= 0 ? "pos" : "neg";
+
+        const line = document.createElement("div");
+        line.className = "compare-bar-line";
+        line.title = `${debaterName} · ${item.topic}: ${formatSigned(adj, 2)}σ (n=${n})`;
+
+        const track = document.createElement("div");
+        track.className = "topic-bar-track compare-track";
+        const center = document.createElement("div");
+        center.className = "topic-bar-center";
+        const fill = document.createElement("div");
+        fill.className = `topic-bar-fill ${dir} ${whoClass}`;
+        fill.style.width = `${widthPct.toFixed(1)}%`;
+        track.appendChild(center);
+        track.appendChild(fill);
+
+        const val = document.createElement("span");
+        val.className = `compare-bar-val tabular tone-${deltaToneClass(adj)}`;
+        val.textContent = `${formatSigned(adj, 2)}σ`;
+
+        const nSpan = document.createElement("span");
+        nSpan.className = "compare-bar-n tabular";
+        nSpan.textContent = `n=${n}`;
+
+        line.appendChild(track);
+        line.appendChild(val);
+        line.appendChild(nSpan);
+        return line;
+      }
+
+      barsCol.appendChild(buildSingleBar(item.a, "bar-a", debaterA.display_name || "A"));
+      barsCol.appendChild(buildSingleBar(item.b, "bar-b", debaterB.display_name || "B"));
+
+      row.appendChild(lbl);
+      row.appendChild(barsCol);
+      list.appendChild(row);
+    }
+
+    card.appendChild(list);
+    return card;
+  }
+
+  function indexDebaterRoomsByKey(debaterId) {
+    const sp = state.speechesData;
+    const map = new Map();
+    if (!sp || !sp.by_debater) return map;
+    const rows = sp.by_debater[debaterId] || [];
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length < 14) continue;
+      const [
+        mIdx,
+        tIdx,
+        date,
+        fmt,
+        roundLabel,
+        side,
+        res,
+        resLabel,
+        score,
+        ,
+        ,
+        ,
+        roomId,
+        isReply,
+      ] = row;
+      if (roomId == null || String(roomId).trim() === "") continue;
+      const key = `${tIdx}|${roomId}`;
+      let entry = map.get(key);
+      if (!entry) {
+        entry = {
+          mIdx: mIdx != null ? mIdx : null,
+          tIdx,
+          date: date || "",
+          fmt: fmt || "",
+          roundLabel: roundLabel || "",
+          side: side ? String(side).trim() : "",
+          res: typeof res === "number" && Number.isFinite(res) ? res : null,
+          resLabel: resLabel || "",
+          subScores: [],
+          repScores: [],
+          roomId: String(roomId),
+        };
+        map.set(key, entry);
+      } else {
+        if (entry.mIdx == null && mIdx != null) entry.mIdx = mIdx;
+        if (!entry.side && side) entry.side = String(side).trim();
+        if (entry.res == null && typeof res === "number" && Number.isFinite(res)) entry.res = res;
+        if (!entry.resLabel && resLabel) entry.resLabel = resLabel;
+      }
+      if (typeof score === "number" && Number.isFinite(score)) {
+        if (isReply) entry.repScores.push(score);
+        else entry.subScores.push(score);
+      }
+    }
+    return map;
+  }
+
+  function formatRoomScore(roomEntry) {
+    if (!roomEntry) return "—";
+    const subAvg = roomEntry.subScores.length
+      ? roomEntry.subScores.reduce((a, b) => a + b, 0) / roomEntry.subScores.length
+      : null;
+    const repAvg = roomEntry.repScores.length
+      ? roomEntry.repScores.reduce((a, b) => a + b, 0) / roomEntry.repScores.length
+      : null;
+    if (subAvg != null && repAvg != null) {
+      return `${subAvg.toFixed(1)} · RP ${repAvg.toFixed(1)}`;
+    }
+    if (subAvg != null) return subAvg.toFixed(1);
+    if (repAvg != null) return `RP ${repAvg.toFixed(1)}`;
+    return "—";
+  }
+
+  function computeSharedRooms(idA, idB) {
+    const sp = state.speechesData;
+    const tags = state.motionTagsData || {};
+    if (!sp) return { opponents: [], teammates: [], oppRecord: { a: 0, b: 0, d: 0 }, tmRecord: { w: 0, l: 0, d: 0 } };
+
+    const roomsA = indexDebaterRoomsByKey(idA);
+    const roomsB = indexDebaterRoomsByKey(idB);
+    const tournaments = sp.tournaments || [];
+    const motions = sp.motions || [];
+    const untagged = sp.untagged_motions || {};
+
+    const opponents = [];
+    const teammates = [];
+    const oppRecord = { a: 0, b: 0, d: 0 };
+    const tmRecord = { w: 0, l: 0, d: 0 };
+
+    for (const [key, rA] of roomsA.entries()) {
+      const rB = roomsB.get(key);
+      if (!rB) continue;
+
+      const mIdx = rA.mIdx != null ? rA.mIdx : rB.mIdx;
+      const hash = mIdx != null ? motions[mIdx] : null;
+      const tag = hash ? tags[hash] : null;
+      const untaggedPair = mIdx != null ? untagged[String(mIdx)] : null;
+      const motionText =
+        (tag && tag.motion_text) ||
+        (Array.isArray(untaggedPair) ? untaggedPair[0] : "") ||
+        "";
+
+      const sideA = rA.side ? rA.side.toLowerCase() : "";
+      const sideB = rB.side ? rB.side.toLowerCase() : "";
+      const fmt = rA.fmt || rB.fmt || "";
+
+      const sharedItem = {
+        date: rA.date || rB.date || "",
+        tournamentName: tournaments[rA.tIdx] || "Unknown tournament",
+        fmt,
+        roundLabel: rA.roundLabel || rB.roundLabel || "",
+        motionText,
+        sideA: rA.side,
+        sideB: rB.side,
+        resA: rA.res,
+        resB: rB.res,
+        resLabelA: rA.resLabel,
+        resLabelB: rB.resLabel,
+        scoreA: formatRoomScore(rA),
+        scoreB: formatRoomScore(rB),
+        outcome: "unscored",
+      };
+
+      if (sideA && sideB && sideA === sideB) {
+        const teamRes = rA.res != null ? rA.res : rB.res;
+        if (teamRes != null) {
+          if (fmt.toUpperCase() === "BP") {
+            if (teamRes >= 0.5) {
+              tmRecord.w += 1;
+              sharedItem.outcome = "win";
+            } else {
+              tmRecord.l += 1;
+              sharedItem.outcome = "loss";
+            }
+          } else if (teamRes >= 0.75) {
+            tmRecord.w += 1;
+            sharedItem.outcome = "win";
+          } else if (teamRes <= 0.25) {
+            tmRecord.l += 1;
+            sharedItem.outcome = "loss";
+          } else {
+            tmRecord.d += 1;
+            sharedItem.outcome = "draw";
+          }
+        }
+        teammates.push(sharedItem);
+      } else if (sideA && sideB && sideA !== sideB) {
+        if (rA.res != null && rB.res != null) {
+          if (rA.res > rB.res + 1e-6) {
+            oppRecord.a += 1;
+            sharedItem.outcome = "a";
+          } else if (rA.res < rB.res - 1e-6) {
+            oppRecord.b += 1;
+            sharedItem.outcome = "b";
+          } else {
+            oppRecord.d += 1;
+            sharedItem.outcome = "draw";
+          }
+        }
+        opponents.push(sharedItem);
+      }
+    }
+
+    const byDateDesc = (x, y) => {
+      if (x.date !== y.date) return y.date.localeCompare(x.date);
+      if (x.tournamentName !== y.tournamentName) {
+        return x.tournamentName.localeCompare(y.tournamentName, "cs");
+      }
+      return y.roundLabel.localeCompare(x.roundLabel);
+    };
+    opponents.sort(byDateDesc);
+    teammates.sort(byDateDesc);
+
+    return { opponents, teammates, oppRecord, tmRecord };
+  }
+
+  function buildSharedRoomSubgroup({ title, summaryText, items, mode, debaterA, debaterB, defaultOpen = false }) {
+    const group = document.createElement("div");
+    group.className = `shared-room-group${defaultOpen && items.length > 0 ? " is-open" : ""}`;
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "shared-room-toggle";
+    toggle.setAttribute("aria-expanded", String(defaultOpen && items.length > 0));
+    toggle.disabled = items.length === 0;
+
+    const left = document.createElement("div");
+    left.className = "shared-room-toggle-left";
+    const chev = document.createElement("span");
+    chev.className = "topic-chevron";
+    chev.setAttribute("aria-hidden", "true");
+    chev.textContent = "▸";
+    const titleSpan = document.createElement("span");
+    titleSpan.className = "shared-room-group-title";
+    titleSpan.textContent = title;
+    left.appendChild(chev);
+    left.appendChild(titleSpan);
+
+    const summarySpan = document.createElement("span");
+    summarySpan.className = "shared-room-summary tabular";
+    summarySpan.textContent = summaryText;
+
+    toggle.appendChild(left);
+    toggle.appendChild(summarySpan);
+    group.appendChild(toggle);
+
+    if (items.length === 0) {
+      return group;
+    }
+
+    const drawer = document.createElement("div");
+    drawer.className = `shared-room-drawer${defaultOpen ? "" : " hidden"}`;
+
+    const nameA = debaterA.display_name || "A";
+    const nameB = debaterB.display_name || "B";
+    const shortA = nameA.split(" ")[0];
+    const shortB = nameB.split(" ")[0];
+
+    for (const item of items) {
+      const row = document.createElement("article");
+      row.className = "motion-round-card shared-room-card";
+
+      // Meta row: format, tournament, date, round
+      const meta = document.createElement("div");
+      meta.className = "motion-meta-row";
+      if (item.fmt) {
+        const fb = document.createElement("span");
+        fb.className = `fmt-badge fmt-${item.fmt}`;
+        fb.textContent = item.fmt;
+        meta.appendChild(fb);
+      }
+      const tn = document.createElement("span");
+      tn.className = "motion-meta-tourn";
+      tn.textContent = item.tournamentName;
+      meta.appendChild(tn);
+      if (item.date) {
+        const dt = document.createElement("span");
+        dt.className = "motion-meta-sep tabular";
+        dt.textContent = item.date;
+        meta.appendChild(dt);
+      }
+      const rl = formatRoundLabel(item.roundLabel);
+      if (rl) {
+        const rSpan = document.createElement("span");
+        rSpan.className = "motion-meta-sep tabular";
+        rSpan.textContent = rl;
+        meta.appendChild(rSpan);
+      }
+      row.appendChild(meta);
+
+      // Motion text (safe textContent)
+      if (item.motionText) {
+        const mText = document.createElement("p");
+        mText.className = "motion-text";
+        mText.textContent = item.motionText;
+        row.appendChild(mText);
+      }
+
+      // Outcome + Sides + Scores
+      const detailStrip = document.createElement("div");
+      detailStrip.className = "shared-room-details tabular";
+
+      const pills = document.createElement("div");
+      pills.className = "motion-pills-row";
+
+      if (mode === "opponents") {
+        const outPill = document.createElement("span");
+        if (item.outcome === "a") {
+          outPill.className = "motion-pill result-pill res-win";
+          outPill.textContent = `${shortA} won`;
+        } else if (item.outcome === "b") {
+          outPill.className = "motion-pill result-pill res-loss";
+          outPill.textContent = `${shortB} won`;
+        } else if (item.outcome === "draw") {
+          outPill.className = "motion-pill result-pill res-draw";
+          outPill.textContent = "Draw";
+        } else {
+          outPill.className = "motion-pill result-pill res-draw";
+          outPill.textContent = "Unscored";
+        }
+        pills.appendChild(outPill);
+
+        const sA = document.createElement("span");
+        sA.className = "motion-pill side-pill";
+        sA.textContent = `${shortA}: ${formatSideLabel(item.sideA)}${item.resLabelA ? ` (${item.resLabelA})` : ""}`;
+        pills.appendChild(sA);
+
+        const sB = document.createElement("span");
+        sB.className = "motion-pill side-pill";
+        sB.textContent = `${shortB}: ${formatSideLabel(item.sideB)}${item.resLabelB ? ` (${item.resLabelB})` : ""}`;
+        pills.appendChild(sB);
+      } else {
+        const sidePill = document.createElement("span");
+        sidePill.className = "motion-pill side-pill";
+        sidePill.textContent = formatSideLabel(item.sideA);
+        pills.appendChild(sidePill);
+
+        const resText =
+          item.resLabelA ||
+          item.resLabelB ||
+          (item.outcome === "win" ? "Win" : item.outcome === "loss" ? "Loss" : item.outcome === "draw" ? "Draw" : "");
+        if (resText) {
+          const resPill = document.createElement("span");
+          const cls = item.outcome === "win" ? "res-win" : item.outcome === "loss" ? "res-loss" : "res-draw";
+          resPill.className = `motion-pill result-pill ${cls}`;
+          resPill.textContent = resText;
+          pills.appendChild(resPill);
+        }
+      }
+
+      const scoresEl = document.createElement("div");
+      scoresEl.className = "shared-room-scores";
+      const scA = document.createElement("span");
+      scA.textContent = `${shortA} ${item.scoreA}`;
+      const sep = document.createElement("span");
+      sep.className = "shared-score-sep";
+      sep.textContent = "·";
+      const scB = document.createElement("span");
+      scB.textContent = `${shortB} ${item.scoreB}`;
+      scoresEl.appendChild(scA);
+      scoresEl.appendChild(sep);
+      scoresEl.appendChild(scB);
+
+      detailStrip.appendChild(pills);
+      detailStrip.appendChild(scoresEl);
+      row.appendChild(detailStrip);
+
+      drawer.appendChild(row);
+    }
+
+    toggle.addEventListener("click", () => {
+      const open = group.classList.toggle("is-open");
+      toggle.setAttribute("aria-expanded", String(open));
+      drawer.classList.toggle("hidden", !open);
+    });
+
+    group.appendChild(drawer);
+    return group;
+  }
+
+  function populateCompareSharedRooms(container, debaterA, debaterB) {
+    container.replaceChildren();
+
+    if (state.motionDetailsStatus === "idle" || state.motionDetailsStatus === "loading") {
+      const loading = document.createElement("div");
+      loading.className = "topic-drawer-state";
+      loading.textContent = "Loading shared-room history...";
+      container.appendChild(loading);
+      ensureMotionDetailsLoaded()
+        .then(() => {
+          if (
+            state.compareA &&
+            state.compareB &&
+            state.compareA.id === debaterA.id &&
+            state.compareB.id === debaterB.id
+          ) {
+            populateCompareSharedRooms(container, debaterA, debaterB);
+          }
+        })
+        .catch(() => {
+          if (
+            state.compareA &&
+            state.compareB &&
+            state.compareA.id === debaterA.id &&
+            state.compareB.id === debaterB.id
+          ) {
+            populateCompareSharedRooms(container, debaterA, debaterB);
+          }
+        });
+      return;
+    }
+
+    if (state.motionDetailsStatus === "error") {
+      const errBox = document.createElement("div");
+      errBox.className = "topic-drawer-state is-error";
+      const errText = document.createElement("span");
+      errText.textContent = `Could not load shared-room history (${state.motionDetailsError || "network error"}).`;
+      const retryBtn = document.createElement("button");
+      retryBtn.type = "button";
+      retryBtn.className = "btn-secondary topic-retry-btn";
+      retryBtn.textContent = "Retry";
+      retryBtn.addEventListener("click", () => {
+        populateCompareSharedRooms(container, debaterA, debaterB);
+        ensureMotionDetailsLoaded()
+          .then(() => populateCompareSharedRooms(container, debaterA, debaterB))
+          .catch(() => populateCompareSharedRooms(container, debaterA, debaterB));
+      });
+      errBox.appendChild(errText);
+      errBox.appendChild(retryBtn);
+      container.appendChild(errBox);
+      return;
+    }
+
+    const { opponents, teammates, oppRecord, tmRecord } = computeSharedRooms(debaterA.id, debaterB.id);
+    const shortA = (debaterA.display_name || "A").split(" ")[0];
+    const shortB = (debaterB.display_name || "B").split(" ")[0];
+
+    let oppSummary = "0 shared rooms";
+    if (opponents.length > 0) {
+      const recStr =
+        oppRecord.d > 0
+          ? `${shortA} ${oppRecord.a}–${oppRecord.b}–${oppRecord.d} ${shortB}`
+          : `${shortA} ${oppRecord.a}–${oppRecord.b} ${shortB}`;
+      oppSummary = `${opponents.length} room${opponents.length === 1 ? "" : "s"} · ${recStr}`;
+    }
+
+    let tmSummary = "0 shared rooms";
+    if (teammates.length > 0) {
+      const decided = tmRecord.w + tmRecord.l + tmRecord.d;
+      const pct = decided > 0 ? Math.round(((tmRecord.w + 0.5 * tmRecord.d) / decided) * 100) : null;
+      const recStr =
+        tmRecord.d > 0
+          ? `${tmRecord.w}–${tmRecord.l}–${tmRecord.d}`
+          : `${tmRecord.w}–${tmRecord.l}`;
+      tmSummary = `${teammates.length} room${teammates.length === 1 ? "" : "s"} · ${recStr}${pct != null ? ` (${pct}%)` : ""}`;
+    }
+
+    container.appendChild(
+      buildSharedRoomSubgroup({
+        title: "Head-to-Head (as Opponents)",
+        summaryText: oppSummary,
+        items: opponents,
+        mode: "opponents",
+        debaterA,
+        debaterB,
+        defaultOpen: opponents.length > 0,
+      })
+    );
+
+    container.appendChild(
+      buildSharedRoomSubgroup({
+        title: "As Teammates",
+        summaryText: tmSummary,
+        items: teammates,
+        mode: "teammates",
+        debaterA,
+        debaterB,
+        defaultOpen: opponents.length === 0 && teammates.length > 0,
+      })
+    );
+  }
+
+  function renderCompareView() {
+    if (!dom.compareMount || !state.compareA) return;
+    const debaterA = state.compareA;
+    const debaterB = state.compareB;
+
+    if (dom.compareSwapBtn) {
+      dom.compareSwapBtn.classList.toggle("hidden", !debaterB);
+    }
+
+    dom.compareMount.replaceChildren();
+
+    const layout = document.createElement("div");
+    layout.className = "compare-layout";
+
+    // Top pairing bar
+    const headerGrid = document.createElement("div");
+    headerGrid.className = "compare-header-grid";
+    headerGrid.appendChild(buildMiniIdentityCard(debaterA, { slotLabel: "Debater A" }));
+
+    if (debaterB) {
+      headerGrid.appendChild(
+        buildMiniIdentityCard(debaterB, {
+          slotLabel: "Debater B",
+          onClear: () => openCompare(debaterA.id, null, true),
+        })
+      );
+    } else {
+      headerGrid.appendChild(buildComparePickerSlot(debaterA));
+    }
+
+    layout.appendChild(headerGrid);
+
+    if (!debaterB) {
+      const promptCard = document.createElement("div");
+      promptCard.className = "panel-card compare-empty-prompt";
+      promptCard.textContent = "Select a second debater above to compare ratings, shared topics, and direct shared-room history.";
+      layout.appendChild(promptCard);
+      dom.compareMount.appendChild(layout);
+      const searchEl = document.getElementById("compare-b-search");
+      if (searchEl) setTimeout(() => searchEl.focus(), 30);
+      return;
+    }
+
+    // Ratings & Format Splits
+    layout.appendChild(buildCompareRatingsPanel(debaterA, debaterB));
+
+    // Shared Topics
+    layout.appendChild(buildCompareTopicsPanel(debaterA, debaterB));
+
+    // Direct Shared-Room History (lazy-loaded)
+    const srCard = document.createElement("div");
+    srCard.className = "panel-card";
+    const srHeader = document.createElement("div");
+    srHeader.className = "panel-header";
+    const srTitle = document.createElement("h2");
+    srTitle.className = "panel-title";
+    srTitle.textContent = "Direct shared-room history";
+    srHeader.appendChild(srTitle);
+    srCard.appendChild(srHeader);
+
+    const srBody = document.createElement("div");
+    srBody.className = "shared-room-groups";
+    srCard.appendChild(srBody);
+    layout.appendChild(srCard);
+
+    dom.compareMount.appendChild(layout);
+    populateCompareSharedRooms(srBody, debaterA, debaterB);
+  }
+
   function renderFormatStats(debater) {
     const stats = debater.stats || {};
     const formats = debater.formats || [];
@@ -2268,10 +3661,15 @@
           <div id="profile-suits-mount"></div>
           <div id="profile-topics-mount"></div>
           <div id="profile-synergies-mount"></div>
+          <div id="profile-trajectory-mount"></div>
           ${renderTournamentHistory(debater)}
         </div>
       </div>
     `;
+
+    if (dom.compareProfileBtn) {
+      dom.compareProfileBtn.classList.toggle("hidden", String(debater.id || "").startsWith("demo-"));
+    }
 
     const suitsMount = document.getElementById("profile-suits-mount");
     if (suitsMount) suitsMount.replaceWith(buildSuitsSection(debater));
@@ -2289,6 +3687,16 @@
       }
     }
 
+    const trajectoryMount = document.getElementById("profile-trajectory-mount");
+    if (trajectoryMount) {
+      const trajPanel = buildCareerTrajectorySection(debater);
+      if (trajPanel) {
+        trajectoryMount.replaceWith(trajPanel);
+      } else {
+        trajectoryMount.remove();
+      }
+    }
+
     if (!String(debater.id || "").startsWith("demo-")) {
       ensureMotionDetailsLoaded()
         .then(() => refreshOpenTopicDrawers(debater))
@@ -2299,6 +3707,17 @@
   function updateView() {
     const hasQuery = Boolean(normalizeSearch(state.query));
     dom.searchClear.classList.toggle("hidden", !state.query);
+
+    if (state.compareA) {
+      dom.discoveryView.classList.add("hidden");
+      dom.searchResultsView.classList.add("hidden");
+      dom.profileView.classList.add("hidden");
+      if (dom.compareView) dom.compareView.classList.remove("hidden");
+      renderCompareView();
+      return;
+    }
+
+    if (dom.compareView) dom.compareView.classList.add("hidden");
 
     if (state.selectedDebater) {
       dom.discoveryView.classList.add("hidden");
@@ -2351,6 +3770,8 @@
   function openDebater(id, pushHash = true) {
     const found = findDebaterById(id);
     if (!found) return;
+    state.compareA = null;
+    state.compareB = null;
     state.selectedDebater = found;
     if (pushHash) {
       const targetHash = `#debater=${encodeURIComponent(id)}`;
@@ -2362,8 +3783,35 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  function openCompare(idA, idB = null, pushHash = true) {
+    const foundA = state.byId.get(idA) || null;
+    if (!foundA) return;
+    const foundB = idB && idB !== idA ? state.byId.get(idB) || null : null;
+    state.selectedDebater = null;
+    state.compareA = foundA;
+    state.compareB = foundB;
+    if (pushHash) {
+      const targetHash = foundB
+        ? `#compare=${encodeURIComponent(foundA.id)}&${encodeURIComponent(foundB.id)}`
+        : `#compare=${encodeURIComponent(foundA.id)}`;
+      if (window.location.hash !== targetHash) {
+        window.location.hash = targetHash;
+      }
+    }
+    updateView();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function swapCompareDebaters() {
+    if (!state.compareA || !state.compareB) return;
+    openCompare(state.compareB.id, state.compareA.id, true);
+  }
+
   function closeDebater(updateHash = true) {
     state.selectedDebater = null;
+    state.compareA = null;
+    state.compareB = null;
+    state.compareQuery = "";
     if (updateHash && window.location.hash) {
       history.pushState("", document.title, window.location.pathname + window.location.search);
     }
@@ -2372,17 +3820,34 @@
 
   function syncFromHash() {
     const hash = window.location.hash || "";
+    const cmpMatch = hash.match(/^#compare=([^&]+)(?:&([^&]+))?/);
+    if (cmpMatch) {
+      const idA = decodeURIComponent(cmpMatch[1]);
+      const idB = cmpMatch[2] ? decodeURIComponent(cmpMatch[2]) : null;
+      const foundA = state.byId.get(idA) || null;
+      if (foundA) {
+        state.selectedDebater = null;
+        state.compareA = foundA;
+        state.compareB = idB && idB !== idA ? state.byId.get(idB) || null : null;
+        updateView();
+        return;
+      }
+    }
     const match = hash.match(/^#debater=([^&]+)/);
     if (match) {
       const id = decodeURIComponent(match[1]);
       const found = findDebaterById(id);
       if (found) {
+        state.compareA = null;
+        state.compareB = null;
         state.selectedDebater = found;
         updateView();
         return;
       }
     }
     state.selectedDebater = null;
+    state.compareA = null;
+    state.compareB = null;
     updateView();
   }
 
@@ -2592,7 +4057,7 @@
 
     dom.searchInput.addEventListener("input", () => {
       state.query = dom.searchInput.value;
-      if (state.selectedDebater) {
+      if (state.selectedDebater || state.compareA) {
         closeDebater(true);
       } else {
         updateView();
@@ -2613,7 +4078,7 @@
         for (const p of dom.filterPills) {
           p.classList.toggle("active", p === pill);
         }
-        if (state.selectedDebater) {
+        if (state.selectedDebater || state.compareA) {
           closeDebater(true);
         } else {
           updateView();
@@ -2692,6 +4157,25 @@
     });
 
     dom.backBtn.addEventListener("click", () => closeDebater(true));
+    if (dom.compareProfileBtn) {
+      dom.compareProfileBtn.addEventListener("click", () => {
+        if (state.selectedDebater && !String(state.selectedDebater.id || "").startsWith("demo-")) {
+          openCompare(state.selectedDebater.id, null, true);
+        }
+      });
+    }
+    if (dom.compareBackBtn) {
+      dom.compareBackBtn.addEventListener("click", () => {
+        if (state.compareA) {
+          openDebater(state.compareA.id, true);
+        } else {
+          closeDebater(true);
+        }
+      });
+    }
+    if (dom.compareSwapBtn) {
+      dom.compareSwapBtn.addEventListener("click", swapCompareDebaters);
+    }
     dom.openMethodologyBtn.addEventListener("click", () => openModal(dom.methodologyModal));
     dom.footerMethodologyBtn.addEventListener("click", () => openModal(dom.methodologyModal));
     if (dom.openMissingTabBtn) {
@@ -2776,6 +4260,7 @@
       const genMs = data.generated_at ? Date.parse(data.generated_at) : Date.now();
       const refMs = Number.isFinite(genMs) ? genMs : Date.now();
       const refYear = new Date(refMs).getUTCFullYear();
+      state.refYear = refYear;
       state.legacyCutoffMs = refMs - 365 * 24 * 60 * 60 * 1000;
 
       state.debaters = (data.debaters || []).map((d) => {
@@ -2801,7 +4286,7 @@
       renderShowcaseSection();
       hideBanner();
 
-      const hasDeepHash = /^#debater=([^&]+)/.test(window.location.hash || "");
+      const hasDeepHash = /^#(debater|compare)=([^&]+)/.test(window.location.hash || "");
       if (state.isShowcaseMode || hasDeepHash) {
         unlockImmediately(null);
         syncFromHash();
