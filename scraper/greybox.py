@@ -25,6 +25,8 @@ _DEBATA_ID_RE = re.compile(r"debata_id=(\d+)")
 _KP_POSITIONS = frozenset({"A1", "A2", "A3", "N1", "N2", "N3"})
 _WHITESPACE_ALL_RE = re.compile(r"[\s\u00a0\u202f]+")
 _YEAR_4_RE = re.compile(r"(19\d{2}|20\d{2})")
+_BALLOT_MARGIN_RE = re.compile(r"\b(\d+:\d+)\b")
+_FORFEIT_MARKERS = ("kont", "forfeit", "bye", "neodehr", "walkover", "skreč", "skrec")
 
 
 @dataclass
@@ -216,6 +218,139 @@ def parse_tournament_debate_ids(page_html: str) -> Set[str]:
     return debate_ids
 
 
+def _is_forfeit_or_unplayed(raw_lower: str) -> bool:
+    if not raw_lower:
+        return True
+    return any(marker in raw_lower for marker in _FORFEIT_MARKERS)
+
+
+def parse_greybox_debater_result(raw_text: str) -> Tuple[Optional[float], str]:
+    """Parse debater-relative ?page=clovek.debaty result cell (tds[4]) into (result_float, result_label).
+
+    - 'vyhráli 3:0' / 'vyhráli 2:1' -> (1.0, 'W 3:0') / (1.0, 'W 2:1')
+    - 'prohráli 3:0' / 'prohráli 2:1' -> (0.0, 'L 3:0') / (0.0, 'L 2:1')
+    - 'remíza' -> (0.5, 'Draw')
+    - forfeits/kontumace/unplayed/unknown -> (None, '')
+    """
+    cleaned = _WHITESPACE_ALL_RE.sub(" ", str(raw_text or "")).strip()
+    low = cleaned.lower()
+    if _is_forfeit_or_unplayed(low):
+        return None, ""
+    if "remíz" in low or "remiz" in low:
+        return 0.5, "Draw"
+    margin_m = _BALLOT_MARGIN_RE.search(cleaned)
+    margin = margin_m.group(1) if margin_m else ""
+    if low.startswith("vyhr"):
+        return 1.0, (f"W {margin}" if margin else "W")
+    if low.startswith("prohr"):
+        return 0.0, (f"L {margin}" if margin else "L")
+    return None, ""
+
+
+def parse_tournament_motion_balance(
+    page_html: str,
+    *,
+    fmt: str = "KP",
+) -> Dict[str, Dict[str, Any]]:
+    """Parse full-field motion balance from ?page=turnaj&turnaj_id=<id> Table 2.
+
+    Deduplicates strictly 1 room per debata_id, counts draws ('remíza') as 0.5 each,
+    excludes forfeits/kontumace/unplayed rows, and keys by canonical SHA-256 motion_hash.
+    """
+    soup = BeautifulSoup(page_html, "html.parser")
+    mainbody = soup.find("div", id="mainbody") or soup
+
+    seen_debata_ids: Set[str] = set()
+    counts_by_hash: Dict[str, List[float]] = {}  # hash -> [rooms, prop_wins, opp_wins]
+
+    for tr in mainbody.find_all("tr"):
+        tds = tr.find_all("td")
+        if len(tds) < 6:
+            continue
+        debata_link = tds[5].find("a", href=True)
+        if not debata_link:
+            continue
+        d_match = _DEBATA_ID_RE.search(debata_link["href"])
+        if not d_match:
+            continue
+        debata_id = d_match.group(1)
+        if debata_id in seen_debata_ids:
+            continue
+        seen_debata_ids.add(debata_id)
+
+        raw_res = _WHITESPACE_ALL_RE.sub(" ", tds[4].get_text(" ", strip=True)).strip().lower()
+        if _is_forfeit_or_unplayed(raw_res):
+            continue
+        if "remíz" in raw_res or "remiz" in raw_res:
+            prop_inc, opp_inc = 0.5, 0.5
+        elif raw_res.startswith("aff"):
+            prop_inc, opp_inc = 1.0, 0.0
+        elif raw_res.startswith("neg"):
+            prop_inc, opp_inc = 0.0, 1.0
+        else:
+            continue
+
+        teze_link = tds[3].find("a")
+        if not teze_link:
+            continue
+        motion_text = str(teze_link.get("title") or "").strip() or teze_link.get_text(strip=True)
+        m_rec = make_motion_record(motion_text, "", source="greybox")
+        if m_rec is None:
+            continue
+
+        bucket = counts_by_hash.get(m_rec.motion_hash)
+        if bucket is None:
+            counts_by_hash[m_rec.motion_hash] = [1.0, prop_inc, opp_inc]
+        else:
+            bucket[0] += 1.0
+            bucket[1] += prop_inc
+            bucket[2] += opp_inc
+
+    return {
+        m_hash: {
+            "format": fmt,
+            "rooms": int(vals[0]),
+            "prop_wins": round(vals[1], 3),
+            "opp_wins": round(vals[2], 3),
+        }
+        for m_hash, vals in sorted(counts_by_hash.items())
+    }
+
+
+def populate_greybox_room_links(tournaments: Sequence[TournamentData]) -> None:
+    """Attach teammates (same side) and opponents (opposite side) in-place by grouping on room_id."""
+    for tournament in tournaments:
+        by_room: Dict[str, List[SpeechRecord]] = defaultdict(list)
+        for sp in tournament.speeches:
+            sp.teammates = []
+            sp.opponents = []
+            if sp.room_id:
+                by_room[sp.room_id].append(sp)
+
+        for room_speeches in by_room.values():
+            for sp in room_speeches:
+                if sp.side not in ("prop", "opp"):
+                    continue
+                self_id = sp.source_speaker_id or sp.speaker_name.strip()
+                tm_names: Set[str] = set()
+                op_names: Set[str] = set()
+                for other in room_speeches:
+                    if other.side not in ("prop", "opp"):
+                        continue
+                    other_id = other.source_speaker_id or other.speaker_name.strip()
+                    if other_id == self_id:
+                        continue
+                    other_name = other.speaker_name.strip()
+                    if not other_name:
+                        continue
+                    if other.side == sp.side:
+                        tm_names.add(other_name)
+                    else:
+                        op_names.add(other_name)
+                sp.teammates = sorted(tm_names)
+                sp.opponents = sorted(op_names)
+
+
 def parse_tournament_kidy_html(
     page_html: str,
     *,
@@ -350,6 +485,9 @@ def parse_clovek_debaty_speeches(
             continue
 
         date_str = tds[0].get_text(strip=True) or tournament.date
+        side = "prop" if role.startswith("A") else "opp"
+        res_val, res_label = parse_greybox_debater_result(tds[4].get_text(" ", strip=True))
+        room_id = f"gb:{debata_id}"
 
         motion_text = ""
         teze_link = tds[3].find("a")
@@ -381,6 +519,11 @@ def parse_clovek_debaty_speeches(
                     round_label=f"debata:{debata_id}",
                     source="greybox",
                     source_speaker_id=source_speaker_id,
+                    side=side,
+                    result=res_val,
+                    result_label=res_label,
+                    room_id=room_id,
+                    position=role,
                 ),
             )
         )
@@ -576,6 +719,7 @@ def scrape_greybox(
             turnaj_html = client.get_text(turnaj_url)
             if not turnaj_html:
                 continue
+            t_data.motion_balance = parse_tournament_motion_balance(turnaj_html, fmt=fmt)
             for debata_id in parse_tournament_debate_ids(turnaj_html):
                 debata_to_tournament[debata_id] = t_data
             if idx % 25 == 0 or idx == len(turnaj_items):
@@ -611,6 +755,8 @@ def scrape_greybox(
 
             if idx % 250 == 0:
                 logger.info("  Greybox speaker history progress: %d/%d speakers...", idx, len(speaker_ids))
+
+        populate_greybox_room_links(tournaments)
 
     # Lifetime career IB for ALL Greybox people (ADK + non-ADK) by summing ?page=lide&kdo=vsichni across all 24 seasons
     ib_sum_by_id: Dict[str, float] = defaultdict(float)
@@ -864,6 +1010,7 @@ def scrape_greybox_incremental(
                     turnaj_html = client.get_text(turnaj_url, skip_cache=refresh_active_season)
                     if not turnaj_html:
                         continue
+                    t_data.motion_balance = parse_tournament_motion_balance(turnaj_html, fmt=fmt)
                     for debata_id in parse_tournament_debate_ids(turnaj_html):
                         debata_to_tournament[debata_id] = t_data
 
@@ -893,6 +1040,8 @@ def scrape_greybox_incremental(
                             t_data.motions[speech.motion_id] = found_motions[speech.motion_id]
                     if warnings and linked_speeches:
                         linked_speeches[0][0].unlinked_motion_warnings.extend(warnings)
+
+                populate_greybox_room_links(list(fresh_tournaments_by_id.values()))
 
             for tid, t_data in fresh_tournaments_by_id.items():
                 tournaments_by_id[tid] = t_data

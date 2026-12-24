@@ -15,6 +15,7 @@ REQUIRED_FILES: Tuple[str, ...] = (
     "card_canvas.js",
     "data/debaters.json",
     "data/motion_tags.json",
+    "data/speeches.json",
     "CNAME",
 )
 

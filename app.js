@@ -3,10 +3,14 @@
 (function () {
   "use strict";
 
-  // TODO: Replace placeholder removalUrl / removalEmail with your real contact email or GitHub Issue URL.
+  const CONTACT_EMAIL = "krystofolsa@gmail.com";
+
   const SITE_CONFIG = {
     dataUrl: "./data/debaters.json",
-    removalUrl: "mailto:PLACEHOLDER-privacy@example.com?subject=Karticky%20Profile%20Removal%20Request",
+    speechesUrl: "./data/speeches.json",
+    motionTagsUrl: "./data/motion_tags.json",
+    submissionEmail: CONTACT_EMAIL,
+    removalEmail: CONTACT_EMAIL,
     maxSearchResults: 40,
     maxGateResults: 12,
     leaderboardLimit: 12,
@@ -15,6 +19,13 @@
     minTopicSpeeches: 3,
     minTopicWeight: 2.0,
   };
+
+  function buildMailtoHref(email, subject, body) {
+    const params = [];
+    if (subject) params.push(`subject=${encodeURIComponent(subject)}`);
+    if (body) params.push(`body=${encodeURIComponent(body)}`);
+    return `mailto:${email}${params.length ? "?" + params.join("&") : ""}`;
+  }
 
   const SHORT_TOPIC_LABELS = {
     "Economics": "Economics",
@@ -231,6 +242,12 @@
     debaters: [],
     byId: new Map(),
     demoById: new Map(SHOWCASE_MOCK_DEBATERS.map((d) => [d.id, d])),
+    speechesData: null,
+    motionTagsData: null,
+    motionDetailsStatus: "idle",
+    motionDetailsError: null,
+    motionDetailsPromise: null,
+    refYear: new Date().getUTCFullYear(),
     isShowcaseMode: new URLSearchParams(window.location.search).get("demo") === "showcase",
     isUnlocked: false,
     isRevealing: false,
@@ -243,6 +260,9 @@
     leaderboardPool: [],
     leaderboardShown: SITE_CONFIG.leaderboardLimit,
     selectedDebater: null,
+    compareA: null,
+    compareB: null,
+    compareQuery: "",
     uploadedImage: null,
     uploadedFilename: "",
   };
@@ -260,6 +280,7 @@
     packRevealCard: document.getElementById("pack-reveal-card"),
     packRevealCrestMount: document.getElementById("pack-reveal-crest-mount"),
     datasetMeta: document.getElementById("dataset-meta"),
+    datasetUpdated: document.getElementById("dataset-updated"),
     brandHome: document.getElementById("brand-home"),
     searchInput: document.getElementById("search-input"),
     searchClear: document.getElementById("search-clear"),
@@ -282,8 +303,22 @@
     profileView: document.getElementById("profile-view"),
     profileMount: document.getElementById("profile-mount"),
     backBtn: document.getElementById("back-btn"),
+    compareProfileBtn: document.getElementById("compare-profile-btn"),
     downloadCardBtn: document.getElementById("download-card-btn"),
+    compareView: document.getElementById("compare-view"),
+    compareMount: document.getElementById("compare-mount"),
+    compareBackBtn: document.getElementById("compare-back-btn"),
+    compareSwapBtn: document.getElementById("compare-swap-btn"),
     removalLink: document.getElementById("removal-link"),
+    openMissingTabBtn: document.getElementById("open-missing-tab-btn"),
+    footerMissingTabBtn: document.getElementById("footer-missing-tab-btn"),
+    missingTabModal: document.getElementById("missing-tab-modal"),
+    missingTabUrl: document.getElementById("missing-tab-url"),
+    missingTabFormat: document.getElementById("missing-tab-format"),
+    missingTabNotes: document.getElementById("missing-tab-notes"),
+    missingTabMailtoBtn: document.getElementById("missing-tab-mailto-btn"),
+    missingTabCopyBtn: document.getElementById("missing-tab-copy-btn"),
+    missingTabCopyStatus: document.getElementById("missing-tab-copy-status"),
     openMethodologyBtn: document.getElementById("open-methodology-btn"),
     footerMethodologyBtn: document.getElementById("footer-methodology-btn"),
     methodologyModal: document.getElementById("methodology-modal"),
@@ -317,6 +352,108 @@
 
   function hideBanner() {
     dom.statusBanner.classList.add("hidden");
+  }
+
+  function ensureMotionDetailsLoaded() {
+    if (state.motionDetailsStatus === "ready" && state.speechesData && state.motionTagsData) {
+      return Promise.resolve({
+        speeches: state.speechesData,
+        motionTags: state.motionTagsData,
+      });
+    }
+    if (state.motionDetailsPromise) {
+      return state.motionDetailsPromise;
+    }
+
+    state.motionDetailsStatus = "loading";
+    state.motionDetailsError = null;
+
+    state.motionDetailsPromise = Promise.all([
+      fetch(SITE_CONFIG.speechesUrl).then((resp) => {
+        if (!resp.ok) throw new Error(`HTTP ${resp.status} loading speeches`);
+        return resp.json();
+      }),
+      fetch(SITE_CONFIG.motionTagsUrl).then((resp) => {
+        if (!resp.ok) throw new Error(`HTTP ${resp.status} loading motion tags`);
+        return resp.json();
+      }),
+    ])
+      .then(([speechesJson, rawTagsJson]) => {
+        const tagsMap =
+          rawTagsJson &&
+          typeof rawTagsJson === "object" &&
+          rawTagsJson.motions &&
+          typeof rawTagsJson.motions === "object"
+            ? rawTagsJson.motions
+            : rawTagsJson || {};
+        state.speechesData = speechesJson || {};
+        state.motionTagsData = tagsMap;
+        state.motionDetailsStatus = "ready";
+        return { speeches: state.speechesData, motionTags: state.motionTagsData };
+      })
+      .catch((err) => {
+        state.motionDetailsStatus = "error";
+        state.motionDetailsError = err ? err.message : "Failed to load motion details";
+        state.motionDetailsPromise = null;
+        throw err;
+      });
+
+    return state.motionDetailsPromise;
+  }
+
+  function updateDatasetUpdatedLabel(isoStr) {
+    if (!dom.datasetUpdated) return;
+    if (!isoStr) {
+      dom.datasetUpdated.classList.add("hidden");
+      return;
+    }
+    const ms = Date.parse(isoStr);
+    if (!Number.isFinite(ms)) {
+      dom.datasetUpdated.classList.add("hidden");
+      return;
+    }
+    const dt = new Date(ms);
+    const shortFmt = new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "Europe/Prague",
+    }).format(dt);
+    const fullFmt = new Intl.DateTimeFormat("en-US", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "Europe/Prague",
+    }).format(dt);
+    dom.datasetUpdated.textContent = `Last updated ${shortFmt}`;
+    dom.datasetUpdated.title = `${fullFmt} Europe/Prague (${isoStr})`;
+    dom.datasetUpdated.classList.remove("hidden");
+  }
+
+  function getActiveRankDeltaKey() {
+    return (state.showLegacy ? "l_" : "a_") + state.activeFormat;
+  }
+
+  function createRankDeltaPill(delta) {
+    if (delta === "NEW") {
+      const pill = document.createElement("span");
+      pill.className = "rank-delta-pill delta-new tabular";
+      pill.textContent = "NEW";
+      pill.title = "New to this leaderboard this week";
+      pill.setAttribute("aria-label", "New to this leaderboard this week");
+      return pill;
+    }
+    if (typeof delta === "number" && Number.isFinite(delta) && delta !== 0) {
+      const pill = document.createElement("span");
+      const isUp = delta > 0;
+      const absVal = Math.abs(delta);
+      pill.className = `rank-delta-pill ${isUp ? "delta-up" : "delta-down"} tabular`;
+      pill.textContent = `${isUp ? "▲" : "▼"}${absVal}`;
+      const label = `${isUp ? "Up" : "Down"} ${absVal} spot${absVal === 1 ? "" : "s"} this week`;
+      pill.title = label;
+      pill.setAttribute("aria-label", label);
+      return pill;
+    }
+    return null;
   }
 
   function renderFormatPills(formats) {
@@ -562,6 +699,9 @@
     state.isUnlocked = false;
     state.isRevealing = false;
     state.selectedDebater = null;
+    state.compareA = null;
+    state.compareB = null;
+    state.compareQuery = "";
     state.query = "";
     state.gateQuery = "";
     if (dom.searchInput) dom.searchInput.value = "";
@@ -724,7 +864,7 @@
     return `<span class="row-stars star-kind-${starDisplay.kind} ${countClass}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${icons}</span>`;
   }
 
-  function renderDebaterRow(d) {
+  function createDebaterRowElement(d, { showRankDelta = false } = {}) {
     const tier = window.FifaCardRenderer.getTierKey(d.overall_rating);
     const ibTier = window.FifaCardRenderer.getIbTier(d);
     const starDisplay = window.FifaCardRenderer.getStarDisplay(d);
@@ -735,23 +875,67 @@
         ? `${totals.speeches} speeches · ${totals.replies} replies`
         : `${totals.speeches} speeches`;
 
-    return `
-      <button type="button" class="result-row" data-open-debater="${escapeHtml(d.id)}" data-stars="${starDisplay.kind}:${starDisplay.count}" data-ib-tier="${ibTier}">
-        <div class="result-left">
-          <span class="row-ovr tier-${tier} ib-border-${ibTier} ${d.overall_rating >= 100 ? "ovr-triple" : ""}">
-            ${rowStarsHtml}
-            <span class="row-ovr-val">${d.overall_rating}</span>
-          </span>
-          <div class="sample-meta">
-            <div class="result-name">${escapeHtml(d.display_name)}</div>
-            <div class="result-sub">${totals.tournaments} tournament${totals.tournaments === 1 ? "" : "s"} &middot; ${speechLabel}</div>
-          </div>
-        </div>
-        <div class="result-right">
-          <div class="format-pills">${renderFormatPills(d.formats)}</div>
-        </div>
-      </button>
-    `;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "result-row";
+    btn.setAttribute("data-open-debater", d.id);
+    btn.setAttribute("data-stars", `${starDisplay.kind}:${starDisplay.count}`);
+    btn.setAttribute("data-ib-tier", ibTier);
+
+    const left = document.createElement("div");
+    left.className = "result-left";
+
+    const ovr = document.createElement("span");
+    ovr.className = `row-ovr tier-${tier} ib-border-${ibTier}${d.overall_rating >= 100 ? " ovr-triple" : ""}`;
+    if (rowStarsHtml) {
+      ovr.innerHTML = rowStarsHtml;
+    }
+    const ovrVal = document.createElement("span");
+    ovrVal.className = "row-ovr-val";
+    ovrVal.textContent = String(d.overall_rating);
+    ovr.appendChild(ovrVal);
+    left.appendChild(ovr);
+
+    const meta = document.createElement("div");
+    meta.className = "sample-meta";
+
+    const nameRow = document.createElement("div");
+    nameRow.className = "result-name-row";
+
+    const nameEl = document.createElement("div");
+    nameEl.className = "result-name";
+    nameEl.textContent = d.display_name || "";
+    nameRow.appendChild(nameEl);
+
+    if (showRankDelta && d.rank_deltas && typeof d.rank_deltas === "object") {
+      const deltaKey = getActiveRankDeltaKey();
+      const deltaPill = createRankDeltaPill(d.rank_deltas[deltaKey]);
+      if (deltaPill) nameRow.appendChild(deltaPill);
+    }
+
+    const subEl = document.createElement("div");
+    subEl.className = "result-sub";
+    subEl.textContent = `${totals.tournaments} tournament${totals.tournaments === 1 ? "" : "s"} · ${speechLabel}`;
+
+    meta.appendChild(nameRow);
+    meta.appendChild(subEl);
+    left.appendChild(meta);
+
+    const right = document.createElement("div");
+    right.className = "result-right";
+    const pillsWrap = document.createElement("div");
+    pillsWrap.className = "format-pills";
+    for (const fmt of d.formats || []) {
+      const badge = document.createElement("span");
+      badge.className = `fmt-badge fmt-${fmt}`;
+      badge.textContent = fmt;
+      pillsWrap.appendChild(badge);
+    }
+    right.appendChild(pillsWrap);
+
+    btn.appendChild(left);
+    btn.appendChild(right);
+    return btn;
   }
 
   function updateLeaderboardFooter() {
@@ -799,13 +983,21 @@
       state.activeFormat === "ALL" ? "Top rated" : `Top rated · ${state.activeFormat}`;
 
     if (eligible.length === 0) {
-      dom.leaderboardList.innerHTML = `<div class="empty-state-box">No ${state.showLegacy ? "" : "active "}Gold or Silver crests found for ${escapeHtml(state.activeFormat)}.</div>`;
+      dom.leaderboardList.replaceChildren();
+      const empty = document.createElement("div");
+      empty.className = "empty-state-box";
+      empty.textContent = `No ${state.showLegacy ? "" : "active "}Gold or Silver crests found for ${state.activeFormat}.`;
+      dom.leaderboardList.appendChild(empty);
       updateLeaderboardFooter();
       return;
     }
 
     const slice = eligible.slice(0, state.leaderboardShown);
-    dom.leaderboardList.innerHTML = slice.map(renderDebaterRow).join("");
+    const frag = document.createDocumentFragment();
+    for (const d of slice) {
+      frag.appendChild(createDebaterRowElement(d, { showRankDelta: true }));
+    }
+    dom.leaderboardList.replaceChildren(frag);
     updateLeaderboardFooter();
   }
 
@@ -816,7 +1008,11 @@
     state.leaderboardShown = Math.min(total, prev + SITE_CONFIG.leaderboardStep);
     const nextSlice = state.leaderboardPool.slice(prev, state.leaderboardShown);
     if (nextSlice.length > 0) {
-      dom.leaderboardList.insertAdjacentHTML("beforeend", nextSlice.map(renderDebaterRow).join(""));
+      const frag = document.createDocumentFragment();
+      for (const d of nextSlice) {
+        frag.appendChild(createDebaterRowElement(d, { showRankDelta: true }));
+      }
+      dom.leaderboardList.appendChild(frag);
     }
     updateLeaderboardFooter();
   }
@@ -864,73 +1060,728 @@
     return scored.map((item) => item.d);
   }
 
-  function renderSuitsSection(debater) {
+  function formatSideLabel(side) {
+    if (!side) return "";
+    const s = String(side).trim();
+    const low = s.toLowerCase();
+    if (low === "prop" || low === "gov" || low === "aff") return "Prop";
+    if (low === "opp" || low === "neg") return "Opp";
+    if (low === "og" || low === "oo" || low === "cg" || low === "co") return low.toUpperCase();
+    return s;
+  }
+
+  function formatRoundLabel(roundLabel) {
+    if (!roundLabel) return "";
+    const s = String(roundLabel).trim();
+    if (s.startsWith("debata:")) {
+      return `Debata #${s.slice(7)}`;
+    }
+    return s;
+  }
+
+  function formatPValue(p) {
+    if (typeof p !== "number" || !Number.isFinite(p)) return "—";
+    if (p < 0.001) return "<0.001";
+    return p.toFixed(3);
+  }
+
+  function deltaToneClass(val) {
+    if (typeof val !== "number" || !Number.isFinite(val)) return "muted";
+    if (val > 0.005) return "pos";
+    if (val < -0.005) return "neg";
+    return "neutral";
+  }
+
+  function buildMotionBalancePill(bal) {
+    if (!bal || typeof bal !== "object" || !bal.n) return null;
+    const pill = document.createElement("span");
+    const isSkewed = typeof bal.p === "number" && Number.isFinite(bal.p) && bal.p < 0.05;
+    pill.className = `motion-pill balance-pill tabular${isSkewed ? " is-skewed" : ""}`;
+
+    if (bal.fmt === "BP") {
+      const qStr = typeof bal.q === "number" && Number.isFinite(bal.q) ? bal.q.toFixed(2) : "—";
+      pill.textContent = `Q=${qStr} · p=${formatPValue(bal.p)} · n=${bal.n}`;
+      if (bal.seats && typeof bal.seats === "object") {
+        const seatOrder = ["OG", "OO", "CG", "CO"];
+        const parts = [];
+        for (const seat of seatOrder) {
+          const entry = bal.seats[seat];
+          if (Array.isArray(entry) && entry[1] > 0) {
+            parts.push(`${seat} ${(entry[0] / entry[1]).toFixed(2)}`);
+          }
+        }
+        pill.title = parts.length
+          ? `Friedman Q across ${bal.n} rooms — avg pts: ${parts.join(" · ")}`
+          : `Friedman Q across ${bal.n} rooms`;
+      }
+      return pill;
+    }
+
+    const pw = typeof bal.pw === "number" ? bal.pw : 0;
+    const ow = typeof bal.ow === "number" ? bal.ow : 0;
+    const nEff = pw + ow > 0 ? pw + ow : bal.n;
+    const propPct = Math.round((pw / nEff) * 100);
+    const chiStr = typeof bal.chi2 === "number" && Number.isFinite(bal.chi2) ? bal.chi2.toFixed(2) : "—";
+    pill.textContent = `Prop ${propPct}% · χ²=${chiStr} · p=${formatPValue(bal.p)} · n=${bal.n}`;
+    const expPct = typeof bal.ep === "number" && Number.isFinite(bal.ep) ? Math.round(bal.ep * 100) : 50;
+    pill.title = `Prop ${pw}–${ow} Opp across ${bal.n} rooms (shrunk expected Prop ${expPct}%)`;
+    return pill;
+  }
+
+  function collectDebaterTopicSpeeches(debaterId, topic) {
+    const sp = state.speechesData;
+    const tags = state.motionTagsData;
+    if (!sp || !tags) return [];
+    const rows = (sp.by_debater && sp.by_debater[debaterId]) || [];
+    const tournaments = sp.tournaments || [];
+    const motions = sp.motions || [];
+    const untagged = sp.untagged_motions || {};
+    const balanceMap = sp.motion_balance || {};
+
+    const matched = [];
+    const wsdcBuckets = new Map();
+
+    function makeEntry(row, tag, isPrimary, mIdx, tIdx) {
+      const [
+        ,
+        ,
+        date,
+        fmt,
+        roundLabel,
+        side,
+        res,
+        resLabel,
+        score,
+        speakDelta,
+        winDelta,
+        combinedDelta,
+        roomId,
+        isReply,
+      ] = row;
+      const untaggedPair = untagged[String(mIdx)];
+      const motionText =
+        tag.motion_text || (Array.isArray(untaggedPair) ? untaggedPair[0] : "") || "Motion text unavailable";
+      const infoslide = String(
+        tag.infoslide || (Array.isArray(untaggedPair) ? untaggedPair[1] : "") || ""
+      ).trim();
+
+      return {
+        role: isPrimary ? "Primary" : "Secondary",
+        primaryTopic: tag.primary_topic || null,
+        secondaryTopic: tag.secondary_topic || null,
+        motionText,
+        infoslide,
+        tournamentName: tournaments[tIdx] || "Unknown tournament",
+        date: date || "",
+        fmt: fmt || "",
+        roundLabel: roundLabel || "",
+        side: side || "",
+        res: typeof res === "number" && Number.isFinite(res) ? res : null,
+        resLabel: resLabel || "",
+        score: typeof score === "number" && Number.isFinite(score) ? score : null,
+        replyScore: null,
+        hasReply: false,
+        isReplyOnly: Boolean(isReply),
+        speakDelta: typeof speakDelta === "number" && Number.isFinite(speakDelta) ? speakDelta : null,
+        winDelta: typeof winDelta === "number" && Number.isFinite(winDelta) ? winDelta : null,
+        combinedDelta:
+          typeof combinedDelta === "number" && Number.isFinite(combinedDelta) ? combinedDelta : null,
+        roomId: roomId || null,
+        balance: balanceMap[String(mIdx)] || null,
+      };
+    }
+
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length < 14) continue;
+      const mIdx = row[0];
+      const tIdx = row[1];
+      const fmt = row[3] || "";
+      const roundLabel = row[4] || "";
+      const isReply = Boolean(row[13]);
+
+      if (mIdx == null) continue;
+      const hash = motions[mIdx];
+      const tag = hash ? tags[hash] : null;
+      if (!tag) continue;
+
+      const isPrimary = tag.primary_topic === topic;
+      const isSecondary = tag.secondary_topic === topic;
+      if (!isPrimary && !isSecondary) continue;
+
+      const entry = makeEntry(row, tag, isPrimary, mIdx, tIdx);
+      if (fmt === "WSDC" && roundLabel) {
+        const key = `${tIdx}|${roundLabel}|${mIdx}`;
+        let bucket = wsdcBuckets.get(key);
+        if (!bucket) {
+          bucket = { subs: [], reps: [] };
+          wsdcBuckets.set(key, bucket);
+        }
+        if (isReply) bucket.reps.push(entry);
+        else bucket.subs.push(entry);
+      } else {
+        matched.push(entry);
+      }
+    }
+
+    // Mirror backend _collapse_wsdc_round_observations: same-round WSDC substantive + reply = 1 round card
+    for (const bucket of wsdcBuckets.values()) {
+      if (bucket.subs.length > 0 && bucket.reps.length > 0) {
+        const sub = bucket.subs[0];
+        const rep = bucket.reps[0];
+        const subScores = bucket.subs.map((e) => e.score).filter((v) => v != null);
+        const repScores = bucket.reps.map((e) => e.score).filter((v) => v != null);
+        const avgSub = subScores.length ? subScores.reduce((a, b) => a + b, 0) / subScores.length : null;
+        const avgRep = repScores.length ? repScores.reduce((a, b) => a + b, 0) / repScores.length : null;
+
+        matched.push(
+          Object.assign({}, sub, {
+            score: avgSub,
+            replyScore: avgRep,
+            hasReply: true,
+            isReplyOnly: false,
+            side: sub.side || rep.side,
+            res: sub.res != null ? sub.res : rep.res,
+            resLabel: sub.resLabel || rep.resLabel,
+            speakDelta: sub.speakDelta != null ? sub.speakDelta : rep.speakDelta,
+            winDelta: sub.winDelta != null ? sub.winDelta : rep.winDelta,
+            combinedDelta: sub.combinedDelta != null ? sub.combinedDelta : rep.combinedDelta,
+            roomId: sub.roomId || rep.roomId,
+          })
+        );
+      } else {
+        for (const e of bucket.subs) matched.push(e);
+        for (const e of bucket.reps) matched.push(e);
+      }
+    }
+
+    matched.sort((a, b) => {
+      if (a.date !== b.date) return b.date.localeCompare(a.date);
+      if (a.tournamentName !== b.tournamentName) {
+        return a.tournamentName.localeCompare(b.tournamentName, "cs");
+      }
+      if (a.roundLabel !== b.roundLabel) return b.roundLabel.localeCompare(a.roundLabel);
+      return (a.isReplyOnly ? 1 : 0) - (b.isReplyOnly ? 1 : 0);
+    });
+    return matched;
+  }
+
+  function buildMotionRoundCard(entry, activeTopic) {
+    const card = document.createElement("article");
+    card.className = "motion-round-card";
+
+    // Row 1: Match role + both topic tags
+    const headerRow = document.createElement("div");
+    headerRow.className = "motion-card-tags";
+
+    const rolePill = document.createElement("span");
+    rolePill.className = `motion-role-pill ${entry.role === "Primary" ? "role-primary" : "role-secondary"}`;
+    rolePill.textContent = entry.role === "Primary" ? "Primary" : "Secondary · 0.5×";
+    headerRow.appendChild(rolePill);
+
+    if (entry.primaryTopic) {
+      const pChip = document.createElement("span");
+      pChip.className = `motion-topic-chip${entry.primaryTopic === activeTopic ? " is-current" : ""}`;
+      pChip.textContent = entry.primaryTopic;
+      pChip.title = "Primary topic";
+      headerRow.appendChild(pChip);
+    }
+    if (entry.secondaryTopic) {
+      const sChip = document.createElement("span");
+      sChip.className = `motion-topic-chip is-secondary-tag${entry.secondaryTopic === activeTopic ? " is-current" : ""}`;
+      sChip.textContent = entry.secondaryTopic;
+      sChip.title = "Secondary topic";
+      headerRow.appendChild(sChip);
+    }
+    card.appendChild(headerRow);
+
+    // Row 2: Motion text (safe textContent)
+    const motionEl = document.createElement("p");
+    motionEl.className = "motion-text";
+    motionEl.textContent = entry.motionText;
+    card.appendChild(motionEl);
+
+    // Optional collapsible Infoslide
+    if (entry.infoslide) {
+      const infoWrap = document.createElement("div");
+      infoWrap.className = "infoslide-wrap";
+
+      const infoBtn = document.createElement("button");
+      infoBtn.type = "button";
+      infoBtn.className = "infoslide-toggle";
+      infoBtn.setAttribute("aria-expanded", "false");
+      infoBtn.textContent = "Infoslide ▸";
+
+      const infoBody = document.createElement("div");
+      infoBody.className = "infoslide-body hidden";
+      infoBody.textContent = entry.infoslide;
+
+      infoBtn.addEventListener("click", () => {
+        const expanded = infoBtn.getAttribute("aria-expanded") === "true";
+        infoBtn.setAttribute("aria-expanded", String(!expanded));
+        infoBtn.textContent = expanded ? "Infoslide ▸" : "Infoslide ▾";
+        infoBody.classList.toggle("hidden", expanded);
+      });
+
+      infoWrap.appendChild(infoBtn);
+      infoWrap.appendChild(infoBody);
+      card.appendChild(infoWrap);
+    }
+
+    // Row 3: Tournament, date, format, round
+    const metaRow = document.createElement("div");
+    metaRow.className = "motion-meta-row";
+
+    if (entry.fmt) {
+      const fmtBadge = document.createElement("span");
+      fmtBadge.className = `fmt-badge fmt-${entry.fmt}`;
+      fmtBadge.textContent = entry.fmt;
+      metaRow.appendChild(fmtBadge);
+    }
+    if (entry.hasReply) {
+      const replyBadge = document.createElement("span");
+      replyBadge.className = "motion-reply-badge";
+      replyBadge.textContent = "+ Reply";
+      replyBadge.title = "Substantive (1.0×) and Reply (0.5×) collapsed into 1 round observation";
+      metaRow.appendChild(replyBadge);
+    } else if (entry.isReplyOnly) {
+      const replyBadge = document.createElement("span");
+      replyBadge.className = "motion-reply-badge";
+      replyBadge.textContent = "Reply";
+      metaRow.appendChild(replyBadge);
+    }
+
+    const tournEl = document.createElement("span");
+    tournEl.className = "motion-meta-tourn";
+    tournEl.textContent = entry.tournamentName;
+    metaRow.appendChild(tournEl);
+
+    if (entry.date) {
+      const dateEl = document.createElement("span");
+      dateEl.className = "motion-meta-sep tabular";
+      dateEl.textContent = entry.date;
+      metaRow.appendChild(dateEl);
+    }
+
+    const formattedRound = formatRoundLabel(entry.roundLabel);
+    if (formattedRound) {
+      const roundEl = document.createElement("span");
+      roundEl.className = "motion-meta-sep tabular";
+      roundEl.textContent = formattedRound;
+      metaRow.appendChild(roundEl);
+    }
+
+    card.appendChild(metaRow);
+
+    // Row 4: Side, Result, Motion Balance pills
+    const pillsRow = document.createElement("div");
+    pillsRow.className = "motion-pills-row";
+
+    const sideText = formatSideLabel(entry.side);
+    if (sideText) {
+      const sidePill = document.createElement("span");
+      sidePill.className = "motion-pill side-pill tabular";
+      sidePill.textContent = sideText;
+      pillsRow.appendChild(sidePill);
+    }
+
+    const resultText =
+      entry.resLabel ||
+      (entry.res != null ? (entry.res >= 0.99 ? "Win" : entry.res <= 0.01 ? "Loss" : "Draw") : "");
+    if (resultText) {
+      const resPill = document.createElement("span");
+      let resClass = "res-draw";
+      if (entry.res != null) {
+        if (entry.res >= 0.66) resClass = "res-win";
+        else if (entry.res <= 0.34) resClass = "res-loss";
+      } else if (/^W\b|^1st|^2nd/i.test(resultText)) {
+        resClass = "res-win";
+      } else if (/^L\b|^3rd|^4th/i.test(resultText)) {
+        resClass = "res-loss";
+      }
+      resPill.className = `motion-pill result-pill ${resClass} tabular`;
+      resPill.textContent = resultText;
+      pillsRow.appendChild(resPill);
+    }
+
+    const balancePill = buildMotionBalancePill(entry.balance);
+    if (balancePill) {
+      pillsRow.appendChild(balancePill);
+    }
+
+    if (pillsRow.childNodes.length > 0) {
+      card.appendChild(pillsRow);
+    }
+
+    // Row 5: Tabular metrics strip (Score, Speaks Δ, Win Δ, Combined Δ)
+    const metricsStrip = document.createElement("div");
+    metricsStrip.className = "motion-metrics-strip tabular";
+
+    let scoreText = "—";
+    let scoreTitle = "";
+    if (entry.hasReply) {
+      const subPart = entry.score != null ? entry.score.toFixed(1) : "—";
+      const repPart = entry.replyScore != null ? entry.replyScore.toFixed(1) : "—";
+      scoreText = `${subPart} · RP ${repPart}`;
+      scoreTitle = `Substantive ${subPart} (1.0×) + Reply ${repPart} (0.5×) collapsed into 1 round observation`;
+    } else if (entry.isReplyOnly) {
+      scoreText = entry.score != null ? `RP ${entry.score.toFixed(1)}` : "—";
+    } else if (entry.score != null) {
+      scoreText = entry.score.toFixed(1);
+    }
+
+    const metricItems = [
+      {
+        label: "Score",
+        value: scoreText,
+        title: scoreTitle,
+        tone: entry.score != null || entry.replyScore != null ? "neutral" : "muted",
+        strong: false,
+      },
+      {
+        label: "Speaks Δ",
+        value: entry.speakDelta != null ? `${formatSigned(entry.speakDelta, 2)}σ` : "—",
+        title: "",
+        tone: deltaToneClass(entry.speakDelta),
+        strong: false,
+      },
+      {
+        label: "Win Δ",
+        value: entry.winDelta != null ? `${formatSigned(entry.winDelta, 2)}σ` : "—",
+        title: "",
+        tone: deltaToneClass(entry.winDelta),
+        strong: false,
+      },
+      {
+        label: "Combined Δ",
+        value: entry.combinedDelta != null ? `${formatSigned(entry.combinedDelta, 2)}σ` : "—",
+        title: "",
+        tone: deltaToneClass(entry.combinedDelta),
+        strong: true,
+      },
+    ];
+
+    for (const m of metricItems) {
+      const cell = document.createElement("div");
+      cell.className = `motion-metric-cell${m.strong ? " is-combined" : ""}`;
+      if (m.title) cell.title = m.title;
+
+      const lbl = document.createElement("span");
+      lbl.className = "motion-metric-lbl";
+      lbl.textContent = m.label;
+
+      const val = document.createElement("span");
+      val.className = `motion-metric-val tone-${m.tone}`;
+      val.textContent = m.value;
+
+      cell.appendChild(lbl);
+      cell.appendChild(val);
+      metricsStrip.appendChild(cell);
+    }
+
+    card.appendChild(metricsStrip);
+    return card;
+  }
+
+  function populateTopicDrawer(drawer, debater, topic) {
+    drawer.replaceChildren();
+
+    if (!debater || String(debater.id || "").startsWith("demo-")) {
+      const msg = document.createElement("div");
+      msg.className = "topic-drawer-state";
+      msg.textContent = "Motion drill-down is unavailable for showcase mock profiles.";
+      drawer.appendChild(msg);
+      return;
+    }
+
+    if (state.motionDetailsStatus === "idle" || state.motionDetailsStatus === "loading") {
+      const loading = document.createElement("div");
+      loading.className = "topic-drawer-state";
+      loading.textContent = "Loading motion details...";
+      drawer.appendChild(loading);
+      ensureMotionDetailsLoaded()
+        .then(() => refreshOpenTopicDrawers(debater))
+        .catch(() => refreshOpenTopicDrawers(debater));
+      return;
+    }
+
+    if (state.motionDetailsStatus === "error") {
+      const errBox = document.createElement("div");
+      errBox.className = "topic-drawer-state is-error";
+      const errText = document.createElement("span");
+      errText.textContent = `Could not load motion details (${state.motionDetailsError || "network error"}).`;
+      const retryBtn = document.createElement("button");
+      retryBtn.type = "button";
+      retryBtn.className = "btn-secondary topic-retry-btn";
+      retryBtn.textContent = "Retry";
+      retryBtn.addEventListener("click", () => {
+        populateTopicDrawer(drawer, debater, topic);
+        ensureMotionDetailsLoaded()
+          .then(() => refreshOpenTopicDrawers(debater))
+          .catch(() => refreshOpenTopicDrawers(debater));
+      });
+      errBox.appendChild(errText);
+      errBox.appendChild(retryBtn);
+      drawer.appendChild(errBox);
+      return;
+    }
+
+    const entries = collectDebaterTopicSpeeches(debater.id, topic);
+    if (entries.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "topic-drawer-state";
+      empty.textContent = "No individual motion records available for this topic.";
+      drawer.appendChild(empty);
+      return;
+    }
+
+    const primaryCount = entries.filter((e) => e.role === "Primary").length;
+    const secondaryCount = entries.length - primaryCount;
+    const pairedReplyCount = entries.filter((e) => e.hasReply).length;
+
+    const summary = document.createElement("div");
+    summary.className = "topic-drawer-summary tabular";
+    const parts = [`${entries.length} round${entries.length === 1 ? "" : "s"}`];
+    if (primaryCount > 0) parts.push(`${primaryCount} primary`);
+    if (secondaryCount > 0) parts.push(`${secondaryCount} secondary`);
+    if (pairedReplyCount > 0) parts.push(`${pairedReplyCount} incl. reply`);
+    summary.textContent = parts.join(" · ");
+    drawer.appendChild(summary);
+
+    const list = document.createElement("div");
+    list.className = "motion-round-list";
+    for (const entry of entries) {
+      list.appendChild(buildMotionRoundCard(entry, topic));
+    }
+    drawer.appendChild(list);
+  }
+
+  function refreshOpenTopicDrawers(debater) {
+    if (!state.selectedDebater || !debater || state.selectedDebater.id !== debater.id) return;
+    const openItems = dom.profileMount.querySelectorAll(".topic-accordion-item.is-open");
+    for (const item of openItems) {
+      const topic = item.getAttribute("data-topic");
+      const drawer = item.querySelector(".topic-drawer");
+      if (topic && drawer) {
+        populateTopicDrawer(drawer, debater, topic);
+      }
+    }
+  }
+
+  function setTopicAccordionExpanded(item, debater, expand) {
+    const btn = item.querySelector(".topic-bar-btn");
+    const drawer = item.querySelector(".topic-drawer");
+    const topic = item.getAttribute("data-topic");
+    if (!btn || !drawer || !topic) return;
+
+    item.classList.toggle("is-open", expand);
+    btn.setAttribute("aria-expanded", String(expand));
+    drawer.classList.toggle("hidden", !expand);
+    if (expand) {
+      populateTopicDrawer(drawer, debater, topic);
+    }
+  }
+
+  function jumpToTopicBreakdown(topic, debater) {
+    const items = dom.profileMount.querySelectorAll(".topic-accordion-item");
+    let target = null;
+    for (const item of items) {
+      if (item.getAttribute("data-topic") === topic) {
+        target = item;
+        break;
+      }
+    }
+    if (!target) return;
+
+    setTopicAccordionExpanded(target, debater, true);
+    target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    target.classList.remove("is-highlighted");
+    void target.offsetWidth;
+    target.classList.add("is-highlighted");
+    setTimeout(() => target.classList.remove("is-highlighted"), 1400);
+  }
+
+  function buildConsistencyFooterRow({ label, score, variance, subText, titleText }) {
+    const hasScore = typeof score === "number" && Number.isFinite(score);
+    const row = document.createElement("div");
+    row.className = "panel-consistency-row";
+    if (titleText) row.title = titleText;
+
+    const left = document.createElement("div");
+    left.className = "panel-consistency-info";
+
+    const lblEl = document.createElement("span");
+    lblEl.className = "panel-consistency-lbl";
+    lblEl.textContent = label;
+    left.appendChild(lblEl);
+
+    if (subText) {
+      const subEl = document.createElement("span");
+      subEl.className = "panel-consistency-sub tabular";
+      subEl.textContent = subText;
+      left.appendChild(subEl);
+    }
+
+    const valEl = document.createElement("span");
+    const tone = !hasScore
+      ? " is-missing"
+      : score >= 85
+      ? " cons-high"
+      : score < 65
+      ? " cons-low"
+      : "";
+    valEl.className = `panel-consistency-val tabular${tone}`;
+    valEl.textContent = hasScore ? String(score) : "—";
+
+    row.appendChild(left);
+    row.appendChild(valEl);
+    return row;
+  }
+
+  function buildSuitsSection(debater) {
     const topicStats = debater.topic_stats || {};
     const strong = debater.strong_suits || [];
     const weak = debater.weak_suits || [];
 
-    function renderSuitBadge(topic, kind) {
+    const card = document.createElement("div");
+    card.className = "panel-card";
+
+    const header = document.createElement("div");
+    header.className = "panel-header";
+    const title = document.createElement("h2");
+    title.className = "panel-title";
+    title.textContent = "Topic suits";
+    header.appendChild(title);
+    card.appendChild(header);
+
+    const grid = document.createElement("div");
+    grid.className = "suits-grid";
+
+    function buildSuitBadge(topic, kind) {
       const st = topicStats[topic] || {};
       const n = st.speeches_count || 0;
       const delta = typeof st.adjusted_delta === "number" ? st.adjusted_delta : 0;
       const isLowSample = n < SITE_CONFIG.lowSampleThreshold;
       const deltaClass = delta >= 0 ? "pos" : "neg";
 
-      return `
-        <div class="suit-badge ${kind} ${isLowSample ? "low-sample" : ""}" title="${escapeHtml(topic)} (effective weight: ${st.effective_weight ?? n})">
-          <span class="suit-topic-name">
-            <span class="topic-full">${escapeHtml(topic)}</span>
-            <span class="topic-short">${escapeHtml(shortTopic(topic))}</span>
-          </span>
-          <span class="suit-metrics">
-            <span class="suit-n">n = ${n}</span>
-            <span class="suit-delta ${deltaClass}">${formatSigned(delta, 2)}&sigma;</span>
-            ${isLowSample ? `<span class="low-sample-tag" title="Fewer than 5 tagged debates">Low sample</span>` : ""}
-          </span>
-        </div>
-      `;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `suit-badge suit-badge-btn ${kind}${isLowSample ? " low-sample" : ""}`;
+      btn.title = `Inspect ${topic} motions (effective weight: ${st.effective_weight ?? n})`;
+      btn.addEventListener("click", () => jumpToTopicBreakdown(topic, debater));
+
+      const nameWrap = document.createElement("span");
+      nameWrap.className = "suit-topic-name";
+      const fullSpan = document.createElement("span");
+      fullSpan.className = "topic-full";
+      fullSpan.textContent = topic;
+      const shortSpan = document.createElement("span");
+      shortSpan.className = "topic-short";
+      shortSpan.textContent = shortTopic(topic);
+      nameWrap.appendChild(fullSpan);
+      nameWrap.appendChild(shortSpan);
+
+      const metrics = document.createElement("span");
+      metrics.className = "suit-metrics";
+
+      const nEl = document.createElement("span");
+      nEl.className = "suit-n";
+      nEl.textContent = `n = ${n}`;
+      metrics.appendChild(nEl);
+
+      const deltaEl = document.createElement("span");
+      deltaEl.className = `suit-delta ${deltaClass}`;
+      deltaEl.textContent = `${formatSigned(delta, 2)}σ`;
+      metrics.appendChild(deltaEl);
+
+      if (isLowSample) {
+        const lowTag = document.createElement("span");
+        lowTag.className = "low-sample-tag";
+        lowTag.title = "Fewer than 5 tagged debates";
+        lowTag.textContent = "Low sample";
+        metrics.appendChild(lowTag);
+      }
+
+      btn.appendChild(nameWrap);
+      btn.appendChild(metrics);
+      return btn;
     }
 
-    const strongHtml =
-      strong.length > 0
-        ? strong.map((t) => renderSuitBadge(t, "strong")).join("")
-        : `<p class="suit-empty">Not enough tagged rounds yet</p>`;
+    function buildSuitColumn(headingText, kind, list) {
+      const box = document.createElement("div");
+      box.className = "suit-box";
+      const h3 = document.createElement("h3");
+      h3.className = `suit-box-title ${kind}`;
+      h3.textContent = headingText;
+      box.appendChild(h3);
 
-    const weakHtml =
-      weak.length > 0
-        ? weak.map((t) => renderSuitBadge(t, "weak")).join("")
-        : `<p class="suit-empty">Not enough tagged rounds yet</p>`;
+      const listEl = document.createElement("div");
+      listEl.className = "suit-list";
+      if (list.length > 0) {
+        for (const t of list) {
+          listEl.appendChild(buildSuitBadge(t, kind));
+        }
+      } else {
+        const empty = document.createElement("p");
+        empty.className = "suit-empty";
+        empty.textContent = "Not enough tagged rounds yet";
+        listEl.appendChild(empty);
+      }
+      box.appendChild(listEl);
+      return box;
+    }
 
-    return `
-      <div class="panel-card">
-        <div class="panel-header">
-          <h2 class="panel-title">Topic suits</h2>
-        </div>
-        <div class="suits-grid">
-          <div class="suit-box">
-            <h3 class="suit-box-title strong">Strongest Topics</h3>
-            <div class="suit-list">${strongHtml}</div>
-          </div>
-          <div class="suit-box">
-            <h3 class="suit-box-title weak">Lowest Delta</h3>
-            <div class="suit-list">${weakHtml}</div>
-          </div>
-        </div>
-      </div>
-    `;
+    grid.appendChild(buildSuitColumn("Strongest Topics", "strong", strong));
+    grid.appendChild(buildSuitColumn("Lowest Delta", "weak", weak));
+    card.appendChild(grid);
+
+    const hasTopicCons =
+      typeof debater.topic_consistency === "number" && Number.isFinite(debater.topic_consistency);
+    const topicConsSub =
+      hasTopicCons && typeof debater.topic_variance === "number" && Number.isFinite(debater.topic_variance)
+        ? `±${debater.topic_variance.toFixed(2)}σ across ${debater.topic_consistency_topics || 0} qualifying topics`
+        : "Requires 3+ qualifying topics";
+    const topicConsTitle = hasTopicCons
+      ? `Cross-topic consistency (40–99, higher = steadier across topics). Empirical-Bayes-shrunk spread of ±${Number(debater.topic_variance || 0).toFixed(3)}σ across ${debater.topic_consistency_topics || 0} qualifying topics. Does not affect overall shield rating.`
+      : "Requires at least 3 qualifying topics (n ≥ 3 each). Does not affect overall shield rating.";
+
+    card.appendChild(
+      buildConsistencyFooterRow({
+        label: "Topic consistency",
+        score: debater.topic_consistency,
+        variance: debater.topic_variance,
+        subText: topicConsSub,
+        titleText: topicConsTitle,
+      })
+    );
+    return card;
   }
 
-  function renderTopicBreakdown(debater) {
+  function buildTopicBreakdownSection(debater) {
     const entries = Object.entries(debater.topic_stats || {});
+    const card = document.createElement("div");
+    card.className = "panel-card";
+
+    const header = document.createElement("div");
+    header.className = "panel-header";
+    const title = document.createElement("h2");
+    title.className = "panel-title";
+    title.textContent = "Topic breakdown";
+    header.appendChild(title);
+
+    if (entries.length > 0) {
+      const hint = document.createElement("span");
+      hint.className = "panel-hint";
+      hint.textContent = "Click any topic to inspect motions";
+      header.appendChild(hint);
+    }
+    card.appendChild(header);
+
     if (entries.length === 0) {
-      return `
-        <div class="panel-card">
-          <div class="panel-header">
-            <h2 class="panel-title">Topic Breakdown</h2>
-          </div>
-          <p class="suit-empty">Not enough tagged rounds yet</p>
-        </div>
-      `;
+      const empty = document.createElement("p");
+      empty.className = "suit-empty";
+      empty.textContent = "Not enough tagged rounds yet";
+      card.appendChild(empty);
+      return card;
     }
 
     entries.sort((a, b) => {
@@ -944,47 +1795,1891 @@
       ...entries.map(([, st]) => Math.abs(st.adjusted_delta || 0))
     );
 
-    const rowsHtml = entries
-      .map(([topic, st]) => {
-        const adj = st.adjusted_delta || 0;
-        const n = st.speeches_count || 0;
-        const w = st.effective_weight || 0;
-        const qualifies =
-          topic !== "Other" &&
-          n >= SITE_CONFIG.minTopicSpeeches &&
-          w >= SITE_CONFIG.minTopicWeight;
-        const widthPct = Math.min(50, (Math.abs(adj) / maxAbs) * 48);
-        const dir = adj >= 0 ? "pos" : "neg";
+    const barsWrap = document.createElement("div");
+    barsWrap.className = "topic-bars";
 
-        return `
-          <div class="topic-bar-row ${qualifies ? "" : "muted"}" title="${escapeHtml(topic)}: avg z ${formatSigned(st.avg_z, 2)}σ, effective weight ${w}">
-            <div class="topic-bar-label">
-              <span class="topic-bar-label-text">
-                <span class="topic-full">${escapeHtml(topic)}</span>
-                <span class="topic-short">${escapeHtml(shortTopic(topic))}</span>
-              </span>
-            </div>
-            <div class="topic-bar-track" aria-hidden="true">
-              <div class="topic-bar-center"></div>
-              <div class="topic-bar-fill ${dir}" style="width: ${widthPct.toFixed(1)}%"></div>
-            </div>
-            <div class="topic-bar-vals">
-              <span>n=${n}</span>
-              <span class="topic-bar-delta ${dir}">${formatSigned(adj, 2)}&sigma;</span>
-            </div>
-          </div>
-        `;
+    entries.forEach(([topic, st], idx) => {
+      const adj = st.adjusted_delta || 0;
+      const n = st.speeches_count || 0;
+      const w = st.effective_weight || 0;
+      const qualifies =
+        topic !== "Other" &&
+        n >= SITE_CONFIG.minTopicSpeeches &&
+        w >= SITE_CONFIG.minTopicWeight;
+      const widthPct = Math.min(50, (Math.abs(adj) / maxAbs) * 48);
+      const dir = adj >= 0 ? "pos" : "neg";
+      const drawerId = `topic-drawer-${idx}`;
+
+      const item = document.createElement("div");
+      item.className = "topic-accordion-item";
+      item.setAttribute("data-topic", topic);
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `topic-bar-row topic-bar-btn${qualifies ? "" : " muted"}`;
+      btn.setAttribute("aria-expanded", "false");
+      btn.setAttribute("aria-controls", drawerId);
+      btn.title = `${topic}: avg delta ${formatSigned(st.avg_z, 2)}σ, effective weight ${w} — click to inspect motions`;
+
+      const labelWrap = document.createElement("span");
+      labelWrap.className = "topic-bar-label";
+
+      const chev = document.createElement("span");
+      chev.className = "topic-chevron";
+      chev.setAttribute("aria-hidden", "true");
+      chev.textContent = "▸";
+
+      const labelText = document.createElement("span");
+      labelText.className = "topic-bar-label-text";
+      const fullSpan = document.createElement("span");
+      fullSpan.className = "topic-full";
+      fullSpan.textContent = topic;
+      const shortSpan = document.createElement("span");
+      shortSpan.className = "topic-short";
+      shortSpan.textContent = shortTopic(topic);
+      labelText.appendChild(fullSpan);
+      labelText.appendChild(shortSpan);
+
+      labelWrap.appendChild(chev);
+      labelWrap.appendChild(labelText);
+
+      const track = document.createElement("span");
+      track.className = "topic-bar-track";
+      track.setAttribute("aria-hidden", "true");
+      const center = document.createElement("span");
+      center.className = "topic-bar-center";
+      const fill = document.createElement("span");
+      fill.className = `topic-bar-fill ${dir}`;
+      fill.style.width = `${widthPct.toFixed(1)}%`;
+      track.appendChild(center);
+      track.appendChild(fill);
+
+      const vals = document.createElement("span");
+      vals.className = "topic-bar-vals";
+      const nSpan = document.createElement("span");
+      nSpan.textContent = `n=${n}`;
+      const deltaSpan = document.createElement("span");
+      deltaSpan.className = `topic-bar-delta ${dir}`;
+      deltaSpan.textContent = `${formatSigned(adj, 2)}σ`;
+      vals.appendChild(nSpan);
+      vals.appendChild(deltaSpan);
+
+      btn.appendChild(labelWrap);
+      btn.appendChild(track);
+      btn.appendChild(vals);
+
+      const drawer = document.createElement("div");
+      drawer.id = drawerId;
+      drawer.className = "topic-drawer hidden";
+      drawer.setAttribute("role", "region");
+      drawer.setAttribute("aria-label", `${topic} motions`);
+
+      btn.addEventListener("click", () => {
+        const isOpen = item.classList.contains("is-open");
+        setTopicAccordionExpanded(item, debater, !isOpen);
+      });
+
+      item.appendChild(btn);
+      item.appendChild(drawer);
+      barsWrap.appendChild(item);
+    });
+
+    card.appendChild(barsWrap);
+    return card;
+  }
+
+  function buildSynergiesRivalsSection(debater) {
+    const synergies = Array.isArray(debater.synergies) ? debater.synergies : [];
+    const rivals = Array.isArray(debater.rivals) ? debater.rivals : [];
+    if (synergies.length === 0 && rivals.length === 0) return null;
+
+    const card = document.createElement("div");
+    card.className = "panel-card sr-panel";
+
+    const header = document.createElement("div");
+    header.className = "panel-header sr-panel-header";
+
+    const title = document.createElement("h2");
+    title.className = "panel-title";
+    title.textContent = "Synergies & Rivals";
+    header.appendChild(title);
+
+    const tabs = document.createElement("div");
+    tabs.className = "sr-tabs";
+    tabs.setAttribute("role", "tablist");
+    tabs.setAttribute("aria-label", "Teammates and Rivals");
+
+    let activeTab = synergies.length > 0 ? "teammates" : "rivals";
+
+    const listContainer = document.createElement("div");
+    listContainer.className = "sr-list-container";
+    listContainer.setAttribute("role", "tabpanel");
+
+    const tabButtons = {};
+
+    function renderActiveList() {
+      listContainer.replaceChildren();
+      const rows = activeTab === "teammates" ? synergies : rivals;
+      const isTeammates = activeTab === "teammates";
+
+      if (rows.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "suit-empty";
+        empty.textContent = isTeammates
+          ? "No teammates with 3+ shared rounds yet"
+          : "No opponents with 3+ shared rounds yet";
+        listContainer.appendChild(empty);
+        return;
+      }
+
+      const listEl = document.createElement("div");
+      listEl.className = "sr-list";
+
+      for (const entry of rows) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "sr-row";
+        btn.setAttribute("data-open-debater", entry.id);
+
+        const nameCol = document.createElement("div");
+        nameCol.className = "sr-name-col";
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "sr-name";
+        nameSpan.textContent = entry.display_name || entry.id;
+        const arrowSpan = document.createElement("span");
+        arrowSpan.className = "sr-arrow";
+        arrowSpan.setAttribute("aria-hidden", "true");
+        arrowSpan.textContent = "→";
+        nameCol.appendChild(nameSpan);
+        nameCol.appendChild(arrowSpan);
+
+        const statsCol = document.createElement("div");
+        statsCol.className = "sr-stats-col tabular";
+
+        const roundsEl = document.createElement("span");
+        roundsEl.className = "sr-rounds";
+        roundsEl.textContent = `${entry.rounds} rd${entry.rounds === 1 ? "" : "s"}`;
+
+        const wlEl = document.createElement("span");
+        wlEl.className = "sr-record";
+        const wins = entry.wins || 0;
+        const losses = entry.losses || 0;
+        const draws = entry.draws || 0;
+        const winPct = Math.round((entry.win_rate || 0) * 100);
+        wlEl.textContent =
+          draws > 0
+            ? `${wins}–${losses}–${draws} (${winPct}%)`
+            : `${wins}–${losses} (${winPct}%)`;
+        wlEl.title = isTeammates
+          ? `Win–Loss record together (${winPct}%)`
+          : `Head-to-head Win–Loss record (${winPct}%)`;
+
+        const liftEl = document.createElement("span");
+        const isLowSample =
+          Boolean(entry.low_sample_lift) ||
+          (entry.rounds || 0) < SITE_CONFIG.lowSampleThreshold ||
+          typeof entry.z_lift !== "number" ||
+          !Number.isFinite(entry.z_lift);
+
+        if (isLowSample) {
+          liftEl.className = "sr-lift is-low-sample";
+          liftEl.textContent = "Low sample";
+          liftEl.title = "Fewer than 5 shared rounds — speaking z-lift suppressed";
+        } else {
+          const tone = deltaToneClass(entry.z_lift);
+          liftEl.className = `sr-lift tone-${tone}`;
+          liftEl.textContent = `${formatSigned(entry.z_lift, 2)}σ`;
+          liftEl.title = isTeammates
+            ? "Average speaking z-score lift when debating together"
+            : "Average speaking z-score lift when debating against this opponent";
+        }
+
+        statsCol.appendChild(roundsEl);
+        statsCol.appendChild(wlEl);
+        statsCol.appendChild(liftEl);
+
+        btn.appendChild(nameCol);
+        btn.appendChild(statsCol);
+        listEl.appendChild(btn);
+      }
+
+      listContainer.appendChild(listEl);
+    }
+
+    function createTabButton(key, label, count) {
+      const tabBtn = document.createElement("button");
+      tabBtn.type = "button";
+      tabBtn.className = `sr-tab${activeTab === key ? " active" : ""}`;
+      tabBtn.setAttribute("role", "tab");
+      tabBtn.setAttribute("aria-selected", String(activeTab === key));
+
+      const lbl = document.createElement("span");
+      lbl.textContent = label;
+      const cnt = document.createElement("span");
+      cnt.className = "sr-tab-count tabular";
+      cnt.textContent = String(count);
+
+      tabBtn.appendChild(lbl);
+      tabBtn.appendChild(cnt);
+      tabBtn.addEventListener("click", () => {
+        if (activeTab === key) return;
+        activeTab = key;
+        for (const k of Object.keys(tabButtons)) {
+          const isSel = k === activeTab;
+          tabButtons[k].classList.toggle("active", isSel);
+          tabButtons[k].setAttribute("aria-selected", String(isSel));
+        }
+        renderActiveList();
+      });
+
+      tabButtons[key] = tabBtn;
+      return tabBtn;
+    }
+
+    tabs.appendChild(createTabButton("teammates", "Teammates", synergies.length));
+    tabs.appendChild(createTabButton("rivals", "Rivals", rivals.length));
+    header.appendChild(tabs);
+
+    card.appendChild(header);
+    card.appendChild(listContainer);
+    renderActiveList();
+    return card;
+  }
+
+  const FORMAT_CHART_COLORS = {
+    KP: "#d1d626",
+    WSDC: "#23a3dd",
+    BP: "#d88230",
+  };
+
+  function formatChartTickDate(dateStr, spanYears) {
+    if (!dateStr) return "";
+    const s = String(dateStr).trim();
+    const ym = s.match(/^(\d{4})-(\d{2})/);
+    if (ym && spanYears <= 2) {
+      const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      const mIdx = parseInt(ym[2], 10) - 1;
+      if (mIdx >= 0 && mIdx < 12) {
+        return `${monthNames[mIdx]} '${ym[1].slice(2)}`;
+      }
+    }
+    const yOnly = s.match(/^(19\d{2}|20\d{2})/);
+    return yOnly ? yOnly[1] : s.slice(0, 7);
+  }
+
+  function computeFallbackCumulativeRatings(sortedTournaments) {
+    // Client-side fallback if rating_after is absent from a tournament entry
+    const ratings = [];
+    const fmtMaxYear = {};
+    const fmtSpeeches = {};
+    const prefix = [];
+
+    for (const t of sortedTournaments) {
+      prefix.push(t);
+      const ym = String(t.date || "").match(/(19\d{2}|20\d{2})/);
+      const yr = ym ? parseInt(ym[1], 10) : null;
+      if (yr != null && (fmtMaxYear[t.format] == null || yr > fmtMaxYear[t.format])) {
+        fmtMaxYear[t.format] = yr;
+      }
+      fmtSpeeches[t.format] = (fmtSpeeches[t.format] || 0) + (t.speeches || 0) + (t.reply_speeches || 0);
+
+      let totalW = 0;
+      let weightedZ = 0;
+      for (const r of prefix) {
+        const baseW =
+          r.format === "WSDC"
+            ? (r.speeches || 0) + 0.5 * (r.reply_speeches || 0)
+            : r.speeches || 0;
+        if (baseW <= 0) continue;
+        const rym = String(r.date || "").match(/(19\d{2}|20\d{2})/);
+        const ryr = rym ? parseInt(rym[1], 10) : null;
+        const latestYr = fmtMaxYear[r.format];
+        const age = ryr != null && latestYr != null ? Math.max(0, latestYr - ryr) : 0;
+        const recMult = age === 0 ? 1.0 : Math.max(0.15, Math.pow(0.6, age));
+        const effW = baseW * recMult;
+        totalW += effW;
+        weightedZ += effW * (r.z_score || 0);
+      }
+      const shrunkZ = totalW > 0 ? weightedZ / (totalW + 5.0) : 0;
+      const counts = Object.values(fmtSpeeches).filter((c) => c > 0).sort((a, b) => b - a);
+      let versBonus = 0;
+      if (counts.length > 1) {
+        const extra = counts.slice(1).reduce((acc, c) => acc + Math.min(1.0, c / 10.0), 0);
+        versBonus = extra <= 1.0 ? 2.5 * extra : 2.5 + 3.0 * Math.min(1.0, extra - 1.0);
+      }
+      ratings.push(Math.max(40, Math.round(74 + 13 * shrunkZ + versBonus)));
+    }
+    return ratings;
+  }
+
+  function buildCareerTrajectorySection(debater) {
+    const rawItems = (debater.recent_tournaments || []).filter(
+      (t) =>
+        t &&
+        ((typeof t.rating_after === "number" && Number.isFinite(t.rating_after)) ||
+          (typeof t.z_score === "number" && Number.isFinite(t.z_score)))
+    );
+    const hasResultCons =
+      typeof debater.result_consistency === "number" && Number.isFinite(debater.result_consistency);
+    const resultConsSub =
+      hasResultCons && typeof debater.result_variance === "number" && Number.isFinite(debater.result_variance)
+        ? `±${debater.result_variance.toFixed(2)}σ across ${debater.result_consistency_tournaments || 0} tournament${(debater.result_consistency_tournaments || 0) === 1 ? "" : "s"} · recency-weighted`
+        : "Requires 2+ multi-round tournaments";
+    const resultConsTitle = hasResultCons
+      ? `Within-tournament round-to-round consistency (40–99, higher = steadier across rounds). Recency-weighted spread of ±${Number(debater.result_variance || 0).toFixed(3)}σ across ${debater.result_consistency_tournaments || 0} multi-round tournaments so earlier career years don't penalize veterans. Does not affect overall shield rating.`
+      : "Requires at least 2 multi-round tournaments (or 5+ rounds in one tournament). Does not affect overall shield rating.";
+
+    if (rawItems.length < 2) {
+      if (!hasResultCons) return null;
+      const compactCard = document.createElement("div");
+      compactCard.className = "panel-card trajectory-panel";
+      const cHeader = document.createElement("div");
+      cHeader.className = "panel-header";
+      const cTitle = document.createElement("h2");
+      cTitle.className = "panel-title";
+      cTitle.textContent = "Career trajectory";
+      cHeader.appendChild(cTitle);
+      compactCard.appendChild(cHeader);
+      const cRow = buildConsistencyFooterRow({
+        label: "Result consistency",
+        score: debater.result_consistency,
+        variance: debater.result_variance,
+        subText: resultConsSub,
+        titleText: resultConsTitle,
+      });
+      cRow.classList.add("is-standalone");
+      compactCard.appendChild(cRow);
+      return compactCard;
+    }
+
+    const sortedTournaments = rawItems
+      .map((t, idx) => ({
+        t,
+        ms: parseTournamentDateMs(t.date, state.refYear),
+        origIdx: idx,
+      }))
+      .sort((a, b) => {
+        if (a.ms !== b.ms) return a.ms - b.ms;
+        const nameCmp = String(a.t.name || "").localeCompare(String(b.t.name || ""), "cs");
+        if (nameCmp !== 0) return nameCmp;
+        return b.origIdx - a.origIdx;
       })
-      .join("");
+      .map((item) => item.t);
 
-    return `
-      <div class="panel-card">
-        <div class="panel-header">
-          <h2 class="panel-title">Topic breakdown</h2>
-        </div>
-        <div class="topic-bars">${rowsHtml}</div>
-      </div>
-    `;
+    const fallbackRatings = computeFallbackCumulativeRatings(sortedTournaments);
+    const points = sortedTournaments.map((t, i) => ({
+      t,
+      rating:
+        typeof t.rating_after === "number" && Number.isFinite(t.rating_after)
+          ? t.rating_after
+          : fallbackRatings[i],
+    }));
+
+    // Peak cumulative career rating (tie-break latest chronologically)
+    let peakIdx = 0;
+    for (let i = 1; i < points.length; i++) {
+      if (points[i].rating >= points[peakIdx].rating) {
+        peakIdx = i;
+      }
+    }
+    const peakPt = points[peakIdx];
+    const peakT = peakPt.t;
+
+    const card = document.createElement("div");
+    card.className = "panel-card trajectory-panel";
+
+    // Header with title, peak rating callout, and format legend
+    const header = document.createElement("div");
+    header.className = "panel-header trajectory-header";
+
+    const titleGroup = document.createElement("div");
+    titleGroup.className = "trajectory-title-group";
+    const title = document.createElement("h2");
+    title.className = "panel-title";
+    title.textContent = "Career trajectory";
+    titleGroup.appendChild(title);
+
+    const peakBadge = document.createElement("span");
+    peakBadge.className = "trajectory-peak-callout tabular";
+    const peakYearMatch = String(peakT.date || "").match(/^(19\d{2}|20\d{2})/);
+    const peakShortName =
+      String(peakT.name || "").length > 26
+        ? `${String(peakT.name).slice(0, 25)}…`
+        : String(peakT.name || "");
+    peakBadge.textContent = `Peak ${peakPt.rating} · ${peakShortName}${peakYearMatch ? ` (${peakYearMatch[1]})` : ""}`;
+    peakBadge.title = `Peak career rating ${peakPt.rating} reached at ${peakT.name || ""} (${peakT.date || ""})`;
+    titleGroup.appendChild(peakBadge);
+    header.appendChild(titleGroup);
+
+    const presentFormats = ["KP", "WSDC", "BP"].filter((f) => points.some((p) => p.t.format === f));
+    if (presentFormats.length > 0) {
+      const legend = document.createElement("div");
+      legend.className = "trajectory-legend";
+      for (const fmt of presentFormats) {
+        const item = document.createElement("span");
+        item.className = "trajectory-legend-item tabular";
+        const dot = document.createElement("span");
+        dot.className = `trajectory-legend-dot fmt-dot-${fmt}`;
+        dot.setAttribute("aria-hidden", "true");
+        const lbl = document.createElement("span");
+        lbl.textContent = fmt;
+        item.appendChild(dot);
+        item.appendChild(lbl);
+        legend.appendChild(item);
+      }
+      header.appendChild(legend);
+    }
+
+    card.appendChild(header);
+
+    // SVG dimensions & scales (Y-axis = cumulative FIFA Rating)
+    const W = 640;
+    const H = 224;
+    const padL = 42;
+    const padR = 20;
+    const padT = 20;
+    const padB = 32;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    const ratings = points.map((p) => p.rating);
+    const rawMin = Math.min(...ratings);
+    const rawMax = Math.max(...ratings);
+    const rawRange = Math.max(8, rawMax - rawMin);
+    const step = rawRange > 28 ? 10 : 5;
+    const yMin = Math.max(40, Math.floor((rawMin - 2) / step) * step);
+    const yMax = Math.ceil((rawMax + 2) / step) * step;
+    const ySpan = Math.max(step, yMax - yMin);
+
+    const xFor = (i) =>
+      points.length === 1 ? padL + plotW / 2 : padL + (i / (points.length - 1)) * plotW;
+    const yFor = (val) => padT + ((yMax - val) / ySpan) * plotH;
+
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    function svgEl(tag, attrs = {}) {
+      const el = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        el.setAttribute(k, String(v));
+      }
+      return el;
+    }
+
+    const wrap = document.createElement("div");
+    wrap.className = "trajectory-chart-wrap";
+
+    const svg = svgEl("svg", {
+      class: "trajectory-svg",
+      viewBox: `0 0 ${W} ${H}`,
+      role: "img",
+      "aria-label": `Cumulative FIFA rating progression across ${points.length} tournaments`,
+    });
+
+    // Horizontal gridlines + Y-axis labels (highlighting Silver 75 & Gold 85 thresholds when in range)
+    const yTicks = [];
+    for (let v = yMin; v <= yMax + 1e-6; v += step) {
+      yTicks.push(Math.round(v));
+    }
+    for (const tv of yTicks) {
+      const y = yFor(tv);
+      const isTierLine = tv === 75 || tv === 85;
+      svg.appendChild(
+        svgEl("line", {
+          x1: padL,
+          y1: y.toFixed(1),
+          x2: W - padR,
+          y2: y.toFixed(1),
+          class: isTierLine ? "traj-zero-line" : "traj-grid-line",
+        })
+      );
+      const lbl = svgEl("text", {
+        x: padL - 7,
+        y: (y + 3.5).toFixed(1),
+        "text-anchor": "end",
+        class: isTierLine ? "traj-axis-label is-zero" : "traj-axis-label",
+      });
+      lbl.textContent = String(tv);
+      svg.appendChild(lbl);
+    }
+
+    // Thinned X-axis ticks (max 5-6 non-overlapping labels, always including first & last)
+    const firstMs = parseTournamentDateMs(points[0].t.date, state.refYear);
+    const lastMs = parseTournamentDateMs(points[points.length - 1].t.date, state.refYear);
+    const spanYears =
+      firstMs && lastMs ? Math.max(0, (lastMs - firstMs) / (365.25 * 24 * 3600 * 1000)) : 3;
+
+    const maxTicks = Math.min(points.length, 6);
+    const tickIndices = [];
+    if (points.length <= maxTicks) {
+      for (let i = 0; i < points.length; i++) tickIndices.push(i);
+    } else {
+      for (let k = 0; k < maxTicks; k++) {
+        const idx = Math.round((k * (points.length - 1)) / (maxTicks - 1));
+        if (tickIndices[tickIndices.length - 1] !== idx) tickIndices.push(idx);
+      }
+    }
+
+    let lastTickX = -Infinity;
+    let lastTickText = "";
+    for (let k = 0; k < tickIndices.length; k++) {
+      const idx = tickIndices[k];
+      const isFirst = k === 0;
+      const isLast = k === tickIndices.length - 1;
+      const x = xFor(idx);
+      const labelText = formatChartTickDate(points[idx].t.date, spanYears);
+      if (!labelText) continue;
+      if (!isLast && x - lastTickX < 68) continue;
+      if (!isFirst && !isLast && labelText === lastTickText) continue;
+
+      const anchor = isFirst ? "start" : isLast ? "end" : "middle";
+      const tEl = svgEl("text", {
+        x: x.toFixed(1),
+        y: H - 8,
+        "text-anchor": anchor,
+        class: "traj-axis-label",
+      });
+      tEl.textContent = labelText;
+      svg.appendChild(tEl);
+      lastTickX = x;
+      lastTickText = labelText;
+    }
+
+    // Connecting polyline (cumulative rating curve)
+    const polyPts = points
+      .map((p, i) => `${xFor(i).toFixed(1)},${yFor(p.rating).toFixed(1)}`)
+      .join(" ");
+    svg.appendChild(
+      svgEl("polyline", {
+        points: polyPts,
+        class: "traj-polyline",
+      })
+    );
+
+    // Floating matte tooltip (pointer-events: none, clamped horizontally)
+    const tooltip = document.createElement("div");
+    tooltip.className = "traj-tooltip hidden";
+    tooltip.setAttribute("role", "status");
+
+    const dotRadius = points.length >= 30 ? 3.5 : 4.2;
+
+    function showTooltipFor(i) {
+      const pt = points[i];
+      const t = pt.t;
+      const cx = xFor(i);
+      const cy = yFor(pt.rating);
+      const stepDiff = i > 0 ? pt.rating - points[i - 1].rating : null;
+
+      tooltip.replaceChildren();
+
+      const nameDiv = document.createElement("div");
+      nameDiv.className = "traj-tt-name";
+      nameDiv.textContent = t.name || "Tournament";
+      tooltip.appendChild(nameDiv);
+
+      const metaDiv = document.createElement("div");
+      metaDiv.className = "traj-tt-meta tabular";
+      const fmtSpan = document.createElement("span");
+      fmtSpan.className = `traj-tt-fmt fmt-text-${t.format || "KP"}`;
+      fmtSpan.textContent = t.format || "";
+      metaDiv.appendChild(fmtSpan);
+      if (t.date) {
+        metaDiv.appendChild(document.createTextNode(` · ${t.date}`));
+      }
+      if (t.rank != null) {
+        metaDiv.appendChild(document.createTextNode(` · #${t.rank}`));
+      }
+      tooltip.appendChild(metaDiv);
+
+      const valsDiv = document.createElement("div");
+      valsDiv.className = "traj-tt-vals tabular";
+
+      const ratingWrap = document.createElement("span");
+      ratingWrap.className = "traj-tt-rating";
+      ratingWrap.textContent = `Rating ${pt.rating}`;
+      if (stepDiff != null && stepDiff !== 0) {
+        const diffSpan = document.createElement("span");
+        diffSpan.className = `traj-tt-step tone-${stepDiff > 0 ? "pos" : "neg"}`;
+        diffSpan.textContent = ` (${stepDiff > 0 ? "+" : "−"}${Math.abs(stepDiff)})`;
+        ratingWrap.appendChild(diffSpan);
+      }
+      valsDiv.appendChild(ratingWrap);
+
+      const subParts = [];
+      if (typeof t.avg_score === "number" && Number.isFinite(t.avg_score)) {
+        subParts.push(`Avg ${t.avg_score.toFixed(1)}`);
+      }
+      if (typeof t.z_score === "number" && Number.isFinite(t.z_score)) {
+        subParts.push(`${formatSigned(t.z_score, 2)}σ`);
+      }
+      if (typeof t.consistency === "number" && Number.isFinite(t.consistency)) {
+        subParts.push(`Cons. ${t.consistency}`);
+      }
+      if (subParts.length > 0) {
+        const subSpan = document.createElement("span");
+        subSpan.className = "traj-tt-sub";
+        subSpan.textContent = subParts.join(" · ");
+        valsDiv.appendChild(subSpan);
+      }
+      tooltip.appendChild(valsDiv);
+
+      tooltip.classList.remove("hidden");
+
+      const wrapW = wrap.clientWidth || W;
+      const svgRect = svg.getBoundingClientRect();
+      const wrapRect = wrap.getBoundingClientRect();
+      const pxX = svgRect.left - wrapRect.left + (cx / W) * svgRect.width;
+      const pxY = svgRect.top - wrapRect.top + (cy / H) * svgRect.height;
+
+      const ttW = tooltip.offsetWidth || 195;
+      const ttH = tooltip.offsetHeight || 68;
+      const clampedLeft = Math.max(8, Math.min(wrapW - ttW - 8, pxX - ttW / 2));
+      const placeBelow = pxY - ttH - 12 < 4;
+      const topPos = placeBelow ? pxY + 14 : pxY - ttH - 12;
+
+      tooltip.style.left = `${clampedLeft.toFixed(1)}px`;
+      tooltip.style.top = `${topPos.toFixed(1)}px`;
+    }
+
+    function hideTooltip() {
+      tooltip.classList.add("hidden");
+    }
+
+    // Peak subtle matte outer ring (drawn under dot, zero glow)
+    const peakCx = xFor(peakIdx);
+    const peakCy = yFor(peakPt.rating);
+    svg.appendChild(
+      svgEl("circle", {
+        cx: peakCx.toFixed(1),
+        cy: peakCy.toFixed(1),
+        r: (dotRadius + 4).toFixed(1),
+        fill: "none",
+        stroke: FORMAT_CHART_COLORS[peakT.format] || "#23a3dd",
+        "stroke-opacity": "0.55",
+        "stroke-width": "1.25",
+        class: "traj-peak-ring",
+      })
+    );
+
+    // Data points + generous hit targets
+    const dotsGroup = svgEl("g", { class: "traj-dots-group" });
+    points.forEach((pt, i) => {
+      const t = pt.t;
+      const cx = xFor(i);
+      const cy = yFor(pt.rating);
+      const color = FORMAT_CHART_COLORS[t.format] || "#9AA3B0";
+
+      const dot = svgEl("circle", {
+        cx: cx.toFixed(1),
+        cy: cy.toFixed(1),
+        r: dotRadius.toFixed(1),
+        fill: color,
+        class: "traj-dot",
+      });
+      dotsGroup.appendChild(dot);
+
+      const hit = svgEl("circle", {
+        cx: cx.toFixed(1),
+        cy: cy.toFixed(1),
+        r: "14",
+        fill: "transparent",
+        class: "traj-hit",
+        tabindex: "0",
+        role: "button",
+        "aria-label": `${t.name || "Tournament"} (${t.date || ""}, ${t.format || ""}): rating ${pt.rating}, avg ${Number(t.avg_score || 0).toFixed(2)}`,
+      });
+
+      hit.addEventListener("mouseenter", () => showTooltipFor(i));
+      hit.addEventListener("focus", () => showTooltipFor(i));
+      hit.addEventListener("click", (e) => {
+        e.stopPropagation();
+        showTooltipFor(i);
+      });
+      hit.addEventListener("blur", hideTooltip);
+
+      dotsGroup.appendChild(hit);
+    });
+    svg.appendChild(dotsGroup);
+
+    wrap.addEventListener("mouseleave", hideTooltip);
+    wrap.appendChild(svg);
+    wrap.appendChild(tooltip);
+    card.appendChild(wrap);
+    card.appendChild(
+      buildConsistencyFooterRow({
+        label: "Result consistency",
+        score: debater.result_consistency,
+        variance: debater.result_variance,
+        subText: resultConsSub,
+        titleText: resultConsTitle,
+      })
+    );
+    return card;
+  }
+
+  /* ================= Head-to-Head Compare View (Phase D2) ================= */
+
+  function buildMiniIdentityCard(debater, { slotLabel, onClear } = {}) {
+    const renderer = window.FifaCardRenderer;
+    const tier = renderer.getTierKey(debater.overall_rating || 0);
+    const ibTier = renderer.getIbTier(debater);
+    const starDisplay = renderer.getStarDisplay(debater);
+
+    const box = document.createElement("div");
+    box.className = "compare-id-card";
+
+    const topRow = document.createElement("div");
+    topRow.className = "compare-id-top";
+    const slotTag = document.createElement("span");
+    slotTag.className = "compare-slot-tag tabular";
+    slotTag.textContent = slotLabel || "";
+    topRow.appendChild(slotTag);
+
+    if (onClear) {
+      const changeBtn = document.createElement("button");
+      changeBtn.type = "button";
+      changeBtn.className = "btn-link compare-change-btn";
+      changeBtn.textContent = "Change";
+      changeBtn.addEventListener("click", onClear);
+      topRow.appendChild(changeBtn);
+    }
+    box.appendChild(topRow);
+
+    const mainRow = document.createElement("div");
+    mainRow.className = "compare-id-main";
+
+    const ovr = document.createElement("span");
+    ovr.className = `row-ovr tier-${tier} ib-border-${ibTier}${debater.overall_rating >= 100 ? " ovr-triple" : ""}`;
+    const rowStarsHtml = renderRowStars(starDisplay);
+    if (rowStarsHtml) ovr.innerHTML = rowStarsHtml;
+    const ovrVal = document.createElement("span");
+    ovrVal.className = "row-ovr-val";
+    ovrVal.textContent = String(debater.overall_rating);
+    ovr.appendChild(ovrVal);
+    mainRow.appendChild(ovr);
+
+    const info = document.createElement("div");
+    info.className = "compare-id-info";
+
+    const nameBtn = document.createElement("button");
+    nameBtn.type = "button";
+    nameBtn.className = "compare-name-link";
+    nameBtn.setAttribute("data-open-debater", debater.id);
+    nameBtn.textContent = debater.display_name || "";
+    info.appendChild(nameBtn);
+
+    const pills = document.createElement("div");
+    pills.className = "format-pills";
+    for (const fmt of debater.formats || []) {
+      const b = document.createElement("span");
+      b.className = `fmt-badge fmt-${fmt}`;
+      b.textContent = fmt;
+      pills.appendChild(b);
+    }
+    if (typeof debater.total_ib === "number" && Number.isFinite(debater.total_ib)) {
+      const ibP = document.createElement("span");
+      ibP.className = `ib-pill ib-pill-${ibTier}`;
+      ibP.textContent = `IB ${debater.total_ib.toFixed(1)}`;
+      pills.appendChild(ibP);
+    }
+    info.appendChild(pills);
+
+    mainRow.appendChild(info);
+    box.appendChild(mainRow);
+    return box;
+  }
+
+  function buildComparePickerSlot(debaterA) {
+    const box = document.createElement("div");
+    box.className = "compare-id-card compare-picker-card";
+
+    const topRow = document.createElement("div");
+    topRow.className = "compare-id-top";
+    const slotTag = document.createElement("span");
+    slotTag.className = "compare-slot-tag tabular";
+    slotTag.textContent = "Debater B";
+    topRow.appendChild(slotTag);
+    box.appendChild(topRow);
+
+    const searchWrap = document.createElement("div");
+    searchWrap.className = "compare-search-wrap";
+
+    const input = document.createElement("input");
+    input.type = "search";
+    input.id = "compare-b-search";
+    input.className = "form-input compare-search-input";
+    input.placeholder = "Search debater to compare...";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.value = state.compareQuery || "";
+    input.setAttribute("aria-label", "Search second debater to compare");
+    searchWrap.appendChild(input);
+
+    const resultsEl = document.createElement("div");
+    resultsEl.className = "compare-search-results hidden";
+    resultsEl.setAttribute("role", "listbox");
+    searchWrap.appendChild(resultsEl);
+
+    function renderMatches() {
+      const norm = normalizeSearch(input.value);
+      state.compareQuery = input.value;
+      resultsEl.replaceChildren();
+      if (!norm) {
+        resultsEl.classList.add("hidden");
+        return;
+      }
+      const tokens = norm.split(" ").filter(Boolean);
+      const scored = [];
+      for (const d of state.debaters) {
+        if (d.id === debaterA.id) continue;
+        if (!tokens.every((tok) => d._searchKey.includes(tok))) continue;
+        let rank = 0;
+        if (d._searchKey === norm) rank = 3;
+        else if (d._searchKey.startsWith(norm)) rank = 2;
+        else if (d._tokens.some((t) => t.startsWith(tokens[0]))) rank = 1;
+        scored.push({ d, rank });
+      }
+      scored.sort((a, b) => (b.rank !== a.rank ? b.rank - a.rank : b.d.overall_rating - a.d.overall_rating));
+      const shown = scored.slice(0, 8);
+      resultsEl.classList.remove("hidden");
+
+      if (shown.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "compare-search-empty";
+        empty.textContent = `No debaters matched "${input.value.trim()}".`;
+        resultsEl.appendChild(empty);
+        return;
+      }
+
+      for (const { d } of shown) {
+        const opt = document.createElement("button");
+        opt.type = "button";
+        opt.className = "compare-search-option";
+        opt.setAttribute("role", "option");
+
+        const nSpan = document.createElement("span");
+        nSpan.className = "compare-opt-name";
+        nSpan.textContent = d.display_name || "";
+
+        const rSpan = document.createElement("span");
+        rSpan.className = "compare-opt-ovr tabular";
+        rSpan.textContent = String(d.overall_rating);
+
+        opt.appendChild(nSpan);
+        opt.appendChild(rSpan);
+        opt.addEventListener("click", () => {
+          state.compareQuery = "";
+          openCompare(debaterA.id, d.id, true);
+        });
+        resultsEl.appendChild(opt);
+      }
+    }
+
+    input.addEventListener("input", renderMatches);
+    box.appendChild(searchWrap);
+
+    // Quick-pick chips from Debater A's Synergies & Rivals
+    const quickPicks = [];
+    const seenIds = new Set([debaterA.id]);
+    for (const s of debaterA.synergies || []) {
+      if (s && s.id && !seenIds.has(s.id) && state.byId.has(s.id)) {
+        seenIds.add(s.id);
+        quickPicks.push({ id: s.id, name: s.display_name || s.id, kind: "Teammate", rounds: s.rounds });
+      }
+    }
+    for (const r of debaterA.rivals || []) {
+      if (r && r.id && !seenIds.has(r.id) && state.byId.has(r.id)) {
+        seenIds.add(r.id);
+        quickPicks.push({ id: r.id, name: r.display_name || r.id, kind: "Rival", rounds: r.rounds });
+      }
+    }
+
+    if (quickPicks.length > 0) {
+      const quickWrap = document.createElement("div");
+      quickWrap.className = "compare-quick-picks";
+      const lbl = document.createElement("div");
+      lbl.className = "compare-quick-lbl";
+      lbl.textContent = "Quick pick from teammates & rivals";
+      quickWrap.appendChild(lbl);
+
+      const chipRow = document.createElement("div");
+      chipRow.className = "compare-chip-row";
+      for (const qp of quickPicks.slice(0, 8)) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "compare-quick-chip";
+        const nm = document.createElement("span");
+        nm.textContent = qp.name;
+        const meta = document.createElement("span");
+        meta.className = "compare-chip-meta tabular";
+        meta.textContent = `${qp.kind === "Teammate" ? "TM" : "RV"} · ${qp.rounds}`;
+        chip.appendChild(nm);
+        chip.appendChild(meta);
+        chip.title = `Compare with ${qp.name} (${qp.kind}, ${qp.rounds} shared rounds)`;
+        chip.addEventListener("click", () => {
+          state.compareQuery = "";
+          openCompare(debaterA.id, qp.id, true);
+        });
+        chipRow.appendChild(chip);
+      }
+      quickWrap.appendChild(chipRow);
+      box.appendChild(quickWrap);
+    }
+
+    if (state.compareQuery) {
+      renderMatches();
+    }
+
+    return box;
+  }
+
+  function buildCompareRatingsPanel(debaterA, debaterB) {
+    const renderer = window.FifaCardRenderer;
+    const totA = totalCareerStats(debaterA);
+    const totB = totalCareerStats(debaterB);
+    const frA = debaterA.format_ratings || {};
+    const frB = debaterB.format_ratings || {};
+
+    const card = document.createElement("div");
+    card.className = "panel-card";
+
+    const header = document.createElement("div");
+    header.className = "panel-header";
+    const title = document.createElement("h2");
+    title.className = "panel-title";
+    title.textContent = "Ratings & career splits";
+    header.appendChild(title);
+    card.appendChild(header);
+
+    const tableWrap = document.createElement("div");
+    tableWrap.className = "telemetry-table-wrap";
+
+    const table = document.createElement("table");
+    table.className = "compare-table";
+
+    const thead = document.createElement("thead");
+    const hRow = document.createElement("tr");
+
+    const thA = document.createElement("th");
+    thA.className = "compare-col-a";
+    thA.textContent = debaterA.display_name || "Debater A";
+
+    const thMid = document.createElement("th");
+    thMid.className = "compare-col-mid";
+    thMid.textContent = "Metric";
+
+    const thB = document.createElement("th");
+    thB.className = "compare-col-b";
+    thB.textContent = debaterB.display_name || "Debater B";
+
+    hRow.appendChild(thA);
+    hRow.appendChild(thMid);
+    hRow.appendChild(thB);
+    thead.appendChild(hRow);
+    table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+
+    function numVal(v) {
+      return typeof v === "number" && Number.isFinite(v) ? v : null;
+    }
+
+    const rowsSpec = [
+      {
+        label: "Overall",
+        valA: numVal(debaterA.overall_rating),
+        valB: numVal(debaterB.overall_rating),
+        textA: String(debaterA.overall_rating),
+        textB: String(debaterB.overall_rating),
+        isMajor: true,
+      },
+      {
+        label: "KP",
+        valA: numVal(frA.KP),
+        valB: numVal(frB.KP),
+        textA: renderer.formatStatValue(frA.KP),
+        textB: renderer.formatStatValue(frB.KP),
+      },
+      {
+        label: "WSDC",
+        valA: numVal(frA.WSDC),
+        valB: numVal(frB.WSDC),
+        textA: renderer.formatStatValue(frA.WSDC),
+        textB: renderer.formatStatValue(frB.WSDC),
+      },
+      {
+        label: "BP",
+        valA: numVal(frA.BP),
+        valB: numVal(frB.BP),
+        textA: renderer.formatStatValue(frA.BP),
+        textB: renderer.formatStatValue(frB.BP),
+      },
+      {
+        label: "Reply (RP)",
+        valA: numVal(frA.RP),
+        valB: numVal(frB.RP),
+        textA: renderer.formatStatValue(frA.RP),
+        textB: renderer.formatStatValue(frB.RP),
+      },
+      {
+        label: "Topic consistency",
+        valA: numVal(debaterA.topic_consistency),
+        valB: numVal(debaterB.topic_consistency),
+        textA: numVal(debaterA.topic_consistency) != null ? String(debaterA.topic_consistency) : "—",
+        textB: numVal(debaterB.topic_consistency) != null ? String(debaterB.topic_consistency) : "—",
+        titleA:
+          numVal(debaterA.topic_consistency) != null && numVal(debaterA.topic_variance) != null
+            ? `Spread ±${debaterA.topic_variance.toFixed(2)}σ across ${debaterA.topic_consistency_topics || 0} qualifying topics`
+            : "Requires 3+ qualifying topics",
+        titleB:
+          numVal(debaterB.topic_consistency) != null && numVal(debaterB.topic_variance) != null
+            ? `Spread ±${debaterB.topic_variance.toFixed(2)}σ across ${debaterB.topic_consistency_topics || 0} qualifying topics`
+            : "Requires 3+ qualifying topics",
+      },
+      {
+        label: "Result consistency",
+        valA: numVal(debaterA.result_consistency),
+        valB: numVal(debaterB.result_consistency),
+        textA: numVal(debaterA.result_consistency) != null ? String(debaterA.result_consistency) : "—",
+        textB: numVal(debaterB.result_consistency) != null ? String(debaterB.result_consistency) : "—",
+        titleA:
+          numVal(debaterA.result_consistency) != null && numVal(debaterA.result_variance) != null
+            ? `Recency-weighted within-tournament spread ±${debaterA.result_variance.toFixed(2)}σ across ${debaterA.result_consistency_tournaments || 0} tournaments`
+            : "Requires 2+ multi-round tournaments",
+        titleB:
+          numVal(debaterB.result_consistency) != null && numVal(debaterB.result_variance) != null
+            ? `Recency-weighted within-tournament spread ±${debaterB.result_variance.toFixed(2)}σ across ${debaterB.result_consistency_tournaments || 0} tournaments`
+            : "Requires 2+ multi-round tournaments",
+      },
+      {
+        label: "Tournaments",
+        valA: totA.tournaments,
+        valB: totB.tournaments,
+        textA: String(totA.tournaments),
+        textB: String(totB.tournaments),
+      },
+      {
+        label: "Speeches",
+        valA: totA.speeches,
+        valB: totB.speeches,
+        textA: String(totA.speeches),
+        textB: String(totB.speeches),
+      },
+      {
+        label: "Career IB",
+        valA: numVal(debaterA.total_ib),
+        valB: numVal(debaterB.total_ib),
+        textA: numVal(debaterA.total_ib) != null ? debaterA.total_ib.toFixed(1) : "—",
+        textB: numVal(debaterB.total_ib) != null ? debaterB.total_ib.toFixed(1) : "—",
+        ibTierA: renderer.getIbTier(debaterA),
+        ibTierB: renderer.getIbTier(debaterB),
+      },
+    ];
+
+    for (const r of rowsSpec) {
+      const tr = document.createElement("tr");
+      if (r.isMajor) tr.className = "compare-row-major";
+
+      const aWins = r.valA != null && r.valB != null && r.valA > r.valB;
+      const bWins = r.valA != null && r.valB != null && r.valB > r.valA;
+
+      const tdA = document.createElement("td");
+      tdA.className = `compare-col-a tabular${aWins ? " is-leader" : ""}${r.textA === "??" || r.textA === "—" ? " is-missing" : ""}`;
+      if (r.titleA) tdA.title = r.titleA;
+      tdA.textContent = r.textA;
+      if (r.ibTierA && r.valA != null) {
+        const tierSpan = document.createElement("span");
+        tierSpan.className = `ib-pill ib-pill-${r.ibTierA} compare-ib-tag`;
+        tierSpan.textContent = r.ibTierA === "white" ? "none" : r.ibTierA;
+        tdA.appendChild(document.createTextNode(" "));
+        tdA.appendChild(tierSpan);
+      }
+
+      const tdMid = document.createElement("td");
+      tdMid.className = "compare-col-mid";
+      tdMid.textContent = r.label;
+
+      const tdB = document.createElement("td");
+      tdB.className = `compare-col-b tabular${bWins ? " is-leader" : ""}${r.textB === "??" || r.textB === "—" ? " is-missing" : ""}`;
+      if (r.titleB) tdB.title = r.titleB;
+      if (r.ibTierB && r.valB != null) {
+        const tierSpan = document.createElement("span");
+        tierSpan.className = `ib-pill ib-pill-${r.ibTierB} compare-ib-tag`;
+        tierSpan.textContent = r.ibTierB === "white" ? "none" : r.ibTierB;
+        tdB.appendChild(tierSpan);
+        tdB.appendChild(document.createTextNode(" "));
+      }
+      tdB.appendChild(document.createTextNode(r.textB));
+
+      tr.appendChild(tdA);
+      tr.appendChild(tdMid);
+      tr.appendChild(tdB);
+      tbody.appendChild(tr);
+    }
+
+    table.appendChild(tbody);
+    tableWrap.appendChild(table);
+    card.appendChild(tableWrap);
+    return card;
+  }
+
+  function buildCompareTopicsPanel(debaterA, debaterB) {
+    const tsA = debaterA.topic_stats || {};
+    const tsB = debaterB.topic_stats || {};
+
+    const shared = [];
+    for (const topic of Object.keys(tsA)) {
+      if (topic === "Other") continue;
+      if (!Object.prototype.hasOwnProperty.call(tsB, topic)) continue;
+      const a = tsA[topic];
+      const b = tsB[topic];
+      const qualA =
+        (a.speeches_count || 0) >= SITE_CONFIG.minTopicSpeeches &&
+        (a.effective_weight || 0) >= SITE_CONFIG.minTopicWeight;
+      const qualB =
+        (b.speeches_count || 0) >= SITE_CONFIG.minTopicSpeeches &&
+        (b.effective_weight || 0) >= SITE_CONFIG.minTopicWeight;
+      if (!qualA && !qualB) continue;
+      shared.push({
+        topic,
+        a,
+        b,
+        bothQualified: qualA && qualB,
+        net: (a.adjusted_delta || 0) - (b.adjusted_delta || 0),
+      });
+    }
+
+    // Sort monotonically from Debater A's biggest margin (+net) down to Debater B's biggest margin (-net)
+    shared.sort((x, y) => {
+      if (y.net !== x.net) return y.net - x.net;
+      return x.topic.localeCompare(y.topic);
+    });
+
+    const card = document.createElement("div");
+    card.className = "panel-card";
+
+    const header = document.createElement("div");
+    header.className = "panel-header compare-topics-header";
+    const title = document.createElement("h2");
+    title.className = "panel-title";
+    title.textContent = "Topics comparison";
+    header.appendChild(title);
+
+    if (shared.length > 0) {
+      const legend = document.createElement("div");
+      legend.className = "compare-topic-legend";
+      const legA = document.createElement("span");
+      legA.className = "compare-legend-item";
+      const swA = document.createElement("span");
+      swA.className = "compare-swatch swatch-a";
+      legA.appendChild(swA);
+      legA.appendChild(document.createTextNode(debaterA.display_name || "A"));
+
+      const legB = document.createElement("span");
+      legB.className = "compare-legend-item";
+      const swB = document.createElement("span");
+      swB.className = "compare-swatch swatch-b";
+      legB.appendChild(swB);
+      legB.appendChild(document.createTextNode(debaterB.display_name || "B"));
+
+      legend.appendChild(legA);
+      legend.appendChild(legB);
+      header.appendChild(legend);
+    }
+    card.appendChild(header);
+
+    if (shared.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "suit-empty";
+      empty.textContent = "No shared qualified topics yet (requires n ≥ 3 tagged rounds in a common topic).";
+      card.appendChild(empty);
+      return card;
+    }
+
+    const maxAbsDiff = Math.max(
+      0.35,
+      ...shared.map((s) => Math.abs((s.a.adjusted_delta || 0) - (s.b.adjusted_delta || 0)))
+    );
+
+    const partsA = String(debaterA.display_name || "A").trim().split(/\s+/);
+    const partsB = String(debaterB.display_name || "B").trim().split(/\s+/);
+    const lastA = partsA[partsA.length - 1] || "A";
+    const lastB = partsB[partsB.length - 1] || "B";
+    const labelA = lastA.toLowerCase() === lastB.toLowerCase() ? partsA[0] || "A" : lastA;
+    const labelB = lastA.toLowerCase() === lastB.toLowerCase() ? partsB[0] || "B" : lastB;
+
+    const list = document.createElement("div");
+    list.className = "compare-topic-list";
+
+    for (const item of shared) {
+      const adjA = item.a.adjusted_delta || 0;
+      const adjB = item.b.adjusted_delta || 0;
+      const nA = item.a.speeches_count || 0;
+      const nB = item.b.speeches_count || 0;
+      const net = adjA - adjB;
+      const absNet = Math.abs(net);
+      const widthPct = Math.min(50, (absNet / maxAbsDiff) * 48);
+
+      const row = document.createElement("div");
+      row.className = `compare-topic-row compare-topic-edge-row${item.bothQualified ? "" : " is-partial"}`;
+      row.title = `${item.topic} — ${debaterA.display_name || "A"}: ${formatSigned(adjA, 2)}σ (n=${nA}) vs ${debaterB.display_name || "B"}: ${formatSigned(adjB, 2)}σ (n=${nB})`;
+
+      const lbl = document.createElement("div");
+      lbl.className = "compare-topic-label";
+      const fullSpan = document.createElement("span");
+      fullSpan.className = "topic-full";
+      fullSpan.textContent = item.topic;
+      const shortSpan = document.createElement("span");
+      shortSpan.className = "topic-short";
+      shortSpan.textContent = shortTopic(item.topic);
+      lbl.appendChild(fullSpan);
+      lbl.appendChild(shortSpan);
+
+      const track = document.createElement("div");
+      track.className = "topic-bar-track compare-track";
+      track.setAttribute("aria-hidden", "true");
+      const center = document.createElement("div");
+      center.className = "topic-bar-center";
+      track.appendChild(center);
+
+      if (absNet > 0.005) {
+        const fill = document.createElement("div");
+        // Left of center = Debater A edge (blue); Right of center = Debater B edge (orange)
+        fill.className = `topic-bar-fill ${net > 0 ? "neg bar-a" : "pos bar-b"}`;
+        fill.style.width = `${widthPct.toFixed(1)}%`;
+        track.appendChild(fill);
+      }
+
+      const edgeVal = document.createElement("div");
+      edgeVal.className = "compare-edge-val tabular";
+      if (net > 0.005) {
+        edgeVal.classList.add("edge-a");
+        edgeVal.textContent = `${labelA} +${absNet.toFixed(2)}σ`;
+      } else if (net < -0.005) {
+        edgeVal.classList.add("edge-b");
+        edgeVal.textContent = `${labelB} +${absNet.toFixed(2)}σ`;
+      } else {
+        edgeVal.classList.add("edge-even");
+        edgeVal.textContent = "Even";
+      }
+
+      row.appendChild(lbl);
+      row.appendChild(track);
+      row.appendChild(edgeVal);
+      list.appendChild(row);
+    }
+
+    card.appendChild(list);
+    return card;
+  }
+
+  function indexDebaterRoomsByKey(debaterId) {
+    const sp = state.speechesData;
+    const map = new Map();
+    if (!sp || !sp.by_debater) return map;
+    const rows = sp.by_debater[debaterId] || [];
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length < 14) continue;
+      const [
+        mIdx,
+        tIdx,
+        date,
+        fmt,
+        roundLabel,
+        side,
+        res,
+        resLabel,
+        score,
+        ,
+        ,
+        ,
+        roomId,
+        isReply,
+      ] = row;
+      if (roomId == null || String(roomId).trim() === "") continue;
+      const key = `${tIdx}|${roomId}`;
+      let entry = map.get(key);
+      if (!entry) {
+        entry = {
+          mIdx: mIdx != null ? mIdx : null,
+          tIdx,
+          date: date || "",
+          fmt: fmt || "",
+          roundLabel: roundLabel || "",
+          side: side ? String(side).trim() : "",
+          res: typeof res === "number" && Number.isFinite(res) ? res : null,
+          resLabel: resLabel || "",
+          subScores: [],
+          repScores: [],
+          roomId: String(roomId),
+        };
+        map.set(key, entry);
+      } else {
+        if (entry.mIdx == null && mIdx != null) entry.mIdx = mIdx;
+        if (!entry.side && side) entry.side = String(side).trim();
+        if (entry.res == null && typeof res === "number" && Number.isFinite(res)) entry.res = res;
+        if (!entry.resLabel && resLabel) entry.resLabel = resLabel;
+      }
+      if (typeof score === "number" && Number.isFinite(score)) {
+        if (isReply) entry.repScores.push(score);
+        else entry.subScores.push(score);
+      }
+    }
+    return map;
+  }
+
+  function formatRoomScore(roomEntry) {
+    if (!roomEntry) return "—";
+    const subAvg = roomEntry.subScores.length
+      ? roomEntry.subScores.reduce((a, b) => a + b, 0) / roomEntry.subScores.length
+      : null;
+    const repAvg = roomEntry.repScores.length
+      ? roomEntry.repScores.reduce((a, b) => a + b, 0) / roomEntry.repScores.length
+      : null;
+    if (subAvg != null && repAvg != null) {
+      return `${subAvg.toFixed(1)} · RP ${repAvg.toFixed(1)}`;
+    }
+    if (subAvg != null) return subAvg.toFixed(1);
+    if (repAvg != null) return `RP ${repAvg.toFixed(1)}`;
+    return "—";
+  }
+
+  function computeSharedRooms(idA, idB) {
+    const sp = state.speechesData;
+    const tags = state.motionTagsData || {};
+    if (!sp) return { opponents: [], teammates: [], oppRecord: { a: 0, b: 0, d: 0 }, tmRecord: { w: 0, l: 0, d: 0 } };
+
+    const roomsA = indexDebaterRoomsByKey(idA);
+    const roomsB = indexDebaterRoomsByKey(idB);
+    const tournaments = sp.tournaments || [];
+    const motions = sp.motions || [];
+    const untagged = sp.untagged_motions || {};
+
+    const opponents = [];
+    const teammates = [];
+    const oppRecord = { a: 0, b: 0, d: 0 };
+    const tmRecord = { w: 0, l: 0, d: 0 };
+
+    for (const [key, rA] of roomsA.entries()) {
+      const rB = roomsB.get(key);
+      if (!rB) continue;
+
+      const mIdx = rA.mIdx != null ? rA.mIdx : rB.mIdx;
+      const hash = mIdx != null ? motions[mIdx] : null;
+      const tag = hash ? tags[hash] : null;
+      const untaggedPair = mIdx != null ? untagged[String(mIdx)] : null;
+      const motionText =
+        (tag && tag.motion_text) ||
+        (Array.isArray(untaggedPair) ? untaggedPair[0] : "") ||
+        "";
+
+      const sideA = rA.side ? rA.side.toLowerCase() : "";
+      const sideB = rB.side ? rB.side.toLowerCase() : "";
+      const fmt = rA.fmt || rB.fmt || "";
+
+      const sharedItem = {
+        date: rA.date || rB.date || "",
+        tournamentName: tournaments[rA.tIdx] || "Unknown tournament",
+        fmt,
+        roundLabel: rA.roundLabel || rB.roundLabel || "",
+        motionText,
+        sideA: rA.side,
+        sideB: rB.side,
+        resA: rA.res,
+        resB: rB.res,
+        resLabelA: rA.resLabel,
+        resLabelB: rB.resLabel,
+        scoreA: formatRoomScore(rA),
+        scoreB: formatRoomScore(rB),
+        outcome: "unscored",
+      };
+
+      if (sideA && sideB && sideA === sideB) {
+        const teamRes = rA.res != null ? rA.res : rB.res;
+        if (teamRes != null) {
+          if (fmt.toUpperCase() === "BP") {
+            if (teamRes >= 0.5) {
+              tmRecord.w += 1;
+              sharedItem.outcome = "win";
+            } else {
+              tmRecord.l += 1;
+              sharedItem.outcome = "loss";
+            }
+          } else if (teamRes >= 0.75) {
+            tmRecord.w += 1;
+            sharedItem.outcome = "win";
+          } else if (teamRes <= 0.25) {
+            tmRecord.l += 1;
+            sharedItem.outcome = "loss";
+          } else {
+            tmRecord.d += 1;
+            sharedItem.outcome = "draw";
+          }
+        }
+        teammates.push(sharedItem);
+      } else if (sideA && sideB && sideA !== sideB) {
+        if (rA.res != null && rB.res != null) {
+          if (rA.res > rB.res + 1e-6) {
+            oppRecord.a += 1;
+            sharedItem.outcome = "a";
+          } else if (rA.res < rB.res - 1e-6) {
+            oppRecord.b += 1;
+            sharedItem.outcome = "b";
+          } else {
+            oppRecord.d += 1;
+            sharedItem.outcome = "draw";
+          }
+        }
+        opponents.push(sharedItem);
+      }
+    }
+
+    const byDateDesc = (x, y) => {
+      if (x.date !== y.date) return y.date.localeCompare(x.date);
+      if (x.tournamentName !== y.tournamentName) {
+        return x.tournamentName.localeCompare(y.tournamentName, "cs");
+      }
+      return y.roundLabel.localeCompare(x.roundLabel);
+    };
+    opponents.sort(byDateDesc);
+    teammates.sort(byDateDesc);
+
+    return { opponents, teammates, oppRecord, tmRecord };
+  }
+
+  function buildSharedRoomSubgroup({ title, summaryText, items, mode, debaterA, debaterB, defaultOpen = false }) {
+    const group = document.createElement("div");
+    group.className = `shared-room-group${defaultOpen && items.length > 0 ? " is-open" : ""}`;
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "shared-room-toggle";
+    toggle.setAttribute("aria-expanded", String(defaultOpen && items.length > 0));
+    toggle.disabled = items.length === 0;
+
+    const left = document.createElement("div");
+    left.className = "shared-room-toggle-left";
+    const chev = document.createElement("span");
+    chev.className = "topic-chevron";
+    chev.setAttribute("aria-hidden", "true");
+    chev.textContent = "▸";
+    const titleSpan = document.createElement("span");
+    titleSpan.className = "shared-room-group-title";
+    titleSpan.textContent = title;
+    left.appendChild(chev);
+    left.appendChild(titleSpan);
+
+    const summarySpan = document.createElement("span");
+    summarySpan.className = "shared-room-summary tabular";
+    summarySpan.textContent = summaryText;
+
+    toggle.appendChild(left);
+    toggle.appendChild(summarySpan);
+    group.appendChild(toggle);
+
+    if (items.length === 0) {
+      return group;
+    }
+
+    const drawer = document.createElement("div");
+    drawer.className = `shared-room-drawer${defaultOpen ? "" : " hidden"}`;
+
+    const nameA = debaterA.display_name || "A";
+    const nameB = debaterB.display_name || "B";
+    const shortA = nameA.split(" ")[0];
+    const shortB = nameB.split(" ")[0];
+
+    for (const item of items) {
+      const row = document.createElement("article");
+      row.className = "motion-round-card shared-room-card";
+
+      // Meta row: format, tournament, date, round
+      const meta = document.createElement("div");
+      meta.className = "motion-meta-row";
+      if (item.fmt) {
+        const fb = document.createElement("span");
+        fb.className = `fmt-badge fmt-${item.fmt}`;
+        fb.textContent = item.fmt;
+        meta.appendChild(fb);
+      }
+      const tn = document.createElement("span");
+      tn.className = "motion-meta-tourn";
+      tn.textContent = item.tournamentName;
+      meta.appendChild(tn);
+      if (item.date) {
+        const dt = document.createElement("span");
+        dt.className = "motion-meta-sep tabular";
+        dt.textContent = item.date;
+        meta.appendChild(dt);
+      }
+      const rl = formatRoundLabel(item.roundLabel);
+      if (rl) {
+        const rSpan = document.createElement("span");
+        rSpan.className = "motion-meta-sep tabular";
+        rSpan.textContent = rl;
+        meta.appendChild(rSpan);
+      }
+      row.appendChild(meta);
+
+      // Motion text (safe textContent)
+      if (item.motionText) {
+        const mText = document.createElement("p");
+        mText.className = "motion-text";
+        mText.textContent = item.motionText;
+        row.appendChild(mText);
+      }
+
+      // Outcome + Sides + Scores
+      const detailStrip = document.createElement("div");
+      detailStrip.className = "shared-room-details tabular";
+
+      const pills = document.createElement("div");
+      pills.className = "motion-pills-row";
+
+      if (mode === "opponents") {
+        const outPill = document.createElement("span");
+        if (item.outcome === "a") {
+          outPill.className = "motion-pill result-pill res-win";
+          outPill.textContent = `${shortA} won`;
+        } else if (item.outcome === "b") {
+          outPill.className = "motion-pill result-pill res-loss";
+          outPill.textContent = `${shortB} won`;
+        } else if (item.outcome === "draw") {
+          outPill.className = "motion-pill result-pill res-draw";
+          outPill.textContent = "Draw";
+        } else {
+          outPill.className = "motion-pill result-pill res-draw";
+          outPill.textContent = "Unscored";
+        }
+        pills.appendChild(outPill);
+
+        const sA = document.createElement("span");
+        sA.className = "motion-pill side-pill";
+        sA.textContent = `${shortA}: ${formatSideLabel(item.sideA)}${item.resLabelA ? ` (${item.resLabelA})` : ""}`;
+        pills.appendChild(sA);
+
+        const sB = document.createElement("span");
+        sB.className = "motion-pill side-pill";
+        sB.textContent = `${shortB}: ${formatSideLabel(item.sideB)}${item.resLabelB ? ` (${item.resLabelB})` : ""}`;
+        pills.appendChild(sB);
+      } else {
+        const sidePill = document.createElement("span");
+        sidePill.className = "motion-pill side-pill";
+        sidePill.textContent = formatSideLabel(item.sideA);
+        pills.appendChild(sidePill);
+
+        const resText =
+          item.resLabelA ||
+          item.resLabelB ||
+          (item.outcome === "win" ? "Win" : item.outcome === "loss" ? "Loss" : item.outcome === "draw" ? "Draw" : "");
+        if (resText) {
+          const resPill = document.createElement("span");
+          const cls = item.outcome === "win" ? "res-win" : item.outcome === "loss" ? "res-loss" : "res-draw";
+          resPill.className = `motion-pill result-pill ${cls}`;
+          resPill.textContent = resText;
+          pills.appendChild(resPill);
+        }
+      }
+
+      const scoresEl = document.createElement("div");
+      scoresEl.className = "shared-room-scores";
+      const scA = document.createElement("span");
+      scA.textContent = `${shortA} ${item.scoreA}`;
+      const sep = document.createElement("span");
+      sep.className = "shared-score-sep";
+      sep.textContent = "·";
+      const scB = document.createElement("span");
+      scB.textContent = `${shortB} ${item.scoreB}`;
+      scoresEl.appendChild(scA);
+      scoresEl.appendChild(sep);
+      scoresEl.appendChild(scB);
+
+      detailStrip.appendChild(pills);
+      detailStrip.appendChild(scoresEl);
+      row.appendChild(detailStrip);
+
+      drawer.appendChild(row);
+    }
+
+    toggle.addEventListener("click", () => {
+      const open = group.classList.toggle("is-open");
+      toggle.setAttribute("aria-expanded", String(open));
+      drawer.classList.toggle("hidden", !open);
+    });
+
+    group.appendChild(drawer);
+    return group;
+  }
+
+  function renderCompareScoreboard(scoreboardEl, debaterA, debaterB, sharedData) {
+    if (!scoreboardEl) return;
+    scoreboardEl.replaceChildren();
+
+    const mainRow = document.createElement("div");
+    mainRow.className = "scoreboard-main";
+
+    const sideA = document.createElement("div");
+    sideA.className = "scoreboard-side side-a";
+    const nameA = document.createElement("span");
+    nameA.className = "scoreboard-name";
+    nameA.textContent = debaterA.display_name || "Debater A";
+    sideA.appendChild(nameA);
+
+    const scoreBox = document.createElement("div");
+    scoreBox.className = "scoreboard-score tabular";
+
+    const sideB = document.createElement("div");
+    sideB.className = "scoreboard-side side-b";
+    const nameB = document.createElement("span");
+    nameB.className = "scoreboard-name";
+    nameB.textContent = debaterB.display_name || "Debater B";
+    sideB.appendChild(nameB);
+
+    const subEl = document.createElement("div");
+    subEl.className = "scoreboard-sub tabular";
+
+    if (!sharedData) {
+      const sA = document.createElement("span");
+      sA.className = "scoreboard-num is-muted";
+      sA.textContent = "—";
+      const sep = document.createElement("span");
+      sep.className = "scoreboard-sep";
+      sep.textContent = ":";
+      const sB = document.createElement("span");
+      sB.className = "scoreboard-num is-muted";
+      sB.textContent = "—";
+      scoreBox.appendChild(sA);
+      scoreBox.appendChild(sep);
+      scoreBox.appendChild(sB);
+      subEl.textContent =
+        state.motionDetailsStatus === "error"
+          ? "Head-to-head record unavailable"
+          : "Loading head-to-head record...";
+    } else {
+      const { opponents, teammates, oppRecord, tmRecord } = sharedData;
+      const aLeads = oppRecord.a > oppRecord.b;
+      const bLeads = oppRecord.b > oppRecord.a;
+
+      const sA = document.createElement("span");
+      sA.className = `scoreboard-num${aLeads ? " is-winner" : bLeads ? " is-trailing" : ""}`;
+      sA.textContent = String(oppRecord.a);
+
+      const sep = document.createElement("span");
+      sep.className = "scoreboard-sep";
+      sep.textContent = "–";
+
+      const sB = document.createElement("span");
+      sB.className = `scoreboard-num${bLeads ? " is-winner" : aLeads ? " is-trailing" : ""}`;
+      sB.textContent = String(oppRecord.b);
+
+      scoreBox.appendChild(sA);
+      scoreBox.appendChild(sep);
+      scoreBox.appendChild(sB);
+
+      const subParts = [];
+      if (opponents.length > 0) {
+        subParts.push(`${opponents.length} head-to-head debate${opponents.length === 1 ? "" : "s"}`);
+        if (oppRecord.d > 0) {
+          subParts.push(`${oppRecord.d} draw${oppRecord.d === 1 ? "" : "s"}`);
+        }
+      } else {
+        subParts.push("No direct head-to-head debates yet");
+      }
+      if (teammates.length > 0) {
+        const tmRec =
+          tmRecord.d > 0
+            ? `${tmRecord.w}–${tmRecord.l}–${tmRecord.d}`
+            : `${tmRecord.w}–${tmRecord.l}`;
+        subParts.push(`${teammates.length} as teammates (${tmRec})`);
+      }
+      subEl.textContent = subParts.join(" · ");
+    }
+
+    mainRow.appendChild(sideA);
+    mainRow.appendChild(scoreBox);
+    mainRow.appendChild(sideB);
+    scoreboardEl.appendChild(mainRow);
+    scoreboardEl.appendChild(subEl);
+  }
+
+  function populateCompareSharedRooms(container, debaterA, debaterB, scoreboardEl = null) {
+    container.replaceChildren();
+
+    if (state.motionDetailsStatus === "idle" || state.motionDetailsStatus === "loading") {
+      renderCompareScoreboard(scoreboardEl, debaterA, debaterB, null);
+      const loading = document.createElement("div");
+      loading.className = "topic-drawer-state";
+      loading.textContent = "Loading shared-room history...";
+      container.appendChild(loading);
+      ensureMotionDetailsLoaded()
+        .then(() => {
+          if (
+            state.compareA &&
+            state.compareB &&
+            state.compareA.id === debaterA.id &&
+            state.compareB.id === debaterB.id
+          ) {
+            populateCompareSharedRooms(container, debaterA, debaterB, scoreboardEl);
+          }
+        })
+        .catch(() => {
+          if (
+            state.compareA &&
+            state.compareB &&
+            state.compareA.id === debaterA.id &&
+            state.compareB.id === debaterB.id
+          ) {
+            populateCompareSharedRooms(container, debaterA, debaterB, scoreboardEl);
+          }
+        });
+      return;
+    }
+
+    if (state.motionDetailsStatus === "error") {
+      renderCompareScoreboard(scoreboardEl, debaterA, debaterB, null);
+      const errBox = document.createElement("div");
+      errBox.className = "topic-drawer-state is-error";
+      const errText = document.createElement("span");
+      errText.textContent = `Could not load shared-room history (${state.motionDetailsError || "network error"}).`;
+      const retryBtn = document.createElement("button");
+      retryBtn.type = "button";
+      retryBtn.className = "btn-secondary topic-retry-btn";
+      retryBtn.textContent = "Retry";
+      retryBtn.addEventListener("click", () => {
+        populateCompareSharedRooms(container, debaterA, debaterB, scoreboardEl);
+        ensureMotionDetailsLoaded()
+          .then(() => populateCompareSharedRooms(container, debaterA, debaterB, scoreboardEl))
+          .catch(() => populateCompareSharedRooms(container, debaterA, debaterB, scoreboardEl));
+      });
+      errBox.appendChild(errText);
+      errBox.appendChild(retryBtn);
+      container.appendChild(errBox);
+      return;
+    }
+
+    const sharedData = computeSharedRooms(debaterA.id, debaterB.id);
+    renderCompareScoreboard(scoreboardEl, debaterA, debaterB, sharedData);
+
+    const { opponents, teammates, oppRecord, tmRecord } = sharedData;
+    const shortA = (debaterA.display_name || "A").split(" ")[0];
+    const shortB = (debaterB.display_name || "B").split(" ")[0];
+
+    let oppSummary = "0 shared rooms";
+    if (opponents.length > 0) {
+      const recStr =
+        oppRecord.d > 0
+          ? `${shortA} ${oppRecord.a}–${oppRecord.b}–${oppRecord.d} ${shortB}`
+          : `${shortA} ${oppRecord.a}–${oppRecord.b} ${shortB}`;
+      oppSummary = `${opponents.length} room${opponents.length === 1 ? "" : "s"} · ${recStr}`;
+    }
+
+    let tmSummary = "0 shared rooms";
+    if (teammates.length > 0) {
+      const decided = tmRecord.w + tmRecord.l + tmRecord.d;
+      const pct = decided > 0 ? Math.round(((tmRecord.w + 0.5 * tmRecord.d) / decided) * 100) : null;
+      const recStr =
+        tmRecord.d > 0
+          ? `${tmRecord.w}–${tmRecord.l}–${tmRecord.d}`
+          : `${tmRecord.w}–${tmRecord.l}`;
+      tmSummary = `${teammates.length} room${teammates.length === 1 ? "" : "s"} · ${recStr}${pct != null ? ` (${pct}%)` : ""}`;
+    }
+
+    container.appendChild(
+      buildSharedRoomSubgroup({
+        title: "Head-to-Head (as Opponents)",
+        summaryText: oppSummary,
+        items: opponents,
+        mode: "opponents",
+        debaterA,
+        debaterB,
+        defaultOpen: opponents.length > 0,
+      })
+    );
+
+    container.appendChild(
+      buildSharedRoomSubgroup({
+        title: "As Teammates",
+        summaryText: tmSummary,
+        items: teammates,
+        mode: "teammates",
+        debaterA,
+        debaterB,
+        defaultOpen: opponents.length === 0 && teammates.length > 0,
+      })
+    );
+  }
+
+  function renderCompareView() {
+    if (!dom.compareMount || !state.compareA) return;
+    const debaterA = state.compareA;
+    const debaterB = state.compareB;
+
+    if (dom.compareSwapBtn) {
+      dom.compareSwapBtn.classList.toggle("hidden", !debaterB);
+    }
+
+    dom.compareMount.replaceChildren();
+
+    const layout = document.createElement("div");
+    layout.className = "compare-layout";
+
+    // Top pairing bar
+    const headerGrid = document.createElement("div");
+    headerGrid.className = "compare-header-grid";
+    headerGrid.appendChild(buildMiniIdentityCard(debaterA, { slotLabel: "Debater A" }));
+
+    if (debaterB) {
+      headerGrid.appendChild(
+        buildMiniIdentityCard(debaterB, {
+          slotLabel: "Debater B",
+          onClear: () => openCompare(debaterA.id, null, true),
+        })
+      );
+    } else {
+      headerGrid.appendChild(buildComparePickerSlot(debaterA));
+    }
+
+    layout.appendChild(headerGrid);
+
+    if (!debaterB) {
+      const promptCard = document.createElement("div");
+      promptCard.className = "panel-card compare-empty-prompt";
+      promptCard.textContent = "Select a second debater above to compare ratings, topics comparison, and direct shared-room history.";
+      layout.appendChild(promptCard);
+      dom.compareMount.appendChild(layout);
+      const searchEl = document.getElementById("compare-b-search");
+      if (searchEl) setTimeout(() => searchEl.focus(), 30);
+      return;
+    }
+
+    // Soccer-style Head-to-Head Scoreboard at the top
+    const scoreboardCard = document.createElement("div");
+    scoreboardCard.className = "panel-card compare-scoreboard";
+    scoreboardCard.setAttribute("aria-label", "Head-to-head scoreboard");
+    layout.appendChild(scoreboardCard);
+
+    // Ratings & Format Splits
+    layout.appendChild(buildCompareRatingsPanel(debaterA, debaterB));
+
+    // Shared Topics
+    layout.appendChild(buildCompareTopicsPanel(debaterA, debaterB));
+
+    // Direct Shared-Room History (lazy-loaded)
+    const srCard = document.createElement("div");
+    srCard.className = "panel-card";
+    const srHeader = document.createElement("div");
+    srHeader.className = "panel-header";
+    const srTitle = document.createElement("h2");
+    srTitle.className = "panel-title";
+    srTitle.textContent = "Direct shared-room history";
+    srHeader.appendChild(srTitle);
+    srCard.appendChild(srHeader);
+
+    const srBody = document.createElement("div");
+    srBody.className = "shared-room-groups";
+    srCard.appendChild(srBody);
+    layout.appendChild(srCard);
+
+    dom.compareMount.appendChild(layout);
+    populateCompareSharedRooms(srBody, debaterA, debaterB, scoreboardCard);
   }
 
   function renderFormatStats(debater) {
@@ -1035,51 +3730,548 @@
     `;
   }
 
-  function renderTournamentHistory(debater) {
+  function roundOrderKey(roundLabel) {
+    const s = String(roundLabel || "").trim();
+    const numMatch = s.match(/(\d+)/);
+    if (/^r(?:ound)?\s*\d+/i.test(s) && numMatch) {
+      return [0, parseInt(numMatch[1], 10), s];
+    }
+    if (/^debata:(\d+)/i.test(s) && numMatch) {
+      return [1, parseInt(numMatch[1], 10), s];
+    }
+    const low = s.toLowerCase();
+    if (low.includes("octo") || low === "of") return [2, 1, s];
+    if (low.includes("quarter") || low === "qf") return [2, 2, s];
+    if (low.includes("semi") || low === "sf") return [2, 3, s];
+    if (low.includes("final") || low === "gf") return [2, 4, s];
+    return [3, numMatch ? parseInt(numMatch[1], 10) : 9999, s];
+  }
+
+  function collectTournamentDebates(debaterId, tournamentObj) {
+    const sp = state.speechesData;
+    const tags = state.motionTagsData || {};
+    if (!sp || !sp.by_debater) return [];
+
+    const rows = sp.by_debater[debaterId] || [];
+    const tournaments = sp.tournaments || [];
+    const motions = sp.motions || [];
+    const untagged = sp.untagged_motions || {};
+    const targetName = tournamentObj.name || "";
+    const targetDate = tournamentObj.date || "";
+    const targetFmt = (tournamentObj.format || "").toUpperCase();
+
+    const targetYearMatch = String(targetDate).match(/^(19\d{2}|20\d{2})/);
+    const targetYear = targetYearMatch ? parseInt(targetYearMatch[1], 10) : null;
+
+    const rawMatches = [];
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length < 14) continue;
+      const tIdx = row[1];
+      if ((tournaments[tIdx] || "") !== targetName) continue;
+      const rFmt = String(row[3] || "").toUpperCase();
+      if (targetFmt && rFmt && rFmt !== targetFmt) continue;
+      // Weekend tournaments have Fri/Sat/Sun speech dates differing from the tournament start date;
+      // match by year (within ±1 for year-boundary safety) instead of exact YYYY-MM-DD equality.
+      const rDate = row[2] || "";
+      if (targetYear != null && rDate) {
+        const rYearMatch = String(rDate).match(/^(19\d{2}|20\d{2})/);
+        if (rYearMatch && Math.abs(parseInt(rYearMatch[1], 10) - targetYear) > 1) {
+          continue;
+        }
+      }
+      rawMatches.push(row);
+    }
+
+    const collapsed = [];
+    const wsdcBuckets = new Map();
+
+    function makeDebateEntry(row) {
+      const [
+        mIdx,
+        ,
+        date,
+        fmt,
+        roundLabel,
+        side,
+        res,
+        resLabel,
+        score,
+        ,
+        ,
+        ,
+        roomId,
+        isReply,
+      ] = row;
+      const hash = mIdx != null ? motions[mIdx] : null;
+      const tag = hash ? tags[hash] : null;
+      const untaggedPair = mIdx != null ? untagged[String(mIdx)] : null;
+      const motionText =
+        (tag && tag.motion_text) ||
+        (Array.isArray(untaggedPair) ? untaggedPair[0] : "") ||
+        "";
+      const infoslide = String(
+        (tag && tag.infoslide) || (Array.isArray(untaggedPair) ? untaggedPair[1] : "") || ""
+      ).trim();
+
+      return {
+        mIdx,
+        date: date || "",
+        fmt: fmt || "",
+        roundLabel: roundLabel || "",
+        side: side || "",
+        res: typeof res === "number" && Number.isFinite(res) ? res : null,
+        resLabel: resLabel || "",
+        score: typeof score === "number" && Number.isFinite(score) ? score : null,
+        replyScore: null,
+        hasReply: false,
+        isReplyOnly: Boolean(isReply),
+        roomId: roomId || null,
+        motionText,
+        infoslide,
+        primaryTopic: (tag && tag.primary_topic) || null,
+        secondaryTopic: (tag && tag.secondary_topic) || null,
+      };
+    }
+
+    for (const row of rawMatches) {
+      const entry = makeDebateEntry(row);
+      const isReply = Boolean(row[13]);
+      if (entry.fmt === "WSDC" && (entry.roundLabel || entry.roomId)) {
+        const key = `${entry.roundLabel}|${entry.mIdx ?? ""}|${entry.roomId ?? ""}`;
+        let bucket = wsdcBuckets.get(key);
+        if (!bucket) {
+          bucket = { subs: [], reps: [] };
+          wsdcBuckets.set(key, bucket);
+        }
+        if (isReply) bucket.reps.push(entry);
+        else bucket.subs.push(entry);
+      } else {
+        collapsed.push(entry);
+      }
+    }
+
+    for (const bucket of wsdcBuckets.values()) {
+      if (bucket.subs.length > 0 && bucket.reps.length > 0) {
+        const sub = bucket.subs[0];
+        const rep = bucket.reps[0];
+        const subScores = bucket.subs.map((e) => e.score).filter((v) => v != null);
+        const repScores = bucket.reps.map((e) => e.score).filter((v) => v != null);
+        collapsed.push(
+          Object.assign({}, sub, {
+            score: subScores.length ? subScores.reduce((a, b) => a + b, 0) / subScores.length : null,
+            replyScore: repScores.length ? repScores.reduce((a, b) => a + b, 0) / repScores.length : null,
+            hasReply: true,
+            isReplyOnly: false,
+            side: sub.side || rep.side,
+            res: sub.res != null ? sub.res : rep.res,
+            resLabel: sub.resLabel || rep.resLabel,
+            motionText: sub.motionText || rep.motionText,
+            infoslide: sub.infoslide || rep.infoslide,
+            primaryTopic: sub.primaryTopic || rep.primaryTopic,
+            secondaryTopic: sub.secondaryTopic || rep.secondaryTopic,
+          })
+        );
+      } else {
+        for (const e of bucket.subs) collapsed.push(e);
+        for (const e of bucket.reps) collapsed.push(e);
+      }
+    }
+
+    collapsed.sort((a, b) => {
+      const ka = roundOrderKey(a.roundLabel);
+      const kb = roundOrderKey(b.roundLabel);
+      if (ka[0] !== kb[0]) return ka[0] - kb[0];
+      if (ka[1] !== kb[1]) return ka[1] - kb[1];
+      return ka[2].localeCompare(kb[2]);
+    });
+    return collapsed;
+  }
+
+  function populateTournamentDrawer(drawer, debater, tournamentObj) {
+    drawer.replaceChildren();
+
+    if (!debater || String(debater.id || "").startsWith("demo-")) {
+      const msg = document.createElement("div");
+      msg.className = "topic-drawer-state";
+      msg.textContent = "Individual debate breakdowns are unavailable for showcase mock profiles.";
+      drawer.appendChild(msg);
+      return;
+    }
+
+    if (state.motionDetailsStatus === "idle" || state.motionDetailsStatus === "loading") {
+      const loading = document.createElement("div");
+      loading.className = "topic-drawer-state";
+      loading.textContent = "Loading tournament debates...";
+      drawer.appendChild(loading);
+      ensureMotionDetailsLoaded()
+        .then(() => refreshOpenProfileDrawers(debater))
+        .catch(() => refreshOpenProfileDrawers(debater));
+      return;
+    }
+
+    if (state.motionDetailsStatus === "error") {
+      const errBox = document.createElement("div");
+      errBox.className = "topic-drawer-state is-error";
+      const errText = document.createElement("span");
+      errText.textContent = `Could not load debate details (${state.motionDetailsError || "network error"}).`;
+      const retryBtn = document.createElement("button");
+      retryBtn.type = "button";
+      retryBtn.className = "btn-secondary topic-retry-btn";
+      retryBtn.textContent = "Retry";
+      retryBtn.addEventListener("click", () => {
+        populateTournamentDrawer(drawer, debater, tournamentObj);
+        ensureMotionDetailsLoaded()
+          .then(() => refreshOpenProfileDrawers(debater))
+          .catch(() => refreshOpenProfileDrawers(debater));
+      });
+      errBox.appendChild(errText);
+      errBox.appendChild(retryBtn);
+      drawer.appendChild(errBox);
+      return;
+    }
+
+    const debates = collectTournamentDebates(debater.id, tournamentObj);
+    if (debates.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "topic-drawer-state";
+      empty.textContent = "Individual round breakdowns aren't available for this tournament.";
+      drawer.appendChild(empty);
+      return;
+    }
+
+    const list = document.createElement("div");
+    list.className = "tourn-debate-list";
+
+    for (const d of debates) {
+      const card = document.createElement("article");
+      card.className = "motion-round-card tourn-debate-card";
+
+      // Top row: Round, Side, W/L result, + Reply, and Speaks score on right
+      const topRow = document.createElement("div");
+      topRow.className = "tourn-debate-top";
+
+      const leftPills = document.createElement("div");
+      leftPills.className = "motion-pills-row";
+
+      const rLbl = formatRoundLabel(d.roundLabel);
+      if (rLbl) {
+        const roundPill = document.createElement("span");
+        roundPill.className = "tourn-round-label tabular";
+        roundPill.textContent = rLbl;
+        leftPills.appendChild(roundPill);
+      }
+
+      const sideText = formatSideLabel(d.side);
+      if (sideText) {
+        const sidePill = document.createElement("span");
+        sidePill.className = "motion-pill side-pill tabular";
+        sidePill.textContent = sideText;
+        leftPills.appendChild(sidePill);
+      }
+
+      const resText =
+        d.resLabel ||
+        (d.res != null ? (d.res >= 0.99 ? "Win" : d.res <= 0.01 ? "Loss" : "Draw") : "");
+      if (resText) {
+        const resPill = document.createElement("span");
+        let resClass = "res-draw";
+        if (d.res != null) {
+          if (d.res >= 0.66) resClass = "res-win";
+          else if (d.res <= 0.34) resClass = "res-loss";
+        } else if (/^W\b|^1st|^2nd/i.test(resText)) {
+          resClass = "res-win";
+        } else if (/^L\b|^3rd|^4th/i.test(resText)) {
+          resClass = "res-loss";
+        }
+        resPill.className = `motion-pill result-pill ${resClass} tabular`;
+        resPill.textContent = resText;
+        leftPills.appendChild(resPill);
+      }
+
+      if (d.hasReply) {
+        const repBadge = document.createElement("span");
+        repBadge.className = "motion-reply-badge";
+        repBadge.textContent = "+ Reply";
+        leftPills.appendChild(repBadge);
+      } else if (d.isReplyOnly) {
+        const repBadge = document.createElement("span");
+        repBadge.className = "motion-reply-badge";
+        repBadge.textContent = "Reply";
+        leftPills.appendChild(repBadge);
+      }
+
+      const scoreEl = document.createElement("span");
+      scoreEl.className = "tourn-debate-score tabular";
+      if (d.hasReply) {
+        const sPart = d.score != null ? d.score.toFixed(1) : "—";
+        const rPart = d.replyScore != null ? d.replyScore.toFixed(1) : "—";
+        scoreEl.textContent = `${sPart} · RP ${rPart}`;
+      } else if (d.isReplyOnly) {
+        scoreEl.textContent = d.score != null ? `RP ${d.score.toFixed(1)}` : "—";
+      } else {
+        scoreEl.textContent = d.score != null ? `${d.score.toFixed(1)} pts` : "—";
+      }
+
+      topRow.appendChild(leftPills);
+      topRow.appendChild(scoreEl);
+      card.appendChild(topRow);
+
+      // Motion text
+      if (d.motionText) {
+        const mEl = document.createElement("p");
+        mEl.className = "motion-text";
+        mEl.textContent = d.motionText;
+        card.appendChild(mEl);
+      } else {
+        const mEl = document.createElement("p");
+        mEl.className = "motion-text is-unlinked";
+        mEl.textContent = "Motion not linked for this round";
+        card.appendChild(mEl);
+      }
+
+      // Optional collapsible infoslide
+      if (d.infoslide) {
+        const infoWrap = document.createElement("div");
+        infoWrap.className = "infoslide-wrap";
+        const infoBtn = document.createElement("button");
+        infoBtn.type = "button";
+        infoBtn.className = "infoslide-toggle";
+        infoBtn.setAttribute("aria-expanded", "false");
+        infoBtn.textContent = "Infoslide ▸";
+        const infoBody = document.createElement("div");
+        infoBody.className = "infoslide-body hidden";
+        infoBody.textContent = d.infoslide;
+        infoBtn.addEventListener("click", () => {
+          const exp = infoBtn.getAttribute("aria-expanded") === "true";
+          infoBtn.setAttribute("aria-expanded", String(!exp));
+          infoBtn.textContent = exp ? "Infoslide ▸" : "Infoslide ▾";
+          infoBody.classList.toggle("hidden", exp);
+        });
+        infoWrap.appendChild(infoBtn);
+        infoWrap.appendChild(infoBody);
+        card.appendChild(infoWrap);
+      }
+
+      // Topic tags row
+      if (d.primaryTopic || d.secondaryTopic) {
+        const tagsRow = document.createElement("div");
+        tagsRow.className = "motion-card-tags";
+        if (d.primaryTopic) {
+          const pChip = document.createElement("span");
+          pChip.className = "motion-topic-chip is-current";
+          pChip.textContent = d.primaryTopic;
+          pChip.title = "Primary topic";
+          tagsRow.appendChild(pChip);
+        }
+        if (d.secondaryTopic) {
+          const sChip = document.createElement("span");
+          sChip.className = "motion-topic-chip is-secondary-tag";
+          sChip.textContent = d.secondaryTopic;
+          sChip.title = "Secondary topic";
+          tagsRow.appendChild(sChip);
+        }
+        card.appendChild(tagsRow);
+      }
+
+      list.appendChild(card);
+    }
+
+    drawer.appendChild(list);
+  }
+
+  function refreshOpenProfileDrawers(debater) {
+    refreshOpenTopicDrawers(debater);
+    if (!state.selectedDebater || !debater || state.selectedDebater.id !== debater.id) return;
+    const openTourns = dom.profileMount.querySelectorAll(".history-accordion-item.is-open");
+    for (const item of openTourns) {
+      const idx = parseInt(item.getAttribute("data-tourn-idx") || "-1", 10);
+      const tObj = (debater.recent_tournaments || [])[idx];
+      const drawer = item.querySelector(".history-drawer");
+      if (tObj && drawer) {
+        populateTournamentDrawer(drawer, debater, tObj);
+      }
+    }
+  }
+
+  function buildTournamentHistorySection(debater) {
     const items = debater.recent_tournaments || [];
-    const rows = items
-      .map((t) => {
+
+    const card = document.createElement("div");
+    card.className = "panel-card history-panel";
+
+    // Section-level collapsible header (collapsed by default so profile stays compact)
+    const sectionBtn = document.createElement("button");
+    sectionBtn.type = "button";
+    sectionBtn.className = "panel-header-toggle";
+    sectionBtn.setAttribute("aria-expanded", "false");
+    sectionBtn.setAttribute("aria-controls", "tournament-history-body");
+
+    const titleLeft = document.createElement("span");
+    titleLeft.className = "panel-header-toggle-left";
+    const secChev = document.createElement("span");
+    secChev.className = "topic-chevron";
+    secChev.setAttribute("aria-hidden", "true");
+    secChev.textContent = "▸";
+    const titleEl = document.createElement("h2");
+    titleEl.className = "panel-title";
+    titleEl.textContent = "Tournament history";
+    titleLeft.appendChild(secChev);
+    titleLeft.appendChild(titleEl);
+
+    const rightMeta = document.createElement("span");
+    rightMeta.className = "history-toggle-meta tabular";
+    const countSpan = document.createElement("span");
+    countSpan.textContent = `${items.length} tournament${items.length === 1 ? "" : "s"}`;
+    const actionSpan = document.createElement("span");
+    actionSpan.className = "history-toggle-action";
+    actionSpan.textContent = "Show";
+    rightMeta.appendChild(countSpan);
+    if (items.length > 0) {
+      rightMeta.appendChild(document.createTextNode(" · "));
+      rightMeta.appendChild(actionSpan);
+    }
+
+    sectionBtn.appendChild(titleLeft);
+    sectionBtn.appendChild(rightMeta);
+    card.appendChild(sectionBtn);
+
+    const bodyWrap = document.createElement("div");
+    bodyWrap.id = "tournament-history-body";
+    bodyWrap.className = "history-body-wrap hidden";
+
+    if (items.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "suit-empty";
+      empty.textContent = "No tournaments recorded yet.";
+      bodyWrap.appendChild(empty);
+    } else {
+      const listEl = document.createElement("div");
+      listEl.className = "history-list";
+
+      items.forEach((t, idx) => {
+        const accItem = document.createElement("div");
+        accItem.className = "history-accordion-item";
+        accItem.setAttribute("data-tourn-idx", String(idx));
+
+        const rowBtn = document.createElement("button");
+        rowBtn.type = "button";
+        rowBtn.className = "history-row history-row-btn";
+        rowBtn.setAttribute("aria-expanded", "false");
+        rowBtn.setAttribute("aria-controls", `tourn-drawer-${idx}`);
+
+        const infoCol = document.createElement("div");
+        infoCol.className = "history-info-col";
+
+        const nameRow = document.createElement("div");
+        nameRow.className = "history-name-row";
+        const rowChev = document.createElement("span");
+        rowChev.className = "topic-chevron";
+        rowChev.setAttribute("aria-hidden", "true");
+        rowChev.textContent = "▸";
+        const nameEl = document.createElement("span");
+        nameEl.className = "history-name";
+        nameEl.textContent = t.name || "";
+        nameRow.appendChild(rowChev);
+        nameRow.appendChild(nameEl);
+
+        const metaRow = document.createElement("div");
+        metaRow.className = "history-meta";
+        const fmtBadge = document.createElement("span");
+        fmtBadge.className = `fmt-badge fmt-${t.format || "KP"}`;
+        fmtBadge.textContent = t.format || "";
+        metaRow.appendChild(fmtBadge);
+
+        if (t.date) {
+          const dSpan = document.createElement("span");
+          dSpan.textContent = t.date;
+          metaRow.appendChild(dSpan);
+        }
+
+        const spSpan = document.createElement("span");
         const replyInfo =
           t.reply_speeches && t.reply_avg_score != null
             ? ` · Reply ${Number(t.reply_avg_score).toFixed(2)} (${t.reply_speeches})`
             : "";
-        const rankText = t.rank != null ? `#${t.rank}` : "—";
-        return `
-          <div class="history-row">
-            <div>
-              <div class="history-name">${escapeHtml(t.name)}</div>
-              <div class="history-meta">
-                <span class="fmt-badge fmt-${escapeHtml(t.format)}">${escapeHtml(t.format)}</span>
-                <span>${escapeHtml(t.date || "")}</span>
-                <span>${t.speeches} speech${t.speeches === 1 ? "" : "es"}${escapeHtml(replyInfo)}</span>
-              </div>
-            </div>
-            <div class="history-stat">
-              <span class="history-stat-val">${Number(t.avg_score).toFixed(2)}</span>
-              <span class="history-stat-lbl">Avg</span>
-            </div>
-            <div class="history-stat">
-              <span class="history-stat-val">${rankText}</span>
-              <span class="history-stat-lbl">Rank</span>
-            </div>
-            <div class="history-stat">
-              <span class="history-stat-val">${formatSigned(t.z_score, 2)}&sigma;</span>
-              <span class="history-stat-lbl">Z-Score</span>
-            </div>
-          </div>
-        `;
-      })
-      .join("");
+        spSpan.textContent = `${t.speeches} speech${t.speeches === 1 ? "" : "es"}${replyInfo}`;
+        metaRow.appendChild(spSpan);
 
-    return `
-      <div class="panel-card">
-        <div class="panel-header">
-          <h2 class="panel-title">Tournament history</h2>
-          <span class="panel-count">${items.length}</span>
-        </div>
-        <div class="history-list">${rows}</div>
-      </div>
-    `;
+        infoCol.appendChild(nameRow);
+        infoCol.appendChild(metaRow);
+
+        function makeStat(valText, lblText, titleText = "") {
+          const st = document.createElement("div");
+          st.className = "history-stat";
+          if (titleText) st.title = titleText;
+          const v = document.createElement("span");
+          v.className = `history-stat-val${valText === "—" ? " is-muted" : ""}`;
+          v.textContent = valText;
+          const l = document.createElement("span");
+          l.className = "history-stat-lbl";
+          l.textContent = lblText;
+          st.appendChild(v);
+          st.appendChild(l);
+          return st;
+        }
+
+        const hasTournCons =
+          typeof t.consistency === "number" && Number.isFinite(t.consistency);
+        const tournConsTitle = hasTournCons
+          ? `Within-tournament speaker-point consistency: ${t.consistency}${
+              typeof t.within_std === "number" && Number.isFinite(t.within_std)
+                ? ` (±${t.within_std.toFixed(2)}σ across rounds)`
+                : ""
+            }`
+          : "Requires 2+ scored rounds in this tournament";
+
+        rowBtn.appendChild(infoCol);
+        rowBtn.appendChild(makeStat(Number(t.avg_score).toFixed(2), "Avg"));
+        rowBtn.appendChild(
+          makeStat(hasTournCons ? String(t.consistency) : "—", "Cons.", tournConsTitle)
+        );
+        rowBtn.appendChild(makeStat(t.rank != null ? `#${t.rank}` : "—", "Rank"));
+        rowBtn.appendChild(
+          makeStat(
+            typeof t.rating_after === "number" && Number.isFinite(t.rating_after)
+              ? String(t.rating_after)
+              : `${formatSigned(t.z_score, 2)}σ`,
+            typeof t.rating_after === "number" && Number.isFinite(t.rating_after)
+              ? "Rating"
+              : "Z-Score"
+          )
+        );
+
+        const drawer = document.createElement("div");
+        drawer.id = `tourn-drawer-${idx}`;
+        drawer.className = "history-drawer hidden";
+        drawer.setAttribute("role", "region");
+        drawer.setAttribute("aria-label", `${t.name || "Tournament"} debates`);
+
+        rowBtn.addEventListener("click", () => {
+          const isOpen = accItem.classList.toggle("is-open");
+          rowBtn.setAttribute("aria-expanded", String(isOpen));
+          drawer.classList.toggle("hidden", !isOpen);
+          if (isOpen) {
+            populateTournamentDrawer(drawer, debater, t);
+          }
+        });
+
+        accItem.appendChild(rowBtn);
+        accItem.appendChild(drawer);
+        listEl.appendChild(accItem);
+      });
+
+      bodyWrap.appendChild(listEl);
+    }
+
+    sectionBtn.addEventListener("click", () => {
+      const open = card.classList.toggle("is-open");
+      sectionBtn.setAttribute("aria-expanded", String(open));
+      bodyWrap.classList.toggle("hidden", !open);
+      actionSpan.textContent = open ? "Hide" : "Show";
+    });
+
+    card.appendChild(bodyWrap);
+    return card;
   }
 
   let shieldSvgCounter = 0;
@@ -1276,17 +4468,71 @@
           </div>
 
           ${renderFormatStats(debater)}
-          ${renderSuitsSection(debater)}
-          ${renderTopicBreakdown(debater)}
-          ${renderTournamentHistory(debater)}
+          <div id="profile-suits-mount"></div>
+          <div id="profile-topics-mount"></div>
+          <div id="profile-synergies-mount"></div>
+          <div id="profile-trajectory-mount"></div>
+          <div id="profile-history-mount"></div>
         </div>
       </div>
     `;
+
+    if (dom.compareProfileBtn) {
+      dom.compareProfileBtn.classList.toggle("hidden", String(debater.id || "").startsWith("demo-"));
+    }
+
+    const suitsMount = document.getElementById("profile-suits-mount");
+    if (suitsMount) suitsMount.replaceWith(buildSuitsSection(debater));
+
+    const topicsMount = document.getElementById("profile-topics-mount");
+    if (topicsMount) topicsMount.replaceWith(buildTopicBreakdownSection(debater));
+
+    const synergiesMount = document.getElementById("profile-synergies-mount");
+    if (synergiesMount) {
+      const srPanel = buildSynergiesRivalsSection(debater);
+      if (srPanel) {
+        synergiesMount.replaceWith(srPanel);
+      } else {
+        synergiesMount.remove();
+      }
+    }
+
+    const trajectoryMount = document.getElementById("profile-trajectory-mount");
+    if (trajectoryMount) {
+      const trajPanel = buildCareerTrajectorySection(debater);
+      if (trajPanel) {
+        trajectoryMount.replaceWith(trajPanel);
+      } else {
+        trajectoryMount.remove();
+      }
+    }
+
+    const historyMount = document.getElementById("profile-history-mount");
+    if (historyMount) {
+      historyMount.replaceWith(buildTournamentHistorySection(debater));
+    }
+
+    if (!String(debater.id || "").startsWith("demo-")) {
+      ensureMotionDetailsLoaded()
+        .then(() => refreshOpenProfileDrawers(debater))
+        .catch(() => refreshOpenProfileDrawers(debater));
+    }
   }
 
   function updateView() {
     const hasQuery = Boolean(normalizeSearch(state.query));
     dom.searchClear.classList.toggle("hidden", !state.query);
+
+    if (state.compareA) {
+      dom.discoveryView.classList.add("hidden");
+      dom.searchResultsView.classList.add("hidden");
+      dom.profileView.classList.add("hidden");
+      if (dom.compareView) dom.compareView.classList.remove("hidden");
+      renderCompareView();
+      return;
+    }
+
+    if (dom.compareView) dom.compareView.classList.add("hidden");
 
     if (state.selectedDebater) {
       dom.discoveryView.classList.add("hidden");
@@ -1306,10 +4552,25 @@
         matches.length > shown.length
           ? `Showing top ${shown.length} of ${matches.length} matches`
           : `${matches.length} match${matches.length === 1 ? "" : "es"}`;
-      dom.searchResultsList.innerHTML =
-        shown.length > 0
-          ? shown.map(renderDebaterRow).join("")
-          : `<div class="empty-state-box">No debaters matched "<strong>${escapeHtml(state.query)}</strong>". Try clearing the format filter or checking spelling.</div>`;
+      dom.searchResultsList.replaceChildren();
+      if (shown.length > 0) {
+        const frag = document.createDocumentFragment();
+        for (const d of shown) {
+          frag.appendChild(createDebaterRowElement(d, { showRankDelta: false }));
+        }
+        dom.searchResultsList.appendChild(frag);
+      } else {
+        const empty = document.createElement("div");
+        empty.className = "empty-state-box";
+        empty.appendChild(document.createTextNode('No debaters matched "'));
+        const strong = document.createElement("strong");
+        strong.textContent = state.query;
+        empty.appendChild(strong);
+        empty.appendChild(
+          document.createTextNode('". Try clearing the format filter or checking spelling.')
+        );
+        dom.searchResultsList.appendChild(empty);
+      }
     } else {
       dom.searchResultsView.classList.add("hidden");
       dom.discoveryView.classList.remove("hidden");
@@ -1324,6 +4585,8 @@
   function openDebater(id, pushHash = true) {
     const found = findDebaterById(id);
     if (!found) return;
+    state.compareA = null;
+    state.compareB = null;
     state.selectedDebater = found;
     if (pushHash) {
       const targetHash = `#debater=${encodeURIComponent(id)}`;
@@ -1335,8 +4598,35 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  function openCompare(idA, idB = null, pushHash = true) {
+    const foundA = state.byId.get(idA) || null;
+    if (!foundA) return;
+    const foundB = idB && idB !== idA ? state.byId.get(idB) || null : null;
+    state.selectedDebater = null;
+    state.compareA = foundA;
+    state.compareB = foundB;
+    if (pushHash) {
+      const targetHash = foundB
+        ? `#compare=${encodeURIComponent(foundA.id)}&${encodeURIComponent(foundB.id)}`
+        : `#compare=${encodeURIComponent(foundA.id)}`;
+      if (window.location.hash !== targetHash) {
+        window.location.hash = targetHash;
+      }
+    }
+    updateView();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function swapCompareDebaters() {
+    if (!state.compareA || !state.compareB) return;
+    openCompare(state.compareB.id, state.compareA.id, true);
+  }
+
   function closeDebater(updateHash = true) {
     state.selectedDebater = null;
+    state.compareA = null;
+    state.compareB = null;
+    state.compareQuery = "";
     if (updateHash && window.location.hash) {
       history.pushState("", document.title, window.location.pathname + window.location.search);
     }
@@ -1345,33 +4635,127 @@
 
   function syncFromHash() {
     const hash = window.location.hash || "";
+    const cmpMatch = hash.match(/^#compare=([^&]+)(?:&([^&]+))?/);
+    if (cmpMatch) {
+      const idA = decodeURIComponent(cmpMatch[1]);
+      const idB = cmpMatch[2] ? decodeURIComponent(cmpMatch[2]) : null;
+      const foundA = state.byId.get(idA) || null;
+      if (foundA) {
+        state.selectedDebater = null;
+        state.compareA = foundA;
+        state.compareB = idB && idB !== idA ? state.byId.get(idB) || null : null;
+        updateView();
+        return;
+      }
+    }
     const match = hash.match(/^#debater=([^&]+)/);
     if (match) {
       const id = decodeURIComponent(match[1]);
       const found = findDebaterById(id);
       if (found) {
+        state.compareA = null;
+        state.compareB = null;
         state.selectedDebater = found;
         updateView();
         return;
       }
     }
     state.selectedDebater = null;
+    state.compareA = null;
+    state.compareB = null;
     updateView();
   }
 
   // Modal helpers
+  function isAnyModalOpen() {
+    return (
+      !dom.methodologyModal.classList.contains("hidden") ||
+      !dom.downloadModal.classList.contains("hidden") ||
+      (dom.missingTabModal && !dom.missingTabModal.classList.contains("hidden"))
+    );
+  }
+
   function openModal(el) {
+    if (!el) return;
     el.classList.remove("hidden");
     document.body.style.overflow = "hidden";
   }
 
   function closeModal(el) {
+    if (!el) return;
     el.classList.add("hidden");
-    const anyOpen =
-      !dom.methodologyModal.classList.contains("hidden") ||
-      !dom.downloadModal.classList.contains("hidden");
-    if (!anyOpen) {
+    if (!isAnyModalOpen()) {
       document.body.style.overflow = "";
+    }
+  }
+
+  function buildMissingTabSubmissionText() {
+    const urlVal =
+      (dom.missingTabUrl ? dom.missingTabUrl.value : "").trim() || "(paste Tabbycat URL here)";
+    const fmtVal = dom.missingTabFormat ? dom.missingTabFormat.value : "Auto / Unknown";
+    const notesVal = (dom.missingTabNotes ? dom.missingTabNotes.value : "").trim();
+    const lines = [
+      "Missing Tab Submission (Kartičky)",
+      `Tabbycat URL: ${urlVal}`,
+      `Format: ${fmtVal}`,
+    ];
+    if (notesVal) lines.push(`Notes: ${notesVal}`);
+    return lines.join("\n");
+  }
+
+  function updateMissingTabMailto() {
+    if (!dom.missingTabMailtoBtn) return;
+    dom.missingTabMailtoBtn.href = buildMailtoHref(
+      SITE_CONFIG.submissionEmail,
+      "Karticky: Missing Tab Submission",
+      buildMissingTabSubmissionText()
+    );
+  }
+
+  let copyStatusTimer = null;
+
+  function showCopyFeedback(text) {
+    if (!dom.missingTabCopyStatus) return;
+    dom.missingTabCopyStatus.textContent = text;
+    if (copyStatusTimer) clearTimeout(copyStatusTimer);
+    copyStatusTimer = setTimeout(() => {
+      if (dom.missingTabCopyStatus) dom.missingTabCopyStatus.textContent = "";
+    }, 2400);
+  }
+
+  function copyMissingTabDetails() {
+    const text = buildMissingTabSubmissionText();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard
+        .writeText(text)
+        .then(() => showCopyFeedback("Copied!"))
+        .catch(() => showCopyFeedback("Copy failed"));
+      return;
+    }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      showCopyFeedback("Copied!");
+    } catch {
+      showCopyFeedback("Copy failed");
+    } finally {
+      ta.remove();
+    }
+  }
+
+  function openMissingTabModal() {
+    if (!dom.missingTabModal) return;
+    if (dom.missingTabCopyStatus) dom.missingTabCopyStatus.textContent = "";
+    updateMissingTabMailto();
+    openModal(dom.missingTabModal);
+    if (dom.missingTabUrl) {
+      setTimeout(() => dom.missingTabUrl.focus(), 40);
     }
   }
 
@@ -1471,7 +4855,11 @@
   }
 
   function bindEvents() {
-    dom.removalLink.href = SITE_CONFIG.removalUrl;
+    dom.removalLink.href = buildMailtoHref(
+      SITE_CONFIG.removalEmail,
+      "Karticky Profile Removal Request"
+    );
+    updateMissingTabMailto();
 
     if (dom.brandHome) {
       dom.brandHome.addEventListener("click", (e) => {
@@ -1484,7 +4872,7 @@
 
     dom.searchInput.addEventListener("input", () => {
       state.query = dom.searchInput.value;
-      if (state.selectedDebater) {
+      if (state.selectedDebater || state.compareA) {
         closeDebater(true);
       } else {
         updateView();
@@ -1505,7 +4893,7 @@
         for (const p of dom.filterPills) {
           p.classList.toggle("active", p === pill);
         }
-        if (state.selectedDebater) {
+        if (state.selectedDebater || state.compareA) {
           closeDebater(true);
         } else {
           updateView();
@@ -1578,12 +4966,51 @@
         closeModal(dom.methodologyModal);
       } else if (e.target === dom.downloadModal) {
         closeModal(dom.downloadModal);
+      } else if (dom.missingTabModal && e.target === dom.missingTabModal) {
+        closeModal(dom.missingTabModal);
       }
     });
 
     dom.backBtn.addEventListener("click", () => closeDebater(true));
+    if (dom.compareProfileBtn) {
+      dom.compareProfileBtn.addEventListener("click", () => {
+        if (state.selectedDebater && !String(state.selectedDebater.id || "").startsWith("demo-")) {
+          openCompare(state.selectedDebater.id, null, true);
+        }
+      });
+    }
+    if (dom.compareBackBtn) {
+      dom.compareBackBtn.addEventListener("click", () => {
+        if (state.compareA) {
+          openDebater(state.compareA.id, true);
+        } else {
+          closeDebater(true);
+        }
+      });
+    }
+    if (dom.compareSwapBtn) {
+      dom.compareSwapBtn.addEventListener("click", swapCompareDebaters);
+    }
     dom.openMethodologyBtn.addEventListener("click", () => openModal(dom.methodologyModal));
     dom.footerMethodologyBtn.addEventListener("click", () => openModal(dom.methodologyModal));
+    if (dom.openMissingTabBtn) {
+      dom.openMissingTabBtn.addEventListener("click", openMissingTabModal);
+    }
+    if (dom.footerMissingTabBtn) {
+      dom.footerMissingTabBtn.addEventListener("click", openMissingTabModal);
+    }
+    if (dom.missingTabUrl) {
+      dom.missingTabUrl.addEventListener("input", updateMissingTabMailto);
+    }
+    if (dom.missingTabFormat) {
+      dom.missingTabFormat.addEventListener("change", updateMissingTabMailto);
+    }
+    if (dom.missingTabNotes) {
+      dom.missingTabNotes.addEventListener("input", updateMissingTabMailto);
+    }
+    if (dom.missingTabCopyBtn) {
+      dom.missingTabCopyBtn.addEventListener("click", copyMissingTabDetails);
+    }
     dom.downloadCardBtn.addEventListener("click", openDownloadModal);
 
     dom.photoInput.addEventListener("change", () => {
@@ -1620,11 +5047,13 @@
       if (e.key === "Escape") {
         closeModal(dom.methodologyModal);
         closeModal(dom.downloadModal);
+        closeModal(dom.missingTabModal);
       } else if (
         e.key === "/" &&
         document.activeElement !== dom.searchInput &&
-        dom.methodologyModal.classList.contains("hidden") &&
-        dom.downloadModal.classList.contains("hidden")
+        document.activeElement !== dom.gateSearchInput &&
+        !isAnyModalOpen() &&
+        !(document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))
       ) {
         e.preventDefault();
         dom.searchInput.focus();
@@ -1646,6 +5075,7 @@
       const genMs = data.generated_at ? Date.parse(data.generated_at) : Date.now();
       const refMs = Number.isFinite(genMs) ? genMs : Date.now();
       const refYear = new Date(refMs).getUTCFullYear();
+      state.refYear = refYear;
       state.legacyCutoffMs = refMs - 365 * 24 * 60 * 60 * 1000;
 
       state.debaters = (data.debaters || []).map((d) => {
@@ -1666,11 +5096,12 @@
         dom.datasetMeta.textContent = `${state.debaters.length} debaters · ${totalTournaments} tournaments`;
       }
 
+      updateDatasetUpdatedLabel(data.generated_at);
       updateFilterCounts();
       renderShowcaseSection();
       hideBanner();
 
-      const hasDeepHash = /^#debater=([^&]+)/.test(window.location.hash || "");
+      const hasDeepHash = /^#(debater|compare)=([^&]+)/.test(window.location.hash || "");
       if (state.isShowcaseMode || hasDeepHash) {
         unlockImmediately(null);
         syncFromHash();

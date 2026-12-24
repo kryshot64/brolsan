@@ -14,6 +14,7 @@ on:
       - 'assets/**'
       - 'data/debaters.json'
       - 'data/motion_tags.json'
+      - 'data/speeches.json'
   workflow_dispatch:
 
 jobs:
