@@ -2,8 +2,8 @@ name: Weekly Data Update & Pages Deploy
 
 on:
   schedule:
-    # Quiet off-peak Monday morning in Prague (avoids 02:00-03:00 DST window and :00 traffic spikes)
-    - cron: '17 5 * * 1'
+    # Quiet off-peak Wednesday morning in Prague (aligns with Wed 00:00 Europe/Prague rank baseline)
+    - cron: '17 5 * * 3'
       timezone: 'Europe/Prague'
   workflow_dispatch:
     inputs:
@@ -24,8 +24,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
-      group: weekly-update
+      group: update-data
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
     outputs:
@@ -69,7 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           git diff --exit-code -- CNAME
-          python -c "import json; d=json.load(open('data/debaters.json', encoding='utf-8')); m=json.load(open('data/motion_tags.json', encoding='utf-8')); assert isinstance(d.get('debaters'), list) and len(d['debaters']) > 0; assert isinstance(m, dict); print(f'Verified JSON: {len(d[\"debaters\"])} debaters, {len(m.get(\"tags\", m))} motion tags')"
+          python -c "import json; d=json.load(open('data/debaters.json', encoding='utf-8')); m=json.load(open('data/motion_tags.json', encoding='utf-8')); s=json.load(open('data/speeches.json', encoding='utf-8')); assert isinstance(d.get('debaters'), list) and len(d['debaters']) > 0; assert isinstance(m, dict); assert isinstance(s.get('by_debater'), dict) and len(s['by_debater']) > 0; print(f'Verified JSON: {len(d[\"debaters\"])} debaters, {len(m.get(\"tags\", m))} motion tags, {len(s[\"by_debater\"])} speech profiles')"
 
       - name: Commit and push updated data
         id: commit_step
@@ -84,9 +85,9 @@ jobs:
             exit 0
           fi
 
-          git add data/debaters.json data/motion_tags.json scraper/archive_snapshot.json.gz
+          git add data/debaters.json data/motion_tags.json data/speeches.json scraper/archive_snapshot.json.gz
 
-          # Verify ONLY the 3 expected data/archive files are staged
+          # Verify ONLY the 4 expected data/archive files are staged
           STAGED=$(git diff --staged --name-only)
           if [ -z "$STAGED" ]; then
             echo "data_changed=false" >> "$GITHUB_OUTPUT"
@@ -97,7 +98,7 @@ jobs:
 
           while IFS= read -r path; do
             case "$path" in
-              data/debaters.json|data/motion_tags.json|scraper/archive_snapshot.json.gz) ;;
+              data/debaters.json|data/motion_tags.json|data/speeches.json|scraper/archive_snapshot.json.gz) ;;
               *)
                 echo "::error::Refusing to commit unexpected staged file: $path"
                 exit 1
@@ -144,6 +145,7 @@ jobs:
                   lines.append("")
 
               deb_mb = meta.get("debaters_json_bytes", 0) / (1024 * 1024)
+              sp_mb = meta.get("speeches_json_bytes", 0) / (1024 * 1024)
               lines.extend([
                   "| Metric | Value |",
                   "|---|---|",
@@ -156,6 +158,7 @@ jobs:
                   f"| Tagging status | `{tag_status}` |",
                   f"| Unmatched / collision warnings | `{meta.get('unmatched_warnings_total', 0)}` (`{meta.get('collision_warnings', 0)}` collisions) |",
                   f"| `data/debaters.json` size | `{meta.get('debaters_json_bytes', 0):,}` B (`{deb_mb:.2f}` MB) |",
+                  f"| `data/speeches.json` size | `{meta.get('speeches_json_bytes', 0):,}` B (`{sp_mb:.2f}` MB) |",
                   f"| Commit status | {os.environ.get('COMMIT_STATUS') or 'Did not run'} |",
               ])
 

@@ -1,0 +1,289 @@
+name: Add Tabbycat Tournament & Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      tab_url:
+        description: 'Public https:// Tabbycat tournament URL'
+        type: string
+        required: true
+      format:
+        description: 'Debate format (auto detects WSDC vs BP)'
+        type: choice
+        required: false
+        default: 'auto'
+        options:
+          - 'auto'
+          - 'WSDC'
+          - 'BP'
+      special_event:
+        description: 'Championship star classification'
+        type: choice
+        required: false
+        default: 'none'
+        options:
+          - 'none'
+          - 'wsdc'
+          - 'eurosdc'
+      custom_name:
+        description: 'Optional tournament title override'
+        type: string
+        required: false
+        default: ''
+      year:
+        description: 'Optional 4-digit tournament year override (e.g. 2026)'
+        type: string
+        required: false
+        default: ''
+      dry_run:
+        description: 'Dry run (probe, validate & print summary without committing or deploying)'
+        type: boolean
+        required: false
+        default: true
+
+jobs:
+  add_tab_and_update:
+    name: Add Tabbycat tab & refresh data
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: update-data
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: write
+    outputs:
+      data_changed: ${{ steps.commit_step.outputs.data_changed }}
+      commit_sha: ${{ steps.commit_step.outputs.commit_sha }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+
+      - name: Validate public https:// tab URL
+        env:
+          INPUT_TAB_URL: ${{ inputs.tab_url }}
+          INPUT_YEAR: ${{ inputs.year }}
+        run: |
+          python - <<'PY'
+          import os, sys
+          from scraper.add_tab import validate_public_https_url, UnsafeTabUrlError
+
+          raw_url = (os.environ.get("INPUT_TAB_URL") or "").strip()
+          if not raw_url.startswith("https://"):
+              print("::error::tab_url must start with https://", file=sys.stderr)
+              sys.exit(1)
+          try:
+              clean = validate_public_https_url(raw_url, resolve_dns=True)
+          except UnsafeTabUrlError as exc:
+              print(f"::error::Invalid tab_url: {exc}", file=sys.stderr)
+              sys.exit(1)
+
+          raw_year = (os.environ.get("INPUT_YEAR") or "").strip()
+          if raw_year and (not raw_year.isdigit() or not (2000 <= int(raw_year) <= 2099)):
+              print(f"::error::Invalid year override: {raw_year!r}", file=sys.stderr)
+              sys.exit(1)
+
+          print(f"Validated public HTTPS tab URL: {clean}")
+          PY
+
+      - name: Run unit tests before modifying data
+        run: pytest scraper/tests -q
+
+      - name: Probe and add tab to sources.json
+        id: add_tab_step
+        env:
+          INPUT_TAB_URL: ${{ inputs.tab_url }}
+          INPUT_FORMAT: ${{ inputs.format }}
+          INPUT_SPECIAL_EVENT: ${{ inputs.special_event }}
+          INPUT_CUSTOM_NAME: ${{ inputs.custom_name }}
+          INPUT_YEAR: ${{ inputs.year }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          ARGS=("${INPUT_TAB_URL}" --yes --format "${INPUT_FORMAT}" --summary-json /tmp/add_tab_summary.json)
+          if [ "${INPUT_SPECIAL_EVENT}" = "wsdc" ]; then
+            ARGS+=(--wsdc)
+          elif [ "${INPUT_SPECIAL_EVENT}" = "eurosdc" ]; then
+            ARGS+=(--eurosdc)
+          fi
+          if [ -n "${INPUT_CUSTOM_NAME}" ]; then
+            ARGS+=(--name "${INPUT_CUSTOM_NAME}")
+          fi
+          if [ -n "${INPUT_YEAR}" ]; then
+            ARGS+=(--year "${INPUT_YEAR}")
+          fi
+          if [ "${INPUT_DRY_RUN}" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          python -m scraper.add_tab "${ARGS[@]}"
+
+      - name: Run incremental pipeline and selective tagger
+        id: scrape
+        if: inputs.dry_run != true
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          python -m scraper.run --incremental --greybox-motions-only --summary-json /tmp/run_summary.json
+
+      - name: Verify CNAME and JSON integrity
+        run: |
+          set -euo pipefail
+          git diff --exit-code -- CNAME
+          python -c "import json; src=json.load(open('scraper/sources.json', encoding='utf-8')); d=json.load(open('data/debaters.json', encoding='utf-8')); m=json.load(open('data/motion_tags.json', encoding='utf-8')); s=json.load(open('data/speeches.json', encoding='utf-8')); assert isinstance(src.get('tabbycat'), list) and len(src['tabbycat']) > 0; assert isinstance(d.get('debaters'), list) and len(d['debaters']) > 0; assert isinstance(m, dict); assert isinstance(s.get('by_debater'), dict) and len(s['by_debater']) > 0; print(f'Verified JSON: {len(src[\"tabbycat\"])} tabs, {len(d[\"debaters\"])} debaters, {len(s[\"by_debater\"])} speech profiles')"
+
+      - name: Commit and push updated tab & data
+        id: commit_step
+        env:
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ "${INPUT_DRY_RUN}" = "true" ]; then
+            echo "data_changed=false" >> "$GITHUB_OUTPUT"
+            echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            echo "commit_status=Dry run (no commit or deploy)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git add scraper/sources.json data/debaters.json data/motion_tags.json data/speeches.json scraper/archive_snapshot.json.gz
+
+          # Verify ONLY the 5 expected source/data/archive files are staged
+          STAGED=$(git diff --staged --name-only)
+          if [ -z "$STAGED" ]; then
+            echo "data_changed=false" >> "$GITHUB_OUTPUT"
+            echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            echo "commit_status=No data changes detected" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          while IFS= read -r path; do
+            case "$path" in
+              scraper/sources.json|data/debaters.json|data/motion_tags.json|data/speeches.json|scraper/archive_snapshot.json.gz) ;;
+              *)
+                echo "::error::Refusing to commit unexpected staged file: $path"
+                exit 1
+                ;;
+            esac
+          done <<< "$STAGED"
+
+          TOURN_NAME=$(python -c "import json; from pathlib import Path; p=Path('/tmp/add_tab_summary.json'); print(json.loads(p.read_text(encoding='utf-8')).get('tournament_name', 'tab') if p.is_file() else 'tab')")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(data): add ${TOURN_NAME}"
+          git push
+          echo "data_changed=true" >> "$GITHUB_OUTPUT"
+          echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "commit_status=Committed and pushed to main" >> "$GITHUB_OUTPUT"
+
+      - name: Write job summary
+        if: always()
+        env:
+          COMMIT_STATUS: ${{ steps.commit_step.outputs.commit_status }}
+          ADD_TAB_OUTCOME: ${{ steps.add_tab_step.outcome }}
+          SCRAPE_OUTCOME: ${{ steps.scrape.outcome }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          tab_path = Path("/tmp/add_tab_summary.json")
+          run_path = Path("/tmp/run_summary.json")
+          lines = ["## Add Tabbycat Tournament Summary", ""]
+
+          if not tab_path.is_file():
+              lines.append(f"- **Probe status**: `{os.environ.get('ADD_TAB_OUTCOME', 'unknown')}` (summary JSON not generated)")
+          else:
+              t = json.loads(tab_path.read_text(encoding="utf-8"))
+              dups = t.get("duplicate_collisions") or []
+              spans = t.get("career_span_collisions") or []
+              lines.extend([
+                  "| Field | Value |",
+                  "|---|---|",
+                  f"| Tournament | **{t.get('tournament_name')}** |",
+                  f"| Format / Year | `{t.get('format')}` / `{t.get('year') or 'unknown'}` |",
+                  f"| Special event | `{t.get('special_event') or 'none'}` |",
+                  f"| Resolved URL | `{t.get('resolved_url') or t.get('canonical_url')}` |",
+                  f"| Action | `{t.get('action')}` (dry_run=`{t.get('dry_run')}`) |",
+                  f"| Speakers (matched / total) | **`{t.get('matched_count', 0)}`** / `{t.get('total_speakers', 0)}` |",
+                  f"| Collisions (duplicate / >4y span) | `{len(dups)}` / `{len(spans)}` |",
+                  f"| Commit status | {os.environ.get('COMMIT_STATUS') or 'Did not run'} |",
+              ])
+              if dups:
+                  lines.append("")
+                  lines.append("### Duplicate-Name Collisions (Skipped Auto-Merge)")
+                  for c in dups:
+                      cand_str = ", ".join(f"{x['display_name']} (`{x['clovek_id']}`, {x['span']})" for x in c.get("candidates", []))
+                      lines.append(f"- **{c.get('tab_name')}**: {cand_str}")
+              if spans:
+                  lines.append("")
+                  lines.append("### Career-Span (>4y) Collisions")
+                  for s in spans:
+                      lines.append(f"- **{s.get('tab_name')}** ({s.get('tournament_year')}) vs `{s.get('greybox_name')}` (`{s.get('clovek_id')}`, {s.get('greybox_span')})")
+
+          if run_path.is_file():
+              meta = json.loads(run_path.read_text(encoding="utf-8"))
+              cb = (meta.get("circuit_breaker") or {}).get("current") or {}
+              lines.extend([
+                  "",
+                  "### Pipeline Refresh",
+                  f"- **Debaters**: `{cb.get('total_debaters', 'n/a')}`",
+                  f"- **New motions tagged / cache hits / skipped**: `{meta.get('motions_newly_tagged', 0)}` / `{meta.get('motions_cache_hits', 0)}` / `{meta.get('motions_skipped_non_greybox', 0)}`",
+                  f"- **Tagging status**: `{meta.get('tagging_status', 'unknown')}`",
+              ])
+
+          gh_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if gh_summary:
+              with open(gh_summary, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(lines) + "\n")
+          else:
+              print("\n".join(lines))
+          PY
+
+  build_and_upload_pages:
+    name: Stage & upload Pages artifact
+    needs: add_tab_and_update
+    if: inputs.dry_run != true && needs.add_tab_and_update.outputs.data_changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout updated commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.add_tab_and_update.outputs.commit_sha || 'main' }}
+
+      - name: Stage public static site files
+        run: python3 scraper/stage_pages.py --output _site
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy_pages:
+    name: Deploy to GitHub Pages
+    needs: build_and_upload_pages
+    runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages-deploy
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
