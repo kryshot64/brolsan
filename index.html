@@ -3,17 +3,47 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kartičky</title>
+  <title>Buzernat</title>
   <meta name="description" content="Parliamentary debate ratings, cross-format KP/WSDC/BP/Reply records, and topic profiles." />
   <link rel="icon" href="./ico.ico?v=3" type="image/x-icon" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Inter:wght@600&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=13" />
+  <link rel="stylesheet" href="./styles.css?v=16" />
 </head>
 <body class="gate-locked">
-  <!-- Initial Identity Gate & Pack Reveal Stage -->
-  <section id="onboarding-gate" class="onboarding-gate" aria-label="Find your debater card">
+  <!-- Two-Tile Root Portal Launcher (ANALYTICS | FANTASY) -->
+  <section id="portal-launcher" class="portal-launcher" aria-label="Choose Buzernat mode">
+    <div class="portal-shell">
+      <div class="brand-rule portal-brand-rule" aria-hidden="true">
+        <span class="brand-rule-seg seg-lime"></span>
+        <span class="brand-rule-seg seg-orange"></span>
+        <span class="brand-rule-seg seg-blue"></span>
+      </div>
+      <div class="portal-header">
+        <div class="portal-eyebrow mono">buzernat.cz · v4.0</div>
+        <h1 class="portal-title">Buzernat</h1>
+        <p class="portal-subtitle">Czech parliamentary debate ratings &amp; friends-league fantasy</p>
+      </div>
+      <div class="portal-tiles">
+        <button type="button" id="portal-analytics-btn" class="portal-tile portal-tile-analytics">
+          <span class="portal-tile-kicker mono">01 · SCOUTING</span>
+          <span class="portal-tile-heading">ANALYTICS</span>
+          <span class="portal-tile-desc">KP, WSDC &amp; BP ratings, topic profiles, career trajectory, and head-to-head compare.</span>
+          <span class="portal-tile-cta mono">Open Analytics &rarr;</span>
+        </button>
+        <a href="./fantasy.html" id="portal-fantasy-link" class="portal-tile portal-tile-fantasy">
+          <span class="portal-tile-kicker mono">02 · FRIENDS LEAGUE</span>
+          <span class="portal-tile-heading">FANTASY</span>
+          <span class="portal-tile-desc">Draft 5 debaters under 100.0M, submit tournament Pick'ems for Prize Tokens, and track transparent receipts.</span>
+          <span class="portal-tile-cta mono">Sign in &amp; Play &rarr;</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Optional Pin-Your-Card Overlay & Pack Reveal Stage -->
+  <section id="onboarding-gate" class="onboarding-gate hidden" aria-label="Pin your debater card">
     <div id="gate-prompt" class="gate-prompt-card">
       <div class="brand-rule gate-brand-rule" aria-hidden="true">
         <span class="brand-rule-seg seg-lime"></span>
@@ -21,8 +51,8 @@
         <span class="brand-rule-seg seg-blue"></span>
       </div>
       <div class="gate-prompt-body">
-        <h1 class="gate-title">Kartičky</h1>
-        <p class="gate-subtitle">Enter your name to reveal your card</p>
+        <h1 class="gate-title">Pin your card</h1>
+        <p class="gate-subtitle">Optional: search your name to pin your crest above the leaderboard</p>
         <div class="search-box gate-search-box">
           <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <circle cx="11" cy="11" r="7"></circle>
@@ -41,6 +71,9 @@
         </div>
         <div id="gate-hint" class="gate-hint hidden">Keep typing your surname...</div>
         <div id="gate-results-list" class="gate-results-list hidden" role="listbox" aria-label="Matching debaters"></div>
+        <div class="gate-cancel-row">
+          <button type="button" id="gate-cancel-btn" class="btn-ghost">Cancel</button>
+        </div>
       </div>
     </div>
   </section>
@@ -62,17 +95,24 @@
   </div>
 
   <header class="site-header">
-    <div class="container header-inner">
+    <div class="brand-rule" aria-hidden="true">
+      <span class="brand-rule-seg seg-lime"></span>
+      <span class="brand-rule-seg seg-orange"></span>
+      <span class="brand-rule-seg seg-blue"></span>
+    </div>
+    <div class="bz-topbar-inner">
+      <div class="bz-mode-group">
+        <button type="button" class="bz-brand-wordmark" id="open-portal-btn">Buzernat</button>
+        <nav class="bz-mode-switcher" aria-label="Switch mode">
+          <span class="bz-mode-btn is-active mode-analytics" aria-current="page">Analytics</span>
+          <a class="bz-mode-btn" href="./fantasy.html">Fantasy</a>
+        </nav>
+      </div>
       <nav class="header-actions" aria-label="Site actions">
         <button type="button" class="btn-link" id="open-missing-tab-btn">Missing a tab?</button>
         <span class="header-sep" aria-hidden="true">&middot;</span>
         <button type="button" class="btn-link" id="open-methodology-btn">How ratings work</button>
       </nav>
-    </div>
-    <div class="brand-rule" aria-hidden="true">
-      <span class="brand-rule-seg seg-lime"></span>
-      <span class="brand-rule-seg seg-orange"></span>
-      <span class="brand-rule-seg seg-blue"></span>
     </div>
   </header>
 
@@ -206,7 +246,7 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span class="footer-brand">Kartičky</span>
+      <span class="footer-brand">Buzernat</span>
       <div class="footer-links">
         <button type="button" class="footer-link-btn" id="footer-missing-tab-btn">Missing a tab?</button>
         <span class="footer-sep" aria-hidden="true">&middot;</span>
@@ -392,7 +432,7 @@
     </div>
   </div>
 
-  <script src="./card_canvas.js?v=13" defer></script>
-  <script src="./app.js?v=13" defer></script>
+  <script src="./card_canvas.js?v=14" defer></script>
+  <script src="./app.js?v=14" defer></script>
 </body>
 </html>

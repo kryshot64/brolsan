@@ -3,102 +3,138 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kartičky Fantasy — Netcode Console</title>
-  <link rel="icon" href="ico.ico" />
+  <title>Buzernat Fantasy</title>
+  <link rel="icon" href="./ico.ico?v=3" type="image/x-icon" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=13" />
-  <link rel="stylesheet" href="fantasy/fantasy.css" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=16" />
+  <link rel="stylesheet" href="./fantasy/fantasy.css?v=3" />
 </head>
-<body>
-  <main class="net-shell">
-    <header class="net-header">
-      <h1 class="net-title">Kartičky Fantasy · Netcode Console</h1>
-      <a class="net-back-link" href="index.html">&larr; Back to Kartičky</a>
-    </header>
+<body class="f-body">
+  <header class="f-topbar">
+    <div class="brand-rule" aria-hidden="true">
+      <span class="brand-rule-seg seg-lime"></span>
+      <span class="brand-rule-seg seg-orange"></span>
+      <span class="brand-rule-seg seg-blue"></span>
+    </div>
+    <div class="bz-topbar-inner">
+      <div class="bz-mode-group">
+        <a class="bz-brand-wordmark" href="./index.html">Buzernat</a>
+        <nav class="bz-mode-switcher" aria-label="Switch mode">
+          <a class="bz-mode-btn" href="./index.html#analytics">Analytics</a>
+          <span class="bz-mode-btn is-active mode-fantasy" aria-current="page">Fantasy</span>
+        </nav>
+      </div>
+      <div class="f-top-actions">
+        <a class="f-mini-btn f-test-link" href="./fantasy_test.html">Test Mode</a>
+        <button id="btn-sfx-toggle" class="f-icon-btn" type="button" title="Toggle tactile sound effects (muted by default)" aria-label="Toggle sound effects" aria-pressed="false"></button>
+        <button id="btn-open-rules" class="f-mini-btn" type="button">Rules &amp; Scoring</button>
+        <button id="btn-open-account" class="f-account-pill hidden" type="button">
+          <span id="user-badge-name">Manager</span>
+        </button>
+      </div>
+    </div>
+  </header>
 
-    <div id="config-status" class="net-banner" data-tone="neutral">Initializing Firebase Web SDK…</div>
+  <main class="f-shell">
+    <div id="fantasy-toast" class="f-toast hidden" role="status" aria-live="polite"></div>
 
-    <section class="net-grid">
-      <!-- Auth -->
-      <article class="net-panel">
-        <h2>1. Google Auth</h2>
-        <div class="net-kv"><span>Status</span><strong id="auth-state">Signed out</strong></div>
-        <div class="net-kv"><span>Google Name</span><strong id="auth-name">—</strong></div>
-        <div class="net-row">
-          <button id="btn-signin" class="net-btn net-btn-primary" type="button">Sign in with Google</button>
-          <button id="btn-signout" class="net-btn" type="button" disabled>Sign out</button>
-        </div>
-      </article>
+    <!-- Sign-In Gate -->
+    <section id="auth-gate" class="f-auth-stage"></section>
 
-      <!-- Manager Profile -->
-      <article class="net-panel">
-        <h2>2. Manager Profile (managers/{uid})</h2>
-        <form id="form-profile" class="net-field">
-          <label class="net-field">
-            <span>Public Display Name (email is never stored)</span>
-            <input id="input-display-name" class="net-input" type="text" maxlength="60" required data-requires-auth disabled />
-          </label>
-          <label class="net-field">
-            <span>Linked Debater ID (optional)</span>
-            <input id="input-debater-id" class="net-input" type="text" maxlength="100" placeholder="e.g. krystof-olsa" data-requires-auth disabled />
-          </label>
-          <div class="net-row">
-            <button class="net-btn" type="submit" data-requires-auth disabled>Save Profile</button>
-          </div>
-        </form>
-      </article>
+    <!-- Guided First-Time Onboarding -->
+    <section id="onboarding-view" class="hidden"></section>
 
-      <!-- Friend Leagues -->
-      <article class="net-panel">
-        <h2>3. Friend Leagues (leagues/{code})</h2>
-        <form id="form-create-league" class="net-row">
-          <input id="input-league-name" class="net-input" type="text" maxlength="60" placeholder="New league name" required data-requires-auth disabled />
-          <button class="net-btn" type="submit" data-requires-auth disabled>Create</button>
-        </form>
-        <div class="net-row">
-          <input id="input-invite-code" class="net-input" type="text" maxlength="6" placeholder="6-char code" data-requires-auth disabled />
-          <button id="btn-join-league" class="net-btn" type="button" data-requires-auth disabled>Join</button>
-          <button id="btn-leave-league" class="net-btn" type="button" data-requires-auth disabled>Leave</button>
-        </div>
-        <div id="leagues-list" class="net-list">Sign in to list leagues/*</div>
-      </article>
+    <!-- Authenticated Fantasy Hub -->
+    <section id="fantasy-hub" class="f-hub hidden">
+      <!-- Loud Current Tournament Proclamation Banner + Friend League Selector -->
+      <div id="tournament-hero-mount"></div>
 
-      <!-- Events & Compiled Read -->
-      <article class="net-panel">
-        <h2>4. Events &amp; Compiled Read</h2>
-        <div class="net-row">
-          <button id="btn-refresh-events" class="net-btn" type="button" data-requires-auth disabled>Refresh events/*</button>
-        </div>
-        <div id="events-list" class="net-list">Sign in to read events/*</div>
-        <div class="net-row">
-          <input id="input-split-id" class="net-input" type="text" placeholder="splitId (e.g. pilot)" data-requires-auth disabled />
-          <button id="btn-read-compiled" class="net-btn" type="button" data-requires-auth disabled>Read compiled/{id}</button>
-        </div>
-        <pre id="compiled-preview" class="net-pre">—</pre>
-      </article>
+      <!-- Primary Navigation Tabs -->
+      <nav class="f-tabs" aria-label="Fantasy sections">
+        <button type="button" class="f-tab-btn is-active" data-tab-btn="roster">
+          <span>My Squad</span>
+          <span id="tab-badge-roster" class="f-tab-pill mono">0/5</span>
+        </button>
+        <button type="button" class="f-tab-btn" data-tab-btn="pickems">
+          <span>Pick'ems &amp; Token</span>
+          <span id="tab-badge-pickems" class="f-tab-pill mono hidden"></span>
+        </button>
+        <button type="button" class="f-tab-btn" data-tab-btn="league">
+          <span>League</span>
+        </button>
+      </nav>
 
-      <!-- Entry Lock Gate Test -->
-      <article class="net-panel net-panel-full">
-        <h2>5. Entry Lock-Gate Test (entries/{eventId}_{uid})</h2>
-        <div class="net-row">
-          <input id="input-entry-event" class="net-input" type="text" placeholder="event_id" data-requires-auth disabled />
-          <button id="btn-entry-write" class="net-btn" type="button" data-requires-auth disabled>Write Payload</button>
-          <button id="btn-entry-read" class="net-btn" type="button" data-requires-auth disabled>Read</button>
-          <button id="btn-entry-delete" class="net-btn" type="button" data-requires-auth disabled>Delete</button>
-        </div>
-        <textarea id="input-entry-payload" class="net-textarea" data-requires-auth disabled>{"ping": true}</textarea>
-      </article>
+      <!-- TAB 1: My Squad (5-Socket Pitch + Non-Blocking Side-by-Side Market Dock) -->
+      <div data-tab-panel="roster" class="f-squad-workspace">
+        <div id="pitch-mount" class="f-pitch-col"></div>
+        <aside id="market-mount" class="f-market-col" aria-label="Debater Market"></aside>
+      </div>
 
-      <!-- Telemetry Log -->
-      <article class="net-panel net-panel-full">
-        <h2>Netcode Telemetry Log</h2>
-        <div id="net-log" class="net-log"></div>
-      </article>
+      <!-- TAB 2: Tournament Pick'ems & Featured Prize Token -->
+      <div data-tab-panel="pickems" class="hidden">
+        <div id="pickems-mount"></div>
+      </div>
+
+      <!-- TAB 3: Two-Column Master-Detail League Standings & Matchday Scorecards -->
+      <div data-tab-panel="league" class="hidden">
+        <div id="league-mount"></div>
+      </div>
     </section>
   </main>
 
-  <script type="module" src="fantasy/net_test.js"></script>
+  <!-- Mobile Bottom Sheet Backdrop for Market -->
+  <div id="market-sheet-backdrop" class="f-sheet-backdrop hidden" aria-hidden="true"></div>
+
+  <!-- Sleek Persistent Sticky Save Bar (spans Roster & Pick'ems) -->
+  <div id="sticky-save-bar" class="f-savebar hidden" role="region" aria-label="Unsaved changes"></div>
+
+  <!-- Fair-Play / Non-CA Confirmation Modal (first save per tournament) -->
+  <div id="non-ca-modal" class="f-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Confirm Tournament Entry"></div>
+
+  <!-- Manager Profile & Friend Leagues Modal -->
+  <div id="account-modal" class="f-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Manager Profile and Leagues"></div>
+
+  <!-- Transparent Scoring & Safeguards Reference Modal -->
+  <div id="rules-modal" class="f-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Scoring and Rules">
+    <div class="f-modal-card f-modal-wide">
+      <div class="f-modal-head">
+        <div>
+          <div class="f-eyebrow mono">BUZERNAT FANTASY · v4.0</div>
+          <h2 class="f-modal-title">Transparent Scoring &amp; Rules</h2>
+        </div>
+        <button id="btn-close-rules" class="f-mini-btn" type="button">Close</button>
+      </div>
+      <div class="f-rules-grid">
+        <div class="f-rule-block">
+          <h3>5-Debater Squad (100.0M Cap)</h3>
+          <p>Draft <strong>1 Captain (2×)</strong> + <strong>2 Starters</strong> + <strong>2 Ordered Auto-Subs</strong> from active non-legacy debaters with at least 2 prior tournaments. Only <strong>non-WSDC-starred</strong> debaters can wear the Captain armband normally. If a starter misses an event, your 1st available sub steps in automatically.</p>
+        </div>
+        <div class="f-rule-block">
+          <h3>Transfers &amp; Friday → Monday Lock</h3>
+          <p>Lineups lock server-side for the tournament weekend. Reordering your 5 debaters (Captain / Starters / Bench) is always free. You get <strong>1 Free Buy/Sell Transfer</strong> per split; extra swaps cost <strong>−8 pts</strong>.</p>
+        </div>
+        <div class="f-rule-block">
+          <h3>Per-Starter Scoring Breakdown</h3>
+          <p><strong>Attendance:</strong> +2 (≥ 2 rounds) · <strong>Speaker Z-Score:</strong> &lt;0: 0 · 0–0.49: +1 · 0.5–0.99: +2 · 1.0–1.49: +3 · ≥1.5: +5 · <strong>Wins:</strong> +1 KP/WSDC (+1.5 1st / +0.75 2nd BP rounded at end) · <strong>Won imbalanced motion:</strong> +1 on disadvantaged side (p &lt; 0.05) · <strong>Defeated a top scorer:</strong> +1 beating a Top 4 team · <strong>Synergy:</strong> +1/event when two active starters share a room &amp; side.</p>
+        </div>
+        <div class="f-rule-block">
+          <h3>Split Finales</h3>
+          <p><strong>Winter Tryouts</strong> (date announced dynamically): +20 National Team / +10 EuroSDC Backup / +5 Attendee (Captain 2× applies). <strong>Summer EuroSDC</strong> scores 1.5× + break bonuses; <strong>WSDC</strong> scores 2.0× + doubled break bonuses (+4 base PDO → +8 net, up to +32 base Champion → +64 net).</p>
+        </div>
+        <div class="f-rule-block">
+          <h3>Pick'ems &amp; Featured Prize Tokens</h3>
+          <p>Pick'ems give <strong>0 direct Fantasy points</strong>. The #1 Pick'em score in your friend league wins the tournament's featured token: <em>3× Captain</em> (Captain scores 3×), <em>Star Captain</em> (upgrades your highest-scoring WSDC-starred starter to 2× Captain only if they outscore your current Captain), <em>Autopilot</em> (calculates your optimal lineup after the tournament and awards those points), <em>Bench Boost</em> (all 5 debaters score instead of 3), <em>Double Bonus</em> (doubles bonus points for winning imbalanced motions &amp; defeating Top-4 teams), or <em>Free Transfer</em> (banks +1 transfer).</p>
+        </div>
+        <div class="f-rule-block">
+          <h3>Fair Play &amp; Judge Safeguards</h3>
+          <p>Chief Adjudicators (CAs) are excluded from scoring. Judges may play normally — if you judge any debater on your squad, DM the commissioner afterward so that round is neutralized on your scorecard to a draw + average speaker score (z = 0.0).</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./fantasy/app.js?v=3"></script>
 </body>
 </html>

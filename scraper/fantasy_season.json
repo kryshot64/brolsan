@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "version": "4.0",
+  "season_label": "2026/2027",
+  "budget": 100.0,
+  "roster_size": 5,
+  "starters_count": 3,
+  "bench_count": 2,
+  "free_transfers_per_split": 1,
+  "extra_transfer_cost": 8.0,
+  "min_draft_tournaments": 2,
+  "tryouts_bonuses": {
+    "nt_selected": 20,
+    "eurosdc_backups": 10,
+    "attendees": 5
+  },
+  "break_bonus_tables": {
+    "WSDC": {
+      "partial_double_octos": 4,
+      "octos": 8,
+      "quarters": 14,
+      "semis": 20,
+      "finals": 26,
+      "champion": 32
+    },
+    "EUROSDC": {
+      "octos": 2,
+      "quarters": 4,
+      "semis": 6,
+      "finals": 10,
+      "champion": 12
+    }
+  },
+  "ca_banned_uids": [],
+  "splits": {
+    "winter": {
+      "label": "Winter Split",
+      "active": true,
+      "events": [
+        {
+          "event_id": "winter_tryouts",
+          "split": "winter",
+          "label": "Czech NT Tryouts (Date TBA)",
+          "tournament_name": "Czech NT Tryouts",
+          "format": "WSDC",
+          "kind": "tryouts",
+          "lock_at": null,
+          "unlock_at": null,
+          "weight": 1.0,
+          "ca_banned_uids": [],
+          "prize_token": "free_transfer",
+          "pickems": [],
+          "manual_bonuses": {
+            "nt_selected": [],
+            "eurosdc_backups": [],
+            "attendees": []
+          },
+          "break_bonuses": {},
+          "coi_judged_rounds": []
+        }
+      ]
+    },
+    "summer": {
+      "label": "Summer Split",
+      "active": false,
+      "events": []
+    }
+  }
+}

@@ -267,8 +267,15 @@
     uploadedFilename: "",
   };
 
+  const PINNED_STORAGE_KEY = "karticky_pinned_debater_id";
+
   // DOM References
   const dom = {
+    portalLauncher: document.getElementById("portal-launcher"),
+    portalAnalyticsBtn: document.getElementById("portal-analytics-btn"),
+    openPortalBtn: document.getElementById("open-portal-btn"),
+    pinCardBtn: document.getElementById("pin-card-btn"),
+    gateCancelBtn: document.getElementById("gate-cancel-btn"),
     onboardingGate: document.getElementById("onboarding-gate"),
     gatePrompt: document.getElementById("gate-prompt"),
     gateSearchInput: document.getElementById("gate-search-input"),
@@ -673,17 +680,139 @@
           <div class="personal-actions">
             <button type="button" class="btn-primary" data-open-debater="${escapeHtml(debater.id)}">Open full profile</button>
             <button type="button" class="btn-secondary" data-download-personal="${escapeHtml(debater.id)}">Download card</button>
-            <button type="button" class="btn-ghost" id="switch-player-btn">Switch player</button>
+            <button type="button" class="btn-ghost" id="switch-player-btn">Switch card</button>
+            <button type="button" class="btn-ghost" id="unpin-player-btn">Unpin</button>
           </div>
         </div>
       </div>
     `;
+    updatePinButtonLabel();
+  }
+
+  function loadPinnedDebater() {
+    try {
+      const savedId = window.localStorage.getItem(PINNED_STORAGE_KEY);
+      if (!savedId) return null;
+      return findDebaterById(savedId);
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  function savePinnedDebater(debaterId) {
+    try {
+      if (debaterId) {
+        window.localStorage.setItem(PINNED_STORAGE_KEY, String(debaterId));
+      } else {
+        window.localStorage.removeItem(PINNED_STORAGE_KEY);
+      }
+    } catch (_err) {
+      // Ignore storage errors (private browsing)
+    }
+  }
+
+  function updatePinButtonLabel() {
+    if (!dom.pinCardBtn) return;
+    dom.pinCardBtn.textContent = state.revealedDebater ? "Change pinned card" : "Pin my card";
+  }
+
+  function renderEmptyPinHero() {
+    if (!dom.personalHero) return;
+    dom.personalHero.classList.remove("hidden");
+    dom.personalHero.innerHTML = `
+      <div class="panel-card pin-empty-hero">
+        <div class="pin-empty-crest" aria-hidden="true">
+          <svg viewBox="0 0 120 134" class="pin-empty-crest-svg">
+            <path d="M 18 3 L 102 3 Q 116 3 116 17 L 116 74 C 116 105.5 90.93 131 60 131 C 29.07 131 4 105.5 4 74 L 4 17 Q 4 3 18 3 Z" fill="#090C11" stroke="rgba(232,234,237,0.22)" stroke-width="2.5" stroke-dasharray="6 5" />
+          </svg>
+          <span class="pin-empty-q mono">?</span>
+        </div>
+        <div class="pin-empty-body">
+          <div class="personal-eyebrow">Your card</div>
+          <h2 class="pin-empty-title">Pin yourself above the leaderboard</h2>
+          <p class="pin-empty-sub">Search your name to keep your crest pinned here.</p>
+          <div class="search-box pin-inline-search">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input
+              type="search"
+              id="inline-pin-input"
+              class="search-input"
+              placeholder="Type your name to pin your card…"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Pin your debater card"
+            />
+          </div>
+          <div id="inline-pin-results" class="gate-results-list hidden" role="listbox" aria-label="Matching debaters"></div>
+        </div>
+      </div>
+    `;
+
+    const input = document.getElementById("inline-pin-input");
+    const list = document.getElementById("inline-pin-results");
+    if (!input || !list) return;
+
+    input.addEventListener("input", () => {
+      const q = normalizeSearch(input.value);
+      if (!q || q.length < 2) {
+        list.classList.add("hidden");
+        list.innerHTML = "";
+        return;
+      }
+      const tokens = q.split(" ").filter(Boolean);
+      const matches = state.debaters
+        .filter((d) => matchesDistinctTokenPrefixes(d._tokens, tokens))
+        .slice(0, 7);
+      if (matches.length === 0) {
+        list.classList.remove("hidden");
+        list.innerHTML = `<div class="gate-empty">No matching debater found.</div>`;
+        return;
+      }
+      list.classList.remove("hidden");
+      list.innerHTML = matches
+        .map(
+          (d) => `
+          <button type="button" class="gate-result-row" data-select-gate-debater="${escapeHtml(d.id)}">
+            <span class="gate-redacted-badge mono">?</span>
+            <span class="gate-result-name">${escapeHtml(d.display_name)}</span>
+            <span class="gate-result-action">Pin &amp; reveal &rarr;</span>
+          </button>`
+        )
+        .join("");
+    });
+  }
+
+  function unpinPersonalCard() {
+    savePinnedDebater(null);
+    state.revealedDebater = null;
+    renderEmptyPinHero();
+    updatePinButtonLabel();
+  }
+
+  function openPortalLauncher() {
+    state.isUnlocked = false;
+    state.isRevealing = false;
+    state.selectedDebater = null;
+    state.compareA = null;
+    state.compareB = null;
+    if (window.location.hash) {
+      history.pushState("", document.title, window.location.pathname + window.location.search);
+    }
+    document.body.classList.remove("reveal-staging", "reveal-chrome-in");
+    document.body.classList.add("gate-locked");
+    if (dom.onboardingGate) dom.onboardingGate.classList.add("hidden");
+    if (dom.portalLauncher) dom.portalLauncher.classList.remove("hidden");
+    window.scrollTo({ top: 0 });
   }
 
   function unlockImmediately(debater = null) {
     state.isUnlocked = true;
     state.isRevealing = false;
     document.body.classList.remove("gate-locked", "reveal-staging", "reveal-chrome-in");
+    if (dom.portalLauncher) dom.portalLauncher.classList.add("hidden");
     if (dom.onboardingGate) dom.onboardingGate.classList.add("hidden");
     if (dom.packRevealOverlay) dom.packRevealOverlay.classList.add("hidden");
     if (dom.leaderboardSection) {
@@ -692,27 +821,22 @@
     if (debater) {
       state.revealedDebater = debater;
       renderPersonalHero(debater, { stagedForReveal: false });
+    } else {
+      state.revealedDebater = null;
+      renderEmptyPinHero();
+      updatePinButtonLabel();
     }
   }
 
   function reopenGate() {
-    state.isUnlocked = false;
     state.isRevealing = false;
-    state.selectedDebater = null;
-    state.compareA = null;
-    state.compareB = null;
-    state.compareQuery = "";
-    state.query = "";
     state.gateQuery = "";
-    if (dom.searchInput) dom.searchInput.value = "";
     if (dom.gateSearchInput) dom.gateSearchInput.value = "";
     if (dom.gateResultsList) {
       dom.gateResultsList.classList.add("hidden");
       dom.gateResultsList.innerHTML = "";
     }
-    if (window.location.hash) {
-      history.pushState("", document.title, window.location.pathname + window.location.search);
-    }
+    if (dom.portalLauncher) dom.portalLauncher.classList.add("hidden");
     document.body.classList.remove("reveal-staging", "reveal-chrome-in");
     document.body.classList.add("gate-locked");
     if (dom.onboardingGate) {
@@ -4702,7 +4826,7 @@
     const fmtVal = dom.missingTabFormat ? dom.missingTabFormat.value : "Auto / Unknown";
     const notesVal = (dom.missingTabNotes ? dom.missingTabNotes.value : "").trim();
     const lines = [
-      "Missing Tab Submission (Kartičky)",
+      "Missing Tab Submission (Buzernat)",
       `Tabbycat URL: ${urlVal}`,
       `Format: ${fmtVal}`,
     ];
@@ -4714,7 +4838,7 @@
     if (!dom.missingTabMailtoBtn) return;
     dom.missingTabMailtoBtn.href = buildMailtoHref(
       SITE_CONFIG.submissionEmail,
-      "Karticky: Missing Tab Submission",
+      "Buzernat: Missing Tab Submission",
       buildMissingTabSubmissionText()
     );
   }
@@ -4864,7 +4988,7 @@
   function bindEvents() {
     dom.removalLink.href = buildMailtoHref(
       SITE_CONFIG.removalEmail,
-      "Karticky Profile Removal Request"
+      "Buzernat Profile Removal Request"
     );
     updateMissingTabMailto();
 
@@ -4938,15 +5062,46 @@
       });
     }
 
+    if (dom.portalAnalyticsBtn) {
+      dom.portalAnalyticsBtn.addEventListener("click", () => {
+        unlockImmediately(loadPinnedDebater());
+        updateView();
+      });
+    }
+
+    if (dom.openPortalBtn) {
+      dom.openPortalBtn.addEventListener("click", openPortalLauncher);
+    }
+
+    if (dom.pinCardBtn) {
+      dom.pinCardBtn.addEventListener("click", reopenGate);
+    }
+
+    if (dom.gateCancelBtn) {
+      dom.gateCancelBtn.addEventListener("click", () => {
+        unlockImmediately(state.revealedDebater || loadPinnedDebater());
+        updateView();
+      });
+    }
+
     document.addEventListener("click", (e) => {
       const gateBtn = e.target.closest("[data-select-gate-debater]");
       if (gateBtn) {
         const chosen = findDebaterById(gateBtn.getAttribute("data-select-gate-debater"));
-        if (chosen) startPackReveal(chosen);
+        if (chosen) {
+          savePinnedDebater(chosen.id);
+          startPackReveal(chosen);
+        }
         return;
       }
       if (e.target.closest("#switch-player-btn")) {
-        reopenGate();
+        renderEmptyPinHero();
+        const inlineInput = document.getElementById("inline-pin-input");
+        if (inlineInput) inlineInput.focus();
+        return;
+      }
+      if (e.target.closest("#unpin-player-btn")) {
+        unpinPersonalCard();
         return;
       }
       const dlPersonal = e.target.closest("[data-download-personal]");
@@ -5108,17 +5263,20 @@
       renderShowcaseSection();
       hideBanner();
 
-      const hasDeepHash = /^#(debater|compare)=([^&]+)/.test(window.location.hash || "");
+      const hash = window.location.hash || "";
+      const hasDeepHash = /^#(debater|compare)=([^&]+)/.test(hash);
+      const isDirectAnalytics = hash === "#analytics";
       if (state.isShowcaseMode || hasDeepHash) {
-        unlockImmediately(null);
+        unlockImmediately(loadPinnedDebater());
         syncFromHash();
+      } else if (isDirectAnalytics) {
+        unlockImmediately(loadPinnedDebater());
+        updateView();
       } else {
-        // Initial gate: prompt user to find & reveal their own card before browsing
+        // Root buzernat.cz: show two-tile ANALYTICS | FANTASY launcher
         document.body.classList.add("gate-locked");
-        if (dom.onboardingGate) dom.onboardingGate.classList.remove("hidden");
-        if (dom.gateSearchInput) {
-          setTimeout(() => dom.gateSearchInput.focus(), 40);
-        }
+        if (dom.onboardingGate) dom.onboardingGate.classList.add("hidden");
+        if (dom.portalLauncher) dom.portalLauncher.classList.remove("hidden");
       }
     } catch (err) {
       if (dom.datasetMeta) {

@@ -294,8 +294,11 @@ def test_firestore_rules_security_invariants():
 
 def test_browser_netcode_files_use_safe_dom_and_no_email_writes():
     root = Path(__file__).resolve().parents[2]
-    for rel in ("fantasy/firebase.js", "fantasy/api.js", "fantasy/net_test.js"):
-        src = (root / rel).read_text(encoding="utf-8")
+    js_files = sorted((root / "fantasy").glob("*.js"))
+    assert len(js_files) >= 6, "Expected fantasy/*.js modules to exist"
+    for path in js_files:
+        rel = path.relative_to(root).as_posix()
+        src = path.read_text(encoding="utf-8")
         assert "innerHTML" not in src, f"Unsafe innerHTML found in {rel}"
         assert "outerHTML" not in src, f"Unsafe outerHTML found in {rel}"
         assert "document.write" not in src, f"Unsafe document.write found in {rel}"
@@ -304,16 +307,28 @@ def test_browser_netcode_files_use_safe_dom_and_no_email_writes():
     wf = (root / ".github" / "workflows" / "fantasy-sync.yml").read_text(encoding="utf-8")
     assert "FIREBASE_SERVICE_ACCOUNT_JSON" in wf
     assert "python -m scraper.fantasy_net" in wf
+    assert "python -m scraper.fantasy_sync" in wf
 
 
 def test_stage_pages_includes_fantasy_netcode_and_excludes_rules(tmp_path: Path):
     root = Path(__file__).resolve().parents[2]
     staged = stage_pages(root_dir=root, output_dir=tmp_path / "_site")
 
-    assert "fantasy.html" in staged
-    assert "fantasy/firebase.js" in staged
-    assert "fantasy/api.js" in staged
-    assert "fantasy/net_test.js" in staged
-    assert "CNAME" in staged
+    for required in (
+        "fantasy.html",
+        "fantasy/firebase.js",
+        "fantasy/api.js",
+        "fantasy/pricing.js",
+        "fantasy/app.js",
+        "fantasy/ui_dom.js",
+        "fantasy/ui_motion.js",
+        "fantasy/ui_onboarding.js",
+        "fantasy/ui_pitch.js",
+        "fantasy/ui_market.js",
+        "fantasy/ui_pickems.js",
+        "fantasy/ui_league.js",
+        "CNAME",
+    ):
+        assert required in staged, f"Missing staged file: {required}"
     assert "firestore.rules" not in staged
     assert not (tmp_path / "_site" / "firestore.rules").exists()

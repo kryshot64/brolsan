@@ -75,6 +75,25 @@ export async function saveManagerProfile(uid, { display_name, linked_debater_id 
   return getManagerProfile(uid);
 }
 
+export async function saveDraftSquad(uid, { starters, subs, captain_id }) {
+  const db = getFirebaseDb();
+  const ref = doc(db, "managers", uid);
+  await setDoc(
+    ref,
+    {
+      draft_squad: {
+        starters: Array.isArray(starters) ? starters : [],
+        subs: Array.isArray(subs) ? subs : [],
+        captain_id: captain_id || null,
+        updated_at: serverTimestamp(),
+      },
+      updated_at: serverTimestamp(),
+    },
+    { merge: true }
+  );
+  return getManagerProfile(uid);
+}
+
 // ---- Events & Compiled Snapshots (Admin write-only) ----
 
 export async function listEvents() {

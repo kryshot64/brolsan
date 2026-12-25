@@ -1,22 +1,30 @@
-name: Fantasy Netcode Check
+name: Fantasy v4.0 Sync & Compile
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Netcode check mode (read-only)'
+        description: 'Sync / diagnostic mode'
         type: choice
         required: false
-        default: check
+        default: sync-dry-run
         options:
           - check
           - inspect
+          - sync-dry-run
+          - sync-events-only
+          - sync-live
+      split:
+        description: 'Optional specific split ID (defaults to active split)'
+        type: string
+        required: false
+        default: ''
 
 jobs:
-  fantasy_netcode_check:
-    name: Verify Firestore Netcode & Unit Tests
+  fantasy_sync:
+    name: Verify & Sync Fantasy Firestore
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     concurrency:
       group: fantasy-sync
       cancel-in-progress: false
@@ -43,21 +51,38 @@ jobs:
       - name: Verify CNAME untouched
         run: git diff --exit-code -- CNAME
 
-      - name: Run Fantasy netcode unit tests
-        run: pytest scraper/tests/test_fantasy_net.py -q
+      - name: Run Fantasy unit tests
+        run: pytest scraper/tests/test_fantasy_net.py scraper/tests/test_fantasy_mechanics.py scraper/tests/test_fantasy_admin_sync.py -q
 
-      - name: Run read-only Firestore check
+      - name: Run Firestore operation
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-          CHECK_MODE: ${{ inputs.mode }}
+          SYNC_MODE: ${{ inputs.mode }}
+          TARGET_SPLIT: ${{ inputs.split }}
         run: |
           set -euo pipefail
           if [ -z "${FIREBASE_SERVICE_ACCOUNT_JSON:-}" ]; then
             echo "::error::FIREBASE_SERVICE_ACCOUNT_JSON secret is missing."
             exit 1
           fi
-          if [ "${CHECK_MODE}" = "inspect" ]; then
-            python -m scraper.fantasy_net --inspect
-          else
-            python -m scraper.fantasy_net --check
+          SPLIT_ARGS=()
+          if [ -n "${TARGET_SPLIT}" ]; then
+            SPLIT_ARGS+=(--split "${TARGET_SPLIT}")
           fi
+          case "${SYNC_MODE}" in
+            check)
+              python -m scraper.fantasy_net --check
+              ;;
+            inspect)
+              python -m scraper.fantasy_net --inspect
+              ;;
+            sync-dry-run)
+              python -m scraper.fantasy_sync --dry-run "${SPLIT_ARGS[@]}"
+              ;;
+            sync-events-only)
+              python -m scraper.fantasy_sync --sync-events-only "${SPLIT_ARGS[@]}"
+              ;;
+            sync-live)
+              python -m scraper.fantasy_sync "${SPLIT_ARGS[@]}"
+              ;;
+          esac

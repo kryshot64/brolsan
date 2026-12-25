@@ -1,5 +1,5 @@
 /**
- * Firebase Web SDK initialization & Google Auth wrapper for Kartičky Fantasy.
+ * Firebase Web SDK initialization & Google Auth wrapper for Buzernat Fantasy.
  *
  * Public web config only — NEVER put service-account keys or secrets here.
  * Paste your public Firebase Web App `firebaseConfig` values below (API key is

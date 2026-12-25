@@ -1,0 +1,750 @@
+/**
+ * Gamified tactile physics, heavy-token OVR shield drag-and-drop, magnetic U-shield sockets,
+ * FLIP arc swaps, flat geometric tier sparks, animated rolling counters, 3D hover tilt,
+ * and optional pure Web Audio synthesized SFX (muted by default).
+ *
+ * Strict safe DOM APIs only (createElement / textContent) — zero neon glow.
+ */
+
+import { debaterSparkColor, el, renderShieldToken, svgIcon } from "./ui_dom.js";
+
+const SFX_STORAGE_KEY = "karticky_fantasy_sfx";
+
+export function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 1. Optional Pure Web Audio Synthesized Tactile SFX (Muted by default)
+// ---------------------------------------------------------------------------
+
+class TactileAudio {
+  constructor() {
+    this._ctx = null;
+    this._enabled = false;
+    try {
+      this._enabled = window.localStorage.getItem(SFX_STORAGE_KEY) === "1";
+    } catch (_err) {
+      this._enabled = false;
+    }
+  }
+
+  isEnabled() {
+    return this._enabled;
+  }
+
+  setEnabled(flag) {
+    this._enabled = Boolean(flag);
+    try {
+      window.localStorage.setItem(SFX_STORAGE_KEY, this._enabled ? "1" : "0");
+    } catch (_err) {
+      // Ignore storage failures in restricted contexts
+    }
+    if (this._enabled) this.pick();
+    return this._enabled;
+  }
+
+  toggle() {
+    return this.setEnabled(!this._enabled);
+  }
+
+  _ensureCtx() {
+    if (!this._enabled || typeof window === "undefined") return null;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!this._ctx) {
+      try {
+        this._ctx = new AudioCtx();
+      } catch (_err) {
+        return null;
+      }
+    }
+    if (this._ctx.state === "suspended") {
+      this._ctx.resume().catch(() => {});
+    }
+    return this._ctx;
+  }
+
+  _tone(freqStart, freqEnd, duration, type = "sine", gainPeak = 0.08, delay = 0) {
+    const ctx = this._ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, now);
+    if (freqEnd !== freqStart) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+    }
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  pickup() {
+    this._tone(210, 320, 0.055, "triangle", 0.045);
+  }
+
+  thud() {
+    // Weighted metallic seat: deep body thump + brief crisp rim click
+    this._tone(112, 44, 0.13, "sine", 0.14);
+    this._tone(520, 260, 0.04, "triangle", 0.045);
+  }
+
+  captain() {
+    this.thud();
+    this._tone(523.25, 659.25, 0.11, "triangle", 0.06, 0.04);
+    this._tone(783.99, 783.99, 0.14, "sine", 0.055, 0.09);
+  }
+
+  swap() {
+    this._tone(260, 390, 0.08, "triangle", 0.05);
+    this._tone(120, 52, 0.1, "sine", 0.09, 0.05);
+  }
+
+  pick() {
+    this._tone(640, 780, 0.045, "triangle", 0.045);
+  }
+
+  complete() {
+    this._tone(440, 440, 0.12, "triangle", 0.05, 0);
+    this._tone(554.37, 554.37, 0.12, "triangle", 0.05, 0.06);
+    this._tone(659.25, 659.25, 0.18, "sine", 0.06, 0.12);
+  }
+
+  save() {
+    this._tone(523.25, 523.25, 0.11, "sine", 0.06, 0);
+    this._tone(783.99, 783.99, 0.19, "sine", 0.065, 0.075);
+  }
+
+  reject() {
+    this._tone(180, 130, 0.07, "sawtooth", 0.04, 0);
+    this._tone(145, 105, 0.08, "sawtooth", 0.035, 0.08);
+  }
+}
+
+export const sfx = new TactileAudio();
+
+// ---------------------------------------------------------------------------
+// 2. Flat Geometric Tier Sparks & Socket Impact Juice (Zero Neon Glow)
+// ---------------------------------------------------------------------------
+
+function getFxLayer() {
+  let layer = document.getElementById("f-fx-layer");
+  if (!layer) {
+    layer = el("div", "f-fx-layer");
+    layer.id = "f-fx-layer";
+    layer.setAttribute("aria-hidden", "true");
+    document.body.appendChild(layer);
+  }
+  return layer;
+}
+
+export function spawnTierSparks(rect, color = "#f0c854", count = 10) {
+  if (!rect || prefersReducedMotion()) return;
+  const layer = getFxLayer();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const baseRadiusX = Math.max(24, rect.width * 0.42);
+  const baseRadiusY = Math.max(30, rect.height * 0.42);
+
+  for (let i = 0; i < count; i += 1) {
+    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.42;
+    const dist = 26 + Math.random() * 34;
+    const startX = cx + Math.cos(angle) * baseRadiusX * 0.72;
+    const startY = cy + Math.sin(angle) * baseRadiusY * 0.72;
+    const dx = Math.cos(angle) * dist;
+    const dy = Math.sin(angle) * dist - 6;
+    const size = 4 + Math.random() * 4;
+    const rotStart = Math.round(Math.random() * 90);
+    const rotEnd = rotStart + (Math.random() > 0.5 ? 110 : -110);
+
+    const shard = el("span", i % 2 === 0 ? "f-spark-diamond" : "f-spark-bar");
+    shard.style.left = `${startX.toFixed(1)}px`;
+    shard.style.top = `${startY.toFixed(1)}px`;
+    shard.style.width = `${size.toFixed(1)}px`;
+    shard.style.height = `${(i % 2 === 0 ? size : size * 0.45).toFixed(1)}px`;
+    shard.style.backgroundColor = color;
+    shard.style.setProperty("--sx", `${dx.toFixed(1)}px`);
+    shard.style.setProperty("--sy", `${dy.toFixed(1)}px`);
+    shard.style.setProperty("--r0", `${rotStart}deg`);
+    shard.style.setProperty("--r1", `${rotEnd}deg`);
+    layer.appendChild(shard);
+
+    window.setTimeout(() => {
+      if (shard.parentNode) shard.parentNode.removeChild(shard);
+    }, 540);
+  }
+}
+
+export function triggerSocketImpact(socketEl, { color = "#f0c854", isCaptain = false, sparkCount = 10 } = {}) {
+  if (!socketEl) return;
+  const token = socketEl.querySelector(".f-shield-token");
+  if (token && !prefersReducedMotion()) {
+    token.classList.remove("is-thudding", "is-glinting");
+    // Force reflow so rapid consecutive drops replay cleanly
+    void token.offsetWidth;
+    token.classList.add("is-thudding", "is-glinting");
+    window.setTimeout(() => {
+      token.classList.remove("is-thudding", "is-glinting");
+    }, 620);
+  }
+
+  if (!prefersReducedMotion()) {
+    const ring = socketEl.querySelector(".f-socket-ripple");
+    if (ring) {
+      ring.style.borderColor = color;
+      ring.classList.remove("is-pulsing");
+      void ring.offsetWidth;
+      ring.classList.add("is-pulsing");
+      window.setTimeout(() => ring.classList.remove("is-pulsing"), 500);
+    }
+
+    const crown = socketEl.querySelector(".f-captain-crown-badge");
+    if (isCaptain && crown) {
+      crown.classList.remove("is-stamping");
+      void crown.offsetWidth;
+      crown.classList.add("is-stamping");
+      window.setTimeout(() => crown.classList.remove("is-stamping"), 480);
+    }
+
+    const targetRect = (token || socketEl).getBoundingClientRect();
+    spawnTierSparks(targetRect, color, isCaptain ? Math.max(12, sparkCount) : sparkCount);
+  }
+}
+
+export function triggerSocketRejectFlash(socketEl, reason = "") {
+  if (!socketEl) return;
+  if (!prefersReducedMotion()) {
+    socketEl.classList.remove("is-reject-flash");
+    void socketEl.offsetWidth;
+    socketEl.classList.add("is-reject-flash");
+    window.setTimeout(() => {
+      socketEl.classList.remove("is-reject-flash");
+    }, 620);
+  }
+  if (reason) {
+    let badge = socketEl.querySelector(".f-socket-reject-badge");
+    if (!badge) {
+      badge = el("div", "f-socket-reject-badge mono");
+      socketEl.appendChild(badge);
+    }
+    badge.textContent = reason;
+    badge.classList.remove("is-hover-only");
+    badge.classList.add("is-visible");
+    if (socketEl._rejectBadgeTimer) window.clearTimeout(socketEl._rejectBadgeTimer);
+    socketEl._rejectBadgeTimer = window.setTimeout(() => {
+      badge.classList.remove("is-visible");
+      window.setTimeout(() => {
+        if (badge.parentNode && !badge.classList.contains("is-visible")) {
+          badge.parentNode.removeChild(badge);
+        }
+      }, 200);
+    }, 2200);
+  }
+}
+
+export function triggerSquadCompleteWave(rootEl) {
+  if (!rootEl || prefersReducedMotion()) return;
+  const sockets = [...rootEl.querySelectorAll("[data-shield-socket]")];
+  sockets.forEach((sock, i) => {
+    window.setTimeout(() => {
+      const ring = sock.querySelector(".f-socket-ripple");
+      if (ring) {
+        ring.style.borderColor = "#d1d626";
+        ring.classList.remove("is-pulsing");
+        void ring.offsetWidth;
+        ring.classList.add("is-pulsing");
+        window.setTimeout(() => ring.classList.remove("is-pulsing"), 500);
+      }
+    }, i * 65);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 3. FLIP Arc Transitions for Swapped Shields
+// ---------------------------------------------------------------------------
+
+export function captureSocketRects(rootEl) {
+  const map = new Map();
+  if (!rootEl) return map;
+  rootEl.querySelectorAll("[data-shield-socket]").forEach((sock) => {
+    const token = sock.querySelector(".f-shield-token");
+    if (token && token.dataset.debaterId) {
+      map.set(token.dataset.debaterId, token.getBoundingClientRect());
+    }
+  });
+  return map;
+}
+
+export function playFlipSwaps(rootEl, prevRects, excludeDebaterId = null) {
+  if (!rootEl || !prevRects || prevRects.size === 0 || prefersReducedMotion()) return;
+  rootEl.querySelectorAll("[data-shield-socket]").forEach((sock) => {
+    const token = sock.querySelector(".f-shield-token");
+    if (!token || !token.dataset.debaterId) return;
+    const id = token.dataset.debaterId;
+    if (id === excludeDebaterId) return;
+    const prev = prevRects.get(id);
+    if (!prev) return;
+    const next = token.getBoundingClientRect();
+    const dx = prev.left - next.left;
+    const dy = prev.top - next.top;
+    if (Math.hypot(dx, dy) < 4) return;
+
+    // Arc lift via intermediate midpoint transform using Web Animations API
+    const midX = dx * 0.5;
+    const midY = dy * 0.5 - Math.min(24, Math.hypot(dx, dy) * 0.14);
+    const tilt = Math.max(-9, Math.min(9, -dx * 0.04));
+
+    if (typeof token.animate === "function") {
+      token.animate(
+        [
+          { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(1.04) rotate(${tilt.toFixed(1)}deg)` },
+          { transform: `translate(${midX.toFixed(1)}px, ${midY.toFixed(1)}px) scale(1.07) rotate(${(tilt * 0.5).toFixed(1)}deg)`, offset: 0.45 },
+          { transform: "translate(0px, 0px) scale(0.95) rotate(0deg)", offset: 0.84 },
+          { transform: "translate(0px, 0px) scale(1) rotate(0deg)" },
+        ],
+        {
+          duration: 360,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        }
+      );
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 4. Heavy Metallic Token Spring Drag Controller (Pointer Events + rAF)
+// ---------------------------------------------------------------------------
+
+/**
+ * Attaches heavy-token drag physics to a draggable OVR shield element.
+ * Supports dragging between the 5 sockets AND directly from the Market dock into any socket.
+ */
+export function attachShieldDrag(handleEl, {
+  debater,
+  source, // { kind: "slot", group, idx } or { kind: "market", debaterId }
+  scopeRoot,
+  canDropOnSocket, // (target: { group, idx }) => { ok: boolean, reason?: string }
+  onDropOnSocket,  // (source, target) => void
+  onEdgeSell,      // (source) => void  (left or right viewport edge)
+  onReject,        // (reason: string) => void
+  disabled = false,
+}) {
+  if (!handleEl || !debater || disabled) return;
+
+  handleEl.addEventListener("pointerdown", (downEvent) => {
+    if (downEvent.button !== 0 && downEvent.pointerType === "mouse") return;
+    if (downEvent.target && downEvent.target.closest("button")) return;
+
+    const startX = downEvent.clientX;
+    const startY = downEvent.clientY;
+    const pointerId = downEvent.pointerId;
+    let dragging = false;
+    let rafId = 0;
+
+    let cursorX = startX;
+    let cursorY = startY;
+    let posX = startX;
+    let posY = startY;
+    let velX = 0;
+    let rotZ = 0;
+
+    let ghost = null;
+    let leftRail = null;
+    let rightRail = null;
+    let hoveredEdge = null; // "sell-left" | "sell-right" | null
+    let hoveredSocket = null;
+    let hoveredMeta = null;
+    let hoveredCheck = { ok: false };
+
+    const showEdgeRails = source.kind === "slot" && Boolean(onEdgeSell);
+
+    const getSockets = () => {
+      const root = (typeof scopeRoot === "function" ? scopeRoot() : scopeRoot) || document;
+      return [...root.querySelectorAll("[data-shield-socket]")];
+    };
+
+    const hideHoverRejectBadge = (sock) => {
+      if (!sock) return;
+      const b = sock.querySelector(".f-socket-reject-badge.is-hover-only");
+      if (b && b.parentNode) b.parentNode.removeChild(b);
+    };
+
+    const showHoverRejectBadge = (sock, reason) => {
+      if (!sock || !reason) return;
+      let b = sock.querySelector(".f-socket-reject-badge");
+      if (!b) {
+        b = el("div", "f-socket-reject-badge is-hover-only mono");
+        sock.appendChild(b);
+      }
+      b.textContent = reason;
+      b.classList.add("is-visible");
+    };
+
+    const clearHoverStates = () => {
+      getSockets().forEach((sock) => {
+        sock.classList.remove("is-drop-ready", "is-drop-over", "is-drop-invalid");
+        delete sock.dataset.dodge;
+        hideHoverRejectBadge(sock);
+      });
+    };
+
+    const isInsideAnySocket = (x, y) => {
+      for (const sock of getSockets()) {
+        const rect = sock.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) continue;
+        if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const findMagneticSocket = (x, y) => {
+      const sockets = getSockets();
+      let best = null;
+      let bestDist = Infinity;
+      for (const sock of sockets) {
+        const rect = sock.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) continue;
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const inside = x >= rect.left - 18 && x <= rect.right + 18 && y >= rect.top - 18 && y <= rect.bottom + 18;
+        const dist = Math.hypot(x - cx, y - cy);
+        const radius = Math.max(82, Math.max(rect.width, rect.height) * 0.72);
+        if ((inside || dist <= radius) && dist < bestDist) {
+          best = { sock, rect, cx, cy, dist };
+          bestDist = dist;
+        }
+      }
+      return best;
+    };
+
+    const startDrag = () => {
+      dragging = true;
+      sfx.pickup();
+      document.body.classList.add("f-is-dragging-shield");
+      handleEl.classList.add("is-drag-source");
+
+      const layer = getFxLayer();
+
+      if (showEdgeRails) {
+        leftRail = el("div", "f-edge-rail f-edge-sell f-edge-sell-left");
+        leftRail.appendChild(svgIcon("close", 24));
+        leftRail.appendChild(el("span", "f-edge-label", "SELL"));
+        layer.appendChild(leftRail);
+        window.requestAnimationFrame(() => leftRail && leftRail.classList.add("is-visible"));
+
+        rightRail = el("div", "f-edge-rail f-edge-sell f-edge-sell-right");
+        rightRail.appendChild(svgIcon("close", 24));
+        rightRail.appendChild(el("span", "f-edge-label", "SELL"));
+        layer.appendChild(rightRail);
+        window.requestAnimationFrame(() => rightRail && rightRail.classList.add("is-visible"));
+      }
+
+      ghost = el("div", "f-drag-ghost");
+      const tokenClone = renderShieldToken(debater, { size: "md", interactive: false });
+      ghost.appendChild(tokenClone);
+      const pill = el("div", "f-drag-ghost-tag mono", `${debater.display_name.split(" ")[0]} · ${debater._price.toFixed(1)}M`);
+      ghost.appendChild(pill);
+      layer.appendChild(ghost);
+
+      const startRect = handleEl.getBoundingClientRect();
+      posX = startRect.left + startRect.width / 2;
+      posY = startRect.top + startRect.height / 2;
+
+      getSockets().forEach((sock) => {
+        const target = { group: sock.dataset.slotGroup, idx: Number(sock.dataset.slotIdx) };
+        const check = canDropOnSocket ? canDropOnSocket(target) : { ok: true };
+        if (check.ok) sock.classList.add("is-drop-ready");
+      });
+
+      const step = () => {
+        if (!dragging || !ghost) return;
+
+        let targetX = cursorX;
+        let targetY = cursorY;
+
+        // Wider SELL rails on both left and right edges (never steal direct socket hits)
+        const measuredW = leftRail ? leftRail.getBoundingClientRect().width : 0;
+        const railW = measuredW > 0 ? measuredW : Math.min(280, Math.max(130, window.innerWidth * 0.15));
+        const edgeThreshold = railW + 10;
+        const directSocketHit = isInsideAnySocket(cursorX, cursorY);
+
+        let nextEdge = null;
+        if (leftRail && cursorX <= edgeThreshold && (!directSocketHit || cursorX <= railW * 0.55)) {
+          nextEdge = "sell-left";
+        } else if (
+          rightRail &&
+          cursorX >= window.innerWidth - edgeThreshold &&
+          (!directSocketHit || cursorX >= window.innerWidth - railW * 0.55)
+        ) {
+          nextEdge = "sell-right";
+        }
+
+        hoveredEdge = nextEdge;
+        if (leftRail) leftRail.classList.toggle("is-hot", hoveredEdge === "sell-left");
+        if (rightRail) rightRail.classList.toggle("is-hot", hoveredEdge === "sell-right");
+
+        if (hoveredEdge) {
+          if (hoveredSocket) {
+            hoveredSocket.classList.remove("is-drop-over", "is-drop-invalid");
+            delete hoveredSocket.dataset.dodge;
+            hideHoverRejectBadge(hoveredSocket);
+            hoveredSocket = null;
+            hoveredMeta = null;
+            hoveredCheck = { ok: false };
+          }
+        } else {
+          // Magnetic pull toward nearest shield-shaped hole
+          const hit = findMagneticSocket(cursorX, cursorY);
+          if (hit) {
+            const target = { group: hit.sock.dataset.slotGroup, idx: Number(hit.sock.dataset.slotIdx) };
+            const isSameOrigin =
+              source.kind === "slot" && source.group === target.group && source.idx === target.idx;
+            const check = isSameOrigin
+              ? { ok: true, same: true }
+              : canDropOnSocket
+                ? canDropOnSocket(target)
+                : { ok: true };
+
+            if (hoveredSocket !== hit.sock) {
+              getSockets().forEach((s) => {
+                s.classList.remove("is-drop-over", "is-drop-invalid");
+                delete s.dataset.dodge;
+                hideHoverRejectBadge(s);
+              });
+              hoveredSocket = hit.sock;
+              hoveredMeta = target;
+              hoveredCheck = check;
+            }
+
+            if (check.ok) {
+              hit.sock.classList.add("is-drop-over");
+              hit.sock.classList.remove("is-drop-invalid");
+              hideHoverRejectBadge(hit.sock);
+              targetX = cursorX + (hit.cx - cursorX) * 0.28;
+              targetY = cursorY + (hit.cy - cursorY) * 0.28;
+              if (!isSameOrigin && hit.sock.dataset.occupied === "true") {
+                hit.sock.dataset.dodge = "true";
+              }
+            } else {
+              hit.sock.classList.add("is-drop-invalid");
+              hit.sock.classList.remove("is-drop-over");
+              showHoverRejectBadge(hit.sock, check.reason || "Not allowed here");
+            }
+          } else if (hoveredSocket) {
+            hoveredSocket.classList.remove("is-drop-over", "is-drop-invalid");
+            delete hoveredSocket.dataset.dodge;
+            hideHoverRejectBadge(hoveredSocket);
+            hoveredSocket = null;
+            hoveredMeta = null;
+            hoveredCheck = { ok: false };
+          }
+        }
+
+        const follow = prefersReducedMotion() ? 1 : 0.24;
+        const prevX = posX;
+        posX += (targetX - posX) * follow;
+        posY += (targetY - posY) * follow;
+        velX = posX - prevX;
+
+        const targetRot = prefersReducedMotion() ? 0 : Math.max(-12, Math.min(12, velX * 0.92));
+        rotZ += (targetRot - rotZ) * 0.22;
+
+        const scale = hoveredEdge ? 1.0 : hoveredSocket && hoveredCheck.ok ? 1.04 : 1.09;
+        ghost.style.transform =
+          `translate3d(${posX.toFixed(1)}px, ${posY.toFixed(1)}px, 0) ` +
+          `translate(-50%, -50%) rotate(${rotZ.toFixed(2)}deg) scale(${scale})`;
+
+        rafId = window.requestAnimationFrame(step);
+      };
+
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    const cleanupDragVisuals = (snapTargetRect = null) => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      dragging = false;
+      const nowStamp = String(Date.now());
+      handleEl.dataset.dragEndedAt = nowStamp;
+      const parentSock = handleEl.closest("[data-shield-socket]");
+      if (parentSock) parentSock.dataset.dragEndedAt = nowStamp;
+
+      document.body.classList.remove("f-is-dragging-shield");
+      handleEl.classList.remove("is-drag-source");
+      clearHoverStates();
+
+      [leftRail, rightRail].forEach((rail) => {
+        if (!rail) return;
+        rail.classList.remove("is-visible", "is-hot");
+        const r = rail;
+        window.setTimeout(() => {
+          if (r.parentNode) r.parentNode.removeChild(r);
+        }, 180);
+      });
+      leftRail = null;
+      rightRail = null;
+
+      if (!ghost) return;
+      const g = ghost;
+      ghost = null;
+
+      if (snapTargetRect && !prefersReducedMotion() && typeof g.animate === "function") {
+        const endX = snapTargetRect.left + snapTargetRect.width / 2;
+        const endY = snapTargetRect.top + snapTargetRect.height / 2;
+        const anim = g.animate(
+          [
+            {
+              transform: `translate3d(${posX.toFixed(1)}px, ${posY.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${rotZ.toFixed(1)}deg) scale(1.05)`,
+              opacity: 1,
+            },
+            {
+              transform: `translate3d(${endX.toFixed(1)}px, ${endY.toFixed(1)}px, 0) translate(-50%, -50%) rotate(0deg) scale(0.95)`,
+              opacity: 0.15,
+            },
+          ],
+          { duration: 180, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+        );
+        anim.onfinish = () => {
+          if (g.parentNode) g.parentNode.removeChild(g);
+        };
+      } else if (g.parentNode) {
+        g.parentNode.removeChild(g);
+      }
+    };
+
+    const onMove = (ev) => {
+      if (ev.pointerId !== pointerId) return;
+      cursorX = ev.clientX;
+      cursorY = ev.clientY;
+      if (!dragging && Math.hypot(cursorX - startX, cursorY - startY) >= 6) {
+        try {
+          handleEl.setPointerCapture(pointerId);
+        } catch (_err) {
+          // Ignore
+        }
+        startDrag();
+      }
+      if (dragging) ev.preventDefault();
+    };
+
+    const onUp = (ev) => {
+      if (ev.pointerId !== pointerId) return;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+
+      if (!dragging) return;
+
+      if ((hoveredEdge === "sell-left" || hoveredEdge === "sell-right") && onEdgeSell) {
+        cleanupDragVisuals(null);
+        onEdgeSell(source);
+      } else if (hoveredSocket && hoveredMeta && hoveredCheck.ok && !hoveredCheck.same) {
+        const dropSock = hoveredSocket;
+        const dropTarget = hoveredMeta;
+        cleanupDragVisuals(null);
+        if (onDropOnSocket) onDropOnSocket(source, dropTarget, dropSock);
+      } else {
+        const originRect = handleEl.getBoundingClientRect();
+        const rejectedSock = hoveredSocket;
+        const rejectedCheck = hoveredCheck;
+        const originSock = handleEl.closest("[data-shield-socket]");
+        cleanupDragVisuals(originRect);
+        if (rejectedSock && rejectedCheck && !rejectedCheck.ok) {
+          const reason = rejectedCheck.reason || "Swap not allowed.";
+          sfx.reject();
+          triggerSocketRejectFlash(rejectedSock, reason);
+          if (originSock && originSock !== rejectedSock) {
+            triggerSocketRejectFlash(originSock, "");
+          }
+          if (onReject) onReject(reason);
+        }
+      }
+    };
+
+    window.addEventListener("pointermove", onMove, { passive: false });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 5. Ambient Smoothness: Hover 3D Tilt, Rolling Counters, Staggered Reveals
+// ---------------------------------------------------------------------------
+
+export function attachShieldHoverTilt(tokenEl) {
+  if (!tokenEl || prefersReducedMotion()) return;
+  if (typeof window !== "undefined" && window.matchMedia && !window.matchMedia("(hover: hover)").matches) {
+    return;
+  }
+
+  tokenEl.addEventListener("pointermove", (ev) => {
+    if (document.body.classList.contains("f-is-dragging-shield")) return;
+    const rect = tokenEl.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const nx = (ev.clientX - rect.left) / rect.width - 0.5;
+    const ny = (ev.clientY - rect.top) / rect.height - 0.5;
+    const rx = (-ny * 10).toFixed(2);
+    const ry = (nx * 10).toFixed(2);
+    tokenEl.style.transform = `perspective(420px) rotateX(${rx}deg) rotateY(${ry}deg) translateY(-1px)`;
+  });
+
+  tokenEl.addEventListener("pointerleave", () => {
+    tokenEl.style.transform = "";
+  });
+}
+
+const activeCounterRafs = new WeakMap();
+
+export function animateNumber(node, fromVal, toVal, formatter, duration = 320) {
+  if (!node) return;
+  const prevRaf = activeCounterRafs.get(node);
+  if (prevRaf) window.cancelAnimationFrame(prevRaf);
+
+  const a = Number(fromVal);
+  const b = Number(toVal);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || Math.abs(b - a) < 0.005 || prefersReducedMotion()) {
+    node.textContent = formatter(b);
+    return;
+  }
+
+  const start = performance.now();
+  const tick = (now) => {
+    const t = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    const cur = a + (b - a) * eased;
+    node.textContent = formatter(cur);
+    if (t < 1) {
+      activeCounterRafs.set(node, window.requestAnimationFrame(tick));
+    } else {
+      node.textContent = formatter(b);
+      activeCounterRafs.delete(node);
+    }
+  };
+  activeCounterRafs.set(node, window.requestAnimationFrame(tick));
+}
+
+export function staggerReveal(nodes, stepMs = 35) {
+  if (!nodes || prefersReducedMotion()) return;
+  nodes.forEach((node, idx) => {
+    node.style.opacity = "0";
+    node.style.transform = "translateY(8px)";
+    window.setTimeout(() => {
+      node.style.transition = "opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1)";
+      node.style.opacity = "1";
+      node.style.transform = "translateY(0)";
+    }, idx * stepMs);
+  });
+}
+
+export { debaterSparkColor };

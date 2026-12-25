@@ -1,0 +1,1315 @@
+/**
+ * Buzernat v4.0 Fantasy Hub Controller (Live Firebase Auth + Firestore).
+ * Orchestrates shared matte UI & tactile shield-physics modules.
+ * Split switching is automatic (controlled via GitHub Actions).
+ * Strict safe DOM APIs only (createElement / textContent); zero email persistence.
+ */
+
+import {
+  isFirebaseConfigured,
+  onAuthChange,
+  signInWithGoogle,
+  signOutUser,
+} from "./firebase.js";
+import {
+  createLeague,
+  getCompiledSplit,
+  getManagerProfile,
+  getMyEntry,
+  joinLeague,
+  leaveLeague,
+  listEvents,
+  listMyLeagues,
+  saveDraftSquad,
+  saveManagerProfile,
+  saveMyEntry,
+} from "./api.js";
+import {
+  DEFAULT_BUDGET,
+  EXTRA_TRANSFER_COST,
+  FREE_TRANSFERS_PER_SPLIT,
+  computeLastKpWsMs,
+  computeTransferDiff,
+  debaterTournamentCount,
+  hasGoldStar,
+  isDraftEligible,
+  isLegacyDebater,
+  normalizeSearch,
+  priceFromOvr,
+  validateRoster,
+} from "./pricing.js";
+import {
+  clear,
+  debaterSparkColor,
+  formatCountdown,
+  friendlyEventLabel,
+  parseEventLockDate,
+  svgIcon,
+} from "./ui_dom.js";
+import {
+  captureSocketRects,
+  playFlipSwaps,
+  sfx,
+  triggerSocketImpact,
+  triggerSocketRejectFlash,
+  triggerSquadCompleteWave,
+} from "./ui_motion.js";
+import {
+  renderAuthGate,
+  renderLeagueProfileModal,
+  renderOnboardingFlow,
+} from "./ui_onboarding.js";
+import {
+  renderCurrentTournamentBanner,
+  renderNonCaModal,
+  renderPitchView,
+  renderStickySaveBar,
+  resolveFormationOrder,
+} from "./ui_pitch.js";
+import { renderMarketPanel } from "./ui_market.js";
+import { renderPickemsView } from "./ui_pickems.js";
+import { renderLeagueView } from "./ui_league.js";
+
+const $ = (id) => document.getElementById(id);
+const PINNED_STORAGE_KEY = "karticky_pinned_debater_id";
+
+function getAnalyticsPinnedDebater(debatersById) {
+  try {
+    const pinnedId = window.localStorage.getItem(PINNED_STORAGE_KEY);
+    if (!pinnedId || !debatersById) return null;
+    return debatersById.get(pinnedId) || null;
+  } catch (_err) {
+    return null;
+  }
+}
+
+const state = {
+  user: null,
+  profile: null,
+  debaters: [],
+  debatersById: new Map(),
+  events: [],
+  leagues: [],
+  activeSplit: "winter",
+  selectedEventId: null,
+  selectedLeagueCode: null,
+  compiled: null,
+
+  // Editable draft state for current event
+  starters: [null, null, null],
+  subs: [null, null],
+  captainId: null,
+  pickemAnswers: {},
+  nonCaAttested: false,
+  hasSavedEntryForEvent: false,
+  savedSnapshot: null,
+  savedRosterSig: "",
+  savedPickemsSig: "",
+
+  // UI view state
+  activeTab: "roster",
+  onboardingSkipped: false,
+  onboardingStep: 1,
+  onboardingCreatedLeague: null,
+  onboardingBusy: false,
+  onboardingError: "",
+  accountModalOpen: false,
+  nonCaModalOpen: false,
+  savingEntry: false,
+
+  // Market & targeting
+  targetSlot: null,
+  marketSheetOpen: false,
+  marketFilters: {
+    query: "",
+    affordableOnly: false,
+    fitAvgOnly: false,
+    sort: "price_desc",
+  },
+
+  // League master-detail selection
+  selectedManagerUid: null,
+  selectedScorecardEventId: null,
+};
+
+let toastTimer = null;
+let countdownTimer = null;
+
+function isCompactViewport() {
+  return typeof window !== "undefined" && window.innerWidth < 1040;
+}
+
+function setToast(msg, tone = "info", autoHideMs = 4500) {
+  const box = $("fantasy-toast");
+  if (!box) return;
+  box.textContent = msg;
+  box.dataset.tone = tone;
+  box.classList.remove("hidden");
+  if (toastTimer) window.clearTimeout(toastTimer);
+  if (autoHideMs > 0) {
+    toastTimer = window.setTimeout(() => box.classList.add("hidden"), autoHideMs);
+  }
+}
+
+function clearToast() {
+  const box = $("fantasy-toast");
+  if (box) box.classList.add("hidden");
+}
+
+function isEventLocked(ev) {
+  const dt = parseEventLockDate(ev);
+  if (!dt) return false;
+  return Date.now() >= dt.getTime();
+}
+
+function getSelectedEvent() {
+  return state.events.find((e) => e.event_id === state.selectedEventId) || null;
+}
+
+function getSelectedLeagueMeta() {
+  return state.leagues.find((l) => l.invite_code === state.selectedLeagueCode) || null;
+}
+
+function getSelectedLeagueCompiled() {
+  if (!state.compiled || !state.compiled.leagues || !state.selectedLeagueCode) return null;
+  return state.compiled.leagues[state.selectedLeagueCode] || null;
+}
+
+function getMyPreviousRosterAndTransfers() {
+  const lg = getSelectedLeagueCompiled();
+  if (!lg || !state.user) {
+    return { prevRoster: null, freeTransfers: FREE_TRANSFERS_PER_SPLIT };
+  }
+  const standing = (lg.standings || []).find((s) => s.uid === state.user.uid);
+  const freeTransfers = standing
+    ? Number(standing.free_transfers_remaining)
+    : FREE_TRANSFERS_PER_SPLIT;
+
+  let prevRoster = null;
+  const order = (state.compiled && state.compiled.event_order) || [];
+  for (const evId of order) {
+    if (evId === state.selectedEventId) break;
+    const rec = lg.receipts && lg.receipts[evId] && lg.receipts[evId][state.user.uid];
+    if (rec && rec.valid_entry && Array.isArray(rec.roster_ids)) {
+      prevRoster = rec.roster_ids;
+    }
+  }
+  return { prevRoster, freeTransfers };
+}
+
+function rosterSignature() {
+  return JSON.stringify({ s: state.starters, b: state.subs, c: state.captainId });
+}
+
+function pickemsSignature() {
+  const sorted = {};
+  Object.keys(state.pickemAnswers || {})
+    .sort()
+    .forEach((k) => {
+      sorted[k] = state.pickemAnswers[k];
+    });
+  return JSON.stringify(sorted);
+}
+
+function snapshotSavedState() {
+  state.savedRosterSig = rosterSignature();
+  state.savedPickemsSig = pickemsSignature();
+  state.savedSnapshot = JSON.stringify({
+    starters: [...state.starters],
+    subs: [...state.subs],
+    captainId: state.captainId,
+    pickemAnswers: { ...state.pickemAnswers },
+  });
+}
+
+function getDirtyStatus() {
+  const rosterChanged = rosterSignature() !== state.savedRosterSig;
+  const pickemsChanged = pickemsSignature() !== state.savedPickemsSig;
+  return {
+    isDirty: rosterChanged || pickemsChanged,
+    rosterChanged,
+    pickemsChanged,
+  };
+}
+
+function discardUnsavedChanges() {
+  if (!state.savedSnapshot) return;
+  try {
+    const snap = JSON.parse(state.savedSnapshot);
+    state.starters = Array.isArray(snap.starters) ? [...snap.starters] : [null, null, null];
+    state.subs = Array.isArray(snap.subs) ? [...snap.subs] : [null, null];
+    state.captainId = snap.captainId || null;
+    state.pickemAnswers = snap.pickemAnswers ? { ...snap.pickemAnswers } : {};
+    sfx.pick();
+    renderAll();
+  } catch (_err) {
+    // Ignore
+  }
+}
+
+function shouldShowOnboarding() {
+  if (!state.user) return false;
+  if (state.onboardingCreatedLeague) return true;
+  if (state.leagues.length > 0) return false;
+  return !state.onboardingSkipped;
+}
+
+function firstNonStarStarter(starters) {
+  return (
+    starters.find((id) => {
+      if (!id) return false;
+      const d = state.debatersById.get(id);
+      return d && !hasGoldStar(d);
+    }) || null
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Data Loading (Exact Analytics Legacy Filter + Automatic Split Detection)
+// ---------------------------------------------------------------------------
+
+async function loadDebatersDataset() {
+  const resp = await fetch("./data/debaters.json", { cache: "no-cache" });
+  if (!resp.ok) throw new Error(`Could not load debater ratings (HTTP ${resp.status})`);
+  const data = await resp.json();
+  const genMs = data.generated_at ? Date.parse(data.generated_at) : Date.now();
+  const refMs = Number.isFinite(genMs) ? genMs : Date.now();
+  const refYear = new Date(refMs).getUTCFullYear();
+
+  state.debaters = (data.debaters || []).map((d) => {
+    const lastKpWsMs = computeLastKpWsMs(d, refYear);
+    return {
+      ...d,
+      _price: priceFromOvr(d.overall_rating),
+      _tourns: debaterTournamentCount(d),
+      _eligible: isDraftEligible(d),
+      _lastKpWsMs: lastKpWsMs,
+      _isLegacy: isLegacyDebater({ ...d, _lastKpWsMs: lastKpWsMs }, { refMs, refYear }),
+      _search: normalizeSearch(d.display_name),
+    };
+  });
+  state.debatersById = new Map(state.debaters.map((d) => [d.id, d]));
+}
+
+async function detectActiveSplitAndEvent() {
+  // Automatically determine active split & current tournament from Firestore events
+  const upcoming = state.events.find((e) => !isEventLocked(e));
+  const chosen = upcoming || state.events[state.events.length - 1] || null;
+  if (chosen) {
+    state.activeSplit = chosen.split || "winter";
+    state.selectedEventId = chosen.event_id;
+    state.selectedScorecardEventId = chosen.event_id;
+  } else {
+    // Check compiled snapshots if no events scheduled yet
+    let compSummer = null;
+    try {
+      compSummer = await getCompiledSplit("summer");
+    } catch (_err) {
+      compSummer = null;
+    }
+    state.activeSplit = compSummer && (compSummer.event_order || []).length > 0 ? "summer" : "winter";
+    state.selectedEventId = null;
+    state.selectedScorecardEventId = null;
+  }
+
+  try {
+    state.compiled = await getCompiledSplit(state.activeSplit);
+  } catch (_err) {
+    state.compiled = null;
+  }
+  await loadEntryForSelectedEvent();
+}
+
+async function loadFantasyStateForUser(user) {
+  clearToast();
+  try {
+    state.profile = await getManagerProfile(user.uid);
+    const isBrandNewProfile = !state.profile;
+    const pinnedDeb = getAnalyticsPinnedDebater(state.debatersById);
+    if (!state.profile) {
+      const initialName = (
+        (pinnedDeb && pinnedDeb.display_name) ||
+        user.displayName ||
+        "Debater"
+      ).slice(0, 60);
+      state.profile = await saveManagerProfile(user.uid, {
+        display_name: initialName,
+        linked_debater_id: pinnedDeb ? pinnedDeb.id : null,
+      });
+    } else if (pinnedDeb && !state.profile.linked_debater_id) {
+      state.profile = {
+        ...state.profile,
+        linked_debater_id: pinnedDeb.id,
+      };
+    }
+    $("user-badge-name").textContent = state.profile.display_name || "Manager";
+    state.onboardingStep = isBrandNewProfile ? 1 : 2;
+
+    const [events, leagues] = await Promise.all([listEvents(), listMyLeagues(user.uid)]);
+    state.events = events.sort((a, b) => {
+      const da = parseEventLockDate(a);
+      const db = parseEventLockDate(b);
+      return (da ? da.getTime() : 9e15) - (db ? db.getTime() : 9e15);
+    });
+    state.leagues = leagues;
+
+    if (
+      state.leagues.length > 0 &&
+      !state.leagues.some((l) => l.invite_code === state.selectedLeagueCode)
+    ) {
+      state.selectedLeagueCode = state.leagues[0].invite_code;
+    }
+    state.selectedManagerUid = user.uid;
+
+    await detectActiveSplitAndEvent();
+    renderAll();
+  } catch (err) {
+    setToast(`Couldn't load your Fantasy season: ${err.message}`, "error");
+  }
+}
+
+async function loadEntryForSelectedEvent() {
+  state.starters = [null, null, null];
+  state.subs = [null, null];
+  state.captainId = null;
+  state.pickemAnswers = {};
+  state.nonCaAttested = false;
+  state.hasSavedEntryForEvent = false;
+  state.targetSlot = null;
+
+  if (!state.user) {
+    snapshotSavedState();
+    return;
+  }
+  if (!state.selectedEventId) {
+    const draft = state.profile && state.profile.draft_squad;
+    if (draft && Array.isArray(draft.starters) && Array.isArray(draft.subs)) {
+      state.starters = [draft.starters[0] || null, draft.starters[1] || null, draft.starters[2] || null];
+      state.subs = [draft.subs[0] || null, draft.subs[1] || null];
+      state.captainId = draft.captain_id || firstNonStarStarter(state.starters);
+      state.hasSavedEntryForEvent = [...state.starters, ...state.subs].filter(Boolean).length === 5;
+    }
+    snapshotSavedState();
+    return;
+  }
+  try {
+    const entry = await getMyEntry(state.selectedEventId, state.user.uid);
+    if (entry && entry.payload) {
+      const p = entry.payload;
+      const st = Array.isArray(p.starters) ? p.starters : [];
+      const sb = Array.isArray(p.subs) ? p.subs : [];
+      state.starters = [st[0] || null, st[1] || null, st[2] || null];
+      state.subs = [sb[0] || null, sb[1] || null];
+      state.captainId = p.captain_id || firstNonStarStarter(state.starters);
+      state.pickemAnswers =
+        p.pickem_answers && typeof p.pickem_answers === "object" ? { ...p.pickem_answers } : {};
+      state.nonCaAttested = Boolean(p.non_ca_attested);
+      state.hasSavedEntryForEvent = true;
+    } else {
+      const { prevRoster } = getMyPreviousRosterAndTransfers();
+      if (prevRoster && prevRoster.length === 5) {
+        state.starters = prevRoster.slice(0, 3);
+        state.subs = prevRoster.slice(3, 5);
+        state.captainId = firstNonStarStarter(state.starters);
+      } else {
+        const draft = state.profile && state.profile.draft_squad;
+        if (draft && Array.isArray(draft.starters) && Array.isArray(draft.subs)) {
+          state.starters = [draft.starters[0] || null, draft.starters[1] || null, draft.starters[2] || null];
+          state.subs = [draft.subs[0] || null, draft.subs[1] || null];
+          state.captainId = draft.captain_id || firstNonStarStarter(state.starters);
+        }
+      }
+    }
+  } catch (err) {
+    setToast(`Couldn't load your saved squad: ${err.message}`, "error");
+  }
+  snapshotSavedState();
+}
+
+// ---------------------------------------------------------------------------
+// Tactile Roster Mutations (Non-WSDC-Starred Captain + FLIP Swaps + Sparks)
+// ---------------------------------------------------------------------------
+
+function currentTopCaptainSlotIdx() {
+  return resolveFormationOrder(state.starters, state.captainId).topIdx;
+}
+
+function getSlotValue(group, idx) {
+  return group === "starter" ? state.starters[idx] : state.subs[idx];
+}
+
+function setSlotValue(group, idx, val) {
+  if (group === "starter") state.starters[idx] = val;
+  else state.subs[idx] = val;
+}
+
+function canDropOnSocket(source, target) {
+  const ev = getSelectedEvent();
+  if (ev && isEventLocked(ev)) return { ok: false, reason: "Lineup is locked." };
+
+  const capSlotIdx = currentTopCaptainSlotIdx();
+  const targetIsCaptainPos = target.group === "starter" && target.idx === capSlotIdx;
+
+  const incomingDeb = state.debatersById.get(source.debaterId);
+  if (!incomingDeb) return { ok: false, reason: "Unknown debater." };
+
+  if (targetIsCaptainPos && hasGoldStar(incomingDeb)) {
+    return {
+      ok: false,
+      reason: "Captains can't have WSDC stars.",
+    };
+  }
+
+  if (source.kind === "slot") {
+    // Prevent swapping Captain with ANY WSDC-starred debater (starter or sub)
+    const srcIsCaptainPos = source.group === "starter" && source.idx === capSlotIdx;
+    if (srcIsCaptainPos) {
+      const targetDebId = getSlotValue(target.group, target.idx);
+      const targetDeb = targetDebId ? state.debatersById.get(targetDebId) : null;
+      if (targetDeb && hasGoldStar(targetDeb)) {
+        return {
+          ok: false,
+          reason: "Captains can't have WSDC stars.",
+        };
+      }
+    }
+    return { ok: true };
+  }
+
+  const all = [...state.starters, ...state.subs].filter(Boolean);
+  if (all.includes(source.debaterId)) {
+    return { ok: false, reason: "Already in your squad." };
+  }
+  const displacedId = getSlotValue(target.group, target.idx);
+  const displaced = displacedId ? state.debatersById.get(displacedId) : null;
+  const currentCost = all.reduce((s, id) => s + ((state.debatersById.get(id) || {})._price || 0), 0);
+  const nextCost = Math.round((currentCost - (displaced ? displaced._price : 0) + incomingDeb._price) * 10) / 10;
+  if (nextCost > DEFAULT_BUDGET + 1e-9) {
+    return {
+      ok: false,
+      reason: `Over 100.0M budget cap by +${(nextCost - DEFAULT_BUDGET).toFixed(1)}M.`,
+    };
+  }
+  return { ok: true };
+}
+
+function handleDropOnSocket(source, target) {
+  const chk = canDropOnSocket(source, target);
+  if (!chk.ok) {
+    sfx.reject();
+    const pitchRoot = $("pitch-mount");
+    const targetSock = pitchRoot && pitchRoot.querySelector(`[data-shield-socket="${target.group}:${target.idx}"]`);
+    if (targetSock) triggerSocketRejectFlash(targetSock, chk.reason);
+    setToast(chk.reason, "warn");
+    return;
+  }
+
+  const pitchRoot = $("pitch-mount");
+  const prevRects = captureSocketRects(pitchRoot);
+  const wasFull = [...state.starters, ...state.subs].filter(Boolean).length === 5;
+  const capSlotIdx = currentTopCaptainSlotIdx();
+  const targetIsCaptainPos = target.group === "starter" && target.idx === capSlotIdx;
+
+  let landedDebId = null;
+  let promotedCaptain = false;
+
+  if (source.kind === "slot") {
+    const srcVal = getSlotValue(source.group, source.idx);
+    const dstVal = getSlotValue(target.group, target.idx);
+    setSlotValue(target.group, target.idx, srcVal);
+    setSlotValue(source.group, source.idx, dstVal);
+    landedDebId = srcVal;
+
+    const srcDeb = srcVal ? state.debatersById.get(srcVal) : null;
+    const dstDeb = dstVal ? state.debatersById.get(dstVal) : null;
+
+    if (targetIsCaptainPos && srcVal && srcDeb && !hasGoldStar(srcDeb)) {
+      state.captainId = srcVal;
+      promotedCaptain = true;
+    } else if (source.group === "starter" && source.idx === capSlotIdx) {
+      state.captainId =
+        dstVal && dstDeb && !hasGoldStar(dstDeb) ? dstVal : firstNonStarStarter(state.starters);
+      promotedCaptain = Boolean(state.captainId);
+    } else if (!state.captainId || !state.starters.includes(state.captainId)) {
+      state.captainId = firstNonStarStarter(state.starters);
+    }
+  } else if (source.kind === "market") {
+    const incomingDeb = state.debatersById.get(source.debaterId);
+    setSlotValue(target.group, target.idx, source.debaterId);
+    landedDebId = source.debaterId;
+    if (
+      incomingDeb &&
+      !hasGoldStar(incomingDeb) &&
+      (targetIsCaptainPos || (!state.captainId && target.group === "starter"))
+    ) {
+      state.captainId = source.debaterId;
+      promotedCaptain = true;
+    }
+    state.targetSlot = findNextEmptySlot();
+    if (isCompactViewport()) state.marketSheetOpen = false;
+  }
+
+  renderRosterAndMarket();
+  renderSaveBarAndModals();
+  renderTabBadges();
+
+  const landedDeb = landedDebId ? state.debatersById.get(landedDebId) : null;
+  const sockSelector = `[data-shield-socket="${target.group}:${target.idx}"]`;
+  const landedSocket = pitchRoot && pitchRoot.querySelector(sockSelector);
+  const isCapNow = Boolean(landedDebId && landedDebId === state.captainId && target.group === "starter");
+
+  if (landedSocket) {
+    triggerSocketImpact(landedSocket, {
+      color: debaterSparkColor(landedDeb, isCapNow),
+      isCaptain: isCapNow,
+      sparkCount: isCapNow ? 12 : 10,
+    });
+  }
+  playFlipSwaps(pitchRoot, prevRects, landedDebId);
+
+  const nowFull = [...state.starters, ...state.subs].filter(Boolean).length === 5;
+  const validNow = validateRoster({
+    starters: state.starters,
+    subs: state.subs,
+    captainId: state.captainId,
+    debatersById: state.debatersById,
+  }).valid;
+
+  if (!wasFull && nowFull && validNow) {
+    sfx.complete();
+    triggerSquadCompleteWave(pitchRoot);
+  } else if (promotedCaptain) {
+    sfx.captain();
+  } else if (source.kind === "slot") {
+    sfx.swap();
+  } else {
+    sfx.thud();
+  }
+}
+
+function findNextEmptySlot() {
+  const sIdx = state.starters.indexOf(null);
+  if (sIdx !== -1) return { group: "starter", idx: sIdx };
+  const bIdx = state.subs.indexOf(null);
+  if (bIdx !== -1) return { group: "sub", idx: bIdx };
+  return null;
+}
+
+function handlePickFromMarket(debaterId, explicitSlot) {
+  const deb = state.debatersById.get(debaterId);
+  let target = explicitSlot || findNextEmptySlot();
+  if (!target) {
+    setToast("All 5 slots are filled — click any debater in your lineup to swap them.", "warn");
+    return;
+  }
+  // If no explicit slot and picking a WSDC-starred debater, avoid placing them in an empty Captain slot if a flanking slot is open
+  if (!explicitSlot && deb && hasGoldStar(deb)) {
+    const capIdx = currentTopCaptainSlotIdx();
+    if (target.group === "starter" && target.idx === capIdx) {
+      const altStarter = state.starters.findIndex((s, i) => s === null && i !== capIdx);
+      if (altStarter !== -1) target = { group: "starter", idx: altStarter };
+      else {
+        const altSub = state.subs.indexOf(null);
+        if (altSub !== -1) target = { group: "sub", idx: altSub };
+      }
+    }
+  }
+  handleDropOnSocket({ kind: "market", debaterId }, target);
+}
+
+function handleRemoveFromSlot(group, idx) {
+  const removed = getSlotValue(group, idx);
+  setSlotValue(group, idx, null);
+  if (state.captainId === removed) {
+    state.captainId = firstNonStarStarter(state.starters);
+  }
+  state.targetSlot = { group, idx };
+  sfx.pick();
+  renderRosterAndMarket();
+  renderSaveBarAndModals();
+  renderTabBadges();
+}
+
+function handleMakeCaptain(debaterId) {
+  if (!state.starters.includes(debaterId)) return;
+  const deb = state.debatersById.get(debaterId);
+  if (deb && hasGoldStar(deb)) {
+    sfx.reject();
+    setToast("WSDC-starred debaters cannot be Captain (unless you win Star Captain).", "warn");
+    return;
+  }
+  const pitchRoot = $("pitch-mount");
+  const prevRects = captureSocketRects(pitchRoot);
+  state.captainId = debaterId;
+  renderRosterAndMarket();
+  renderSaveBarAndModals();
+
+  playFlipSwaps(pitchRoot, prevRects);
+  const capIdx = state.starters.indexOf(debaterId);
+  const capSock = pitchRoot && pitchRoot.querySelector(`[data-shield-socket="starter:${capIdx}"]`);
+  if (capSock) {
+    triggerSocketImpact(capSock, { color: "#d1d626", isCaptain: true, sparkCount: 12 });
+  }
+  sfx.captain();
+}
+
+function handlePromoteSub(subIdx) {
+  const pitchRoot = $("pitch-mount");
+  const prevRects = captureSocketRects(pitchRoot);
+  const targetIdx = state.starters.findIndex((s) => s !== state.captainId);
+  const sIdx = targetIdx >= 0 ? targetIdx : 2;
+  const prevStarter = state.starters[sIdx];
+  state.starters[sIdx] = state.subs[subIdx];
+  state.subs[subIdx] = prevStarter;
+  if (!state.captainId || !state.starters.includes(state.captainId)) {
+    state.captainId = firstNonStarStarter(state.starters);
+  }
+  renderRosterAndMarket();
+  renderSaveBarAndModals();
+  playFlipSwaps(pitchRoot, prevRects);
+  sfx.swap();
+}
+
+function handleSwapSubsOrder() {
+  const pitchRoot = $("pitch-mount");
+  const prevRects = captureSocketRects(pitchRoot);
+  const tmp = state.subs[0];
+  state.subs[0] = state.subs[1];
+  state.subs[1] = tmp;
+  renderRosterAndMarket();
+  renderSaveBarAndModals();
+  playFlipSwaps(pitchRoot, prevRects);
+  sfx.swap();
+}
+
+// ---------------------------------------------------------------------------
+// Entry Save & Non-CA Confirmation Flow
+// ---------------------------------------------------------------------------
+
+function handleSaveClick() {
+  const ev = getSelectedEvent();
+  if (!state.user) return;
+  if (ev && isEventLocked(ev)) {
+    setToast("This tournament is already locked.", "error");
+    return;
+  }
+  const check = validateRoster({
+    starters: state.starters,
+    subs: state.subs,
+    captainId: state.captainId,
+    debatersById: state.debatersById,
+  });
+  if (!check.valid) {
+    sfx.reject();
+    setToast(check.errors[0], "error");
+    return;
+  }
+  if (!ev) {
+    executeDraftSquadSave();
+    return;
+  }
+  if (!state.nonCaAttested) {
+    state.nonCaModalOpen = true;
+    renderSaveBarAndModals();
+    return;
+  }
+  executeEntrySave();
+}
+
+async function executeDraftSquadSave() {
+  if (!state.user) return;
+  state.savingEntry = true;
+  renderSaveBarAndModals();
+  try {
+    state.profile = await saveDraftSquad(state.user.uid, {
+      starters: state.starters,
+      subs: state.subs,
+      captain_id: state.captainId,
+    });
+    state.hasSavedEntryForEvent = true;
+    state.savingEntry = false;
+    snapshotSavedState();
+    sfx.save();
+    setToast("Lineup saved! It will load automatically once the next tournament opens.", "ok");
+    renderAll();
+  } catch (err) {
+    state.savingEntry = false;
+    sfx.reject();
+    setToast(`Couldn't save lineup right now: ${err.message}`, "error");
+    renderSaveBarAndModals();
+  }
+}
+
+async function executeEntrySave() {
+  const ev = getSelectedEvent();
+  if (!state.user || !ev) return;
+  state.savingEntry = true;
+  renderSaveBarAndModals();
+  try {
+    await saveMyEntry(ev.event_id, state.user.uid, {
+      starters: state.starters,
+      subs: state.subs,
+      captain_id: state.captainId,
+      non_ca_attested: true,
+      pickem_answers: state.pickemAnswers,
+    });
+    state.nonCaAttested = true;
+    state.hasSavedEntryForEvent = true;
+    state.nonCaModalOpen = false;
+    state.savingEntry = false;
+    snapshotSavedState();
+    sfx.save();
+    setToast(`Saved your squad & Pick'ems for ${friendlyEventLabel(ev)}!`, "ok");
+    renderAll();
+  } catch (err) {
+    state.savingEntry = false;
+    sfx.reject();
+    setToast(`Couldn't save right now: ${err.message}`, "error");
+    renderSaveBarAndModals();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+
+function renderSoundButton() {
+  const btn = $("btn-sfx-toggle");
+  if (!btn) return;
+  const on = sfx.isEnabled();
+  clear(btn);
+  btn.appendChild(svgIcon(on ? "soundOn" : "soundOff", 15));
+  btn.setAttribute("aria-pressed", on ? "true" : "false");
+  btn.title = on ? "Sound effects ON (click to mute)" : "Sound effects muted (click to enable)";
+  btn.classList.toggle("is-active", on);
+}
+
+function renderAll() {
+  renderSoundButton();
+
+  if (!state.user) {
+    $("auth-gate").classList.remove("hidden");
+    $("onboarding-view").classList.add("hidden");
+    $("fantasy-hub").classList.add("hidden");
+    $("btn-open-account").classList.add("hidden");
+    renderAuthGate($("auth-gate"), {
+      onSignIn: async () => {
+        try {
+          await signInWithGoogle();
+        } catch (err) {
+          setToast(`Google Sign-In failed: ${err.message}`, "error");
+        }
+      },
+    });
+    renderSaveBarAndModals();
+    return;
+  }
+
+  $("auth-gate").classList.add("hidden");
+  $("btn-open-account").classList.remove("hidden");
+  $("user-badge-name").textContent = (state.profile && state.profile.display_name) || "Manager";
+
+  if (shouldShowOnboarding()) {
+    $("onboarding-view").classList.remove("hidden");
+    $("fantasy-hub").classList.add("hidden");
+    renderOnboardingFlow($("onboarding-view"), {
+      step: state.onboardingStep,
+      profile: state.profile,
+      debaters: state.debaters,
+      createdLeague: state.onboardingCreatedLeague,
+      busy: state.onboardingBusy,
+      errorMsg: state.onboardingError,
+      onStepChange: (nextStep) => {
+        state.onboardingStep = nextStep;
+        state.onboardingError = "";
+        renderAll();
+      },
+      onSaveProfile: async ({ display_name, linked_debater_id }) => {
+        state.onboardingBusy = true;
+        state.onboardingError = "";
+        renderAll();
+        try {
+          state.profile = await saveManagerProfile(state.user.uid, { display_name, linked_debater_id });
+          state.onboardingStep = 2;
+        } catch (err) {
+          state.onboardingError = err.message;
+        } finally {
+          state.onboardingBusy = false;
+          renderAll();
+        }
+      },
+      onCreateLeague: async (name) => {
+        state.onboardingBusy = true;
+        state.onboardingError = "";
+        renderAll();
+        try {
+          const lg = await createLeague(state.user.uid, { name });
+          state.leagues = await listMyLeagues(state.user.uid);
+          state.selectedLeagueCode = lg.invite_code;
+          state.onboardingCreatedLeague = lg;
+          sfx.save();
+        } catch (err) {
+          state.onboardingError = err.message;
+        } finally {
+          state.onboardingBusy = false;
+          renderAll();
+        }
+      },
+      onJoinLeague: async (code) => {
+        state.onboardingBusy = true;
+        state.onboardingError = "";
+        renderAll();
+        try {
+          const lg = await joinLeague(code, state.user.uid);
+          state.leagues = await listMyLeagues(state.user.uid);
+          if (lg) state.selectedLeagueCode = lg.invite_code;
+          sfx.save();
+          setToast(`Joined "${lg ? lg.name : code}"!`, "ok");
+        } catch (err) {
+          state.onboardingError = err.message;
+        } finally {
+          state.onboardingBusy = false;
+          renderAll();
+        }
+      },
+      onSkip: () => {
+        state.onboardingSkipped = true;
+        renderAll();
+      },
+      onFinish: () => {
+        state.onboardingCreatedLeague = null;
+        renderAll();
+      },
+    });
+    renderSaveBarAndModals();
+    return;
+  }
+
+  $("onboarding-view").classList.add("hidden");
+  $("fantasy-hub").classList.remove("hidden");
+
+  renderTournamentHero();
+  renderTabBadges();
+  renderRosterAndMarket();
+  renderPickemsTab();
+  renderLeagueTab();
+  renderSaveBarAndModals();
+}
+
+function renderTournamentHero() {
+  const ev = getSelectedEvent();
+  renderCurrentTournamentBanner($("tournament-hero-mount"), {
+    splitId: state.activeSplit,
+    event: ev,
+    locked: ev ? isEventLocked(ev) : false,
+    league: getSelectedLeagueMeta(),
+    onManageLeague: () => {
+      state.accountModalOpen = true;
+      renderSaveBarAndModals();
+    },
+  });
+}
+
+function renderTabBadges() {
+  const filled = [...state.starters, ...state.subs].filter(Boolean).length;
+  const rBadge = $("tab-badge-roster");
+  if (rBadge) {
+    rBadge.textContent = `${filled}/5`;
+    rBadge.classList.toggle("is-complete", filled === 5);
+  }
+  const ev = getSelectedEvent();
+  const qs = ev && Array.isArray(ev.pickems) ? ev.pickems : [];
+  const pBadge = $("tab-badge-pickems");
+  if (pBadge) {
+    if (qs.length > 0) {
+      const answered = qs.filter((q) => Boolean(state.pickemAnswers[q.id])).length;
+      pBadge.textContent = `${answered}/${qs.length}`;
+      pBadge.classList.remove("hidden");
+      pBadge.classList.toggle("is-complete", answered === qs.length);
+    } else {
+      pBadge.classList.add("hidden");
+    }
+  }
+}
+
+function renderRosterAndMarket() {
+  const ev = getSelectedEvent();
+  const locked = ev ? isEventLocked(ev) : false;
+  const { freeTransfers } = getMyPreviousRosterAndTransfers();
+  const compact = isCompactViewport();
+  const workspaceRoot = document.querySelector('[data-tab-panel="roster"]');
+  const capSlotIdx = currentTopCaptainSlotIdx();
+  const isTargetingCaptain = Boolean(
+    state.targetSlot &&
+      state.targetSlot.group === "starter" &&
+      state.targetSlot.idx === capSlotIdx
+  );
+
+  renderPitchView($("pitch-mount"), {
+    event: ev,
+    locked,
+    starters: state.starters,
+    subs: state.subs,
+    captainId: state.captainId,
+    debatersById: state.debatersById,
+    freeTransfers,
+    activeTargetSlot: state.targetSlot,
+    showOpenMarketBtn: compact,
+    dragScopeRoot: workspaceRoot,
+    onSelectSlot: (slot) => {
+      state.targetSlot = { group: slot.group, idx: slot.idx };
+      if (compact) state.marketSheetOpen = true;
+      renderRosterAndMarket();
+    },
+    onRemoveSlot: handleRemoveFromSlot,
+    onMakeCaptain: handleMakeCaptain,
+    onPromoteSub: handlePromoteSub,
+    onSwapSubsOrder: handleSwapSubsOrder,
+    onCanDropOnSocket: canDropOnSocket,
+    onDropOnSocket: handleDropOnSocket,
+    onRejectDrag: (reason) => setToast(reason, "warn"),
+    onOpenMarket: () => {
+      state.targetSlot = null;
+      state.marketSheetOpen = true;
+      renderRosterAndMarket();
+    },
+  });
+
+  const mktMount = $("market-mount");
+  const backdrop = $("market-sheet-backdrop");
+  if (backdrop) {
+    backdrop.classList.toggle("hidden", !(compact && state.marketSheetOpen));
+  }
+  mktMount.classList.toggle("is-sheet-mode", compact);
+
+  renderMarketPanel(mktMount, {
+    debaters: state.debaters,
+    debatersById: state.debatersById,
+    starters: state.starters,
+    subs: state.subs,
+    locked,
+    targetSlot: state.targetSlot,
+    isTargetingCaptain,
+    filters: state.marketFilters,
+    isSheetMode: compact,
+    isSheetOpen: state.marketSheetOpen,
+    dragScopeRoot: workspaceRoot,
+    onFilterChange: (patch) => {
+      state.marketFilters = { ...state.marketFilters, ...patch };
+      renderRosterAndMarket();
+    },
+    onPickDebater: handlePickFromMarket,
+    onClearTargetSlot: () => {
+      state.targetSlot = null;
+      renderRosterAndMarket();
+    },
+    onCloseSheet: () => {
+      state.marketSheetOpen = false;
+      renderRosterAndMarket();
+    },
+    onCanDropOnSocket: canDropOnSocket,
+    onDropOnSocket: handleDropOnSocket,
+    onRejectDrag: (reason) => setToast(reason, "warn"),
+  });
+}
+
+function renderPickemsTab() {
+  const ev = getSelectedEvent();
+  const locked = ev ? isEventLocked(ev) : false;
+  const lg = getSelectedLeagueCompiled();
+  const evPk = lg && lg.pickems && ev && lg.pickems[ev.event_id];
+
+  renderPickemsView($("pickems-mount"), {
+    event: ev,
+    locked,
+    pickemAnswers: state.pickemAnswers,
+    pickemLeaderboard: (lg && lg.pickem_leaderboard) || [],
+    currentUid: state.user && state.user.uid,
+    winnerUids: (evPk && evPk.winners) || [],
+    onSelectAnswer: (qid, val) => {
+      state.pickemAnswers[qid] = val;
+      renderPickemsTab();
+      renderTabBadges();
+      renderSaveBarAndModals();
+    },
+  });
+}
+
+function renderLeagueTab() {
+  const lgMeta = getSelectedLeagueMeta();
+  const lgCompiled = getSelectedLeagueCompiled();
+  const compiledEvents = (state.compiled && state.compiled.events) || state.events;
+  const eventOrder = (state.compiled && state.compiled.event_order) || [];
+
+  renderLeagueView($("league-mount"), {
+    splitId: state.activeSplit,
+    leagueMeta: lgMeta,
+    compiledLeague: lgCompiled,
+    events: compiledEvents,
+    eventOrder,
+    selectedManagerUid: state.selectedManagerUid || (state.user && state.user.uid),
+    selectedScorecardEventId: state.selectedScorecardEventId || state.selectedEventId,
+    currentUid: state.user && state.user.uid,
+    debatersById: state.debatersById,
+    onSelectManager: (uid) => {
+      state.selectedManagerUid = uid;
+      renderLeagueTab();
+    },
+    onSelectScorecardEvent: (evId) => {
+      state.selectedScorecardEventId = evId;
+      renderLeagueTab();
+    },
+    onOpenLeagueModal: () => {
+      state.accountModalOpen = true;
+      renderSaveBarAndModals();
+    },
+  });
+}
+
+function renderSaveBarAndModals() {
+  const ev = getSelectedEvent();
+  const locked = ev ? isEventLocked(ev) : false;
+  const dirty = getDirtyStatus();
+  const check = validateRoster({
+    starters: state.starters,
+    subs: state.subs,
+    captainId: state.captainId,
+    debatersById: state.debatersById,
+  });
+  const { prevRoster, freeTransfers } = getMyPreviousRosterAndTransfers();
+  const diff = computeTransferDiff(prevRoster, [...state.starters, ...state.subs].filter(Boolean));
+  const paidSwaps = Math.max(0, diff.transferCount - freeTransfers);
+  const estPenalty = paidSwaps * EXTRA_TRANSFER_COST;
+
+  const filledCount = [...state.starters, ...state.subs].filter(Boolean).length;
+  const isSavedClean =
+    state.hasSavedEntryForEvent && !dirty.isDirty && filledCount === 5 && check.valid;
+  const showSaveBar =
+    Boolean(state.user) &&
+    !shouldShowOnboarding() &&
+    !locked &&
+    (state.activeTab === "roster" ||
+      (state.activeTab === "pickems" && (dirty.pickemsChanged || filledCount === 5)));
+
+  renderStickySaveBar($("sticky-save-bar"), {
+    visible: showSaveBar,
+    rosterValid: check.valid,
+    rosterError: check.errors[0] || "",
+    filledCount,
+    isSavedClean,
+    isDraftOnly: !ev,
+    transferCount: diff.transferCount,
+    paidSwaps,
+    estPenalty,
+    saving: state.savingEntry,
+    onDiscard: dirty.isDirty ? discardUnsavedChanges : null,
+    onSaveClick: handleSaveClick,
+  });
+
+  const qs = ev && Array.isArray(ev.pickems) ? ev.pickems : [];
+  const answered = qs.filter((q) => Boolean(state.pickemAnswers[q.id])).length;
+
+  renderNonCaModal($("non-ca-modal"), {
+    isOpen: state.nonCaModalOpen,
+    eventLabel: friendlyEventLabel(ev),
+    totalCost: check.totalCost,
+    transferCount: diff.transferCount,
+    estPenalty,
+    pickemsAnswered: answered,
+    pickemsTotal: qs.length,
+    saving: state.savingEntry,
+    onCancel: () => {
+      state.nonCaModalOpen = false;
+      renderSaveBarAndModals();
+    },
+    onConfirm: () => {
+      executeEntrySave();
+    },
+  });
+
+  renderLeagueProfileModal($("account-modal"), {
+    isOpen: state.accountModalOpen,
+    profile: state.profile,
+    league: getSelectedLeagueMeta(),
+    debaters: state.debaters,
+    canSignOut: true,
+    onClose: () => {
+      state.accountModalOpen = false;
+      renderSaveBarAndModals();
+    },
+    onSaveProfile: async ({ display_name, linked_debater_id }) => {
+      try {
+        state.profile = await saveManagerProfile(state.user.uid, { display_name, linked_debater_id });
+        setToast("Manager profile updated.", "ok");
+        renderAll();
+      } catch (err) {
+        setToast(`Profile update failed: ${err.message}`, "error");
+      }
+    },
+    onCreateLeague: async (name) => {
+      if (state.leagues.length >= 1) {
+        setToast("Leave your current league first (1 league per profile).", "warn");
+        return;
+      }
+      try {
+        const lg = await createLeague(state.user.uid, { name });
+        state.leagues = await listMyLeagues(state.user.uid);
+        state.selectedLeagueCode = lg.invite_code;
+        sfx.save();
+        setToast(`Created "${lg.name}" — share invite code: ${lg.invite_code}`, "ok");
+        renderAll();
+      } catch (err) {
+        setToast(`Couldn't create league: ${err.message}`, "error");
+      }
+    },
+    onJoinLeague: async (code) => {
+      if (state.leagues.length >= 1) {
+        setToast("Leave your current league first (1 league per profile).", "warn");
+        return;
+      }
+      try {
+        const lg = await joinLeague(code, state.user.uid);
+        state.leagues = await listMyLeagues(state.user.uid);
+        if (lg) state.selectedLeagueCode = lg.invite_code;
+        sfx.save();
+        setToast(`Joined "${lg ? lg.name : code}"!`, "ok");
+        renderAll();
+      } catch (err) {
+        setToast(`Couldn't join league: ${err.message}`, "error");
+      }
+    },
+    onLeaveLeague: async (code) => {
+      try {
+        await leaveLeague(code, state.user.uid);
+        state.leagues = await listMyLeagues(state.user.uid);
+        state.selectedLeagueCode = state.leagues[0] ? state.leagues[0].invite_code : null;
+        sfx.pick();
+        setToast("Left league. You can now join or create another.", "info");
+        renderAll();
+      } catch (err) {
+        setToast(`Couldn't leave league: ${err.message}`, "error");
+      }
+    },
+    onSignOut: async () => {
+      state.accountModalOpen = false;
+      await signOutUser();
+    },
+  });
+}
+
+function switchTab(tabName) {
+  state.activeTab = tabName;
+  sfx.pick();
+  document.querySelectorAll("[data-tab-btn]").forEach((btn) => {
+    btn.classList.toggle("is-active", btn.dataset.tabBtn === tabName);
+  });
+  document.querySelectorAll("[data-tab-panel]").forEach((panel) => {
+    panel.classList.toggle("hidden", panel.dataset.tabPanel !== tabName);
+  });
+  renderSaveBarAndModals();
+}
+
+function startCountdownTicker() {
+  if (countdownTimer) window.clearInterval(countdownTimer);
+  countdownTimer = window.setInterval(() => {
+    const pill = document.querySelector("[data-lock-countdown]");
+    if (!pill || !pill.dataset.lockCountdown) return;
+    const ms = Number(pill.dataset.lockCountdown);
+    if (!Number.isFinite(ms)) return;
+    const diff = ms - Date.now();
+    if (diff <= 0) {
+      pill.textContent = "LOCKED";
+      pill.classList.add("is-locked");
+      return;
+    }
+    pill.textContent = `Locks in ${formatCountdown(new Date(ms))}`;
+  }, 1000);
+}
+
+// ---------------------------------------------------------------------------
+// Event Wiring & Boot
+// ---------------------------------------------------------------------------
+
+function bindStaticEvents() {
+  $("btn-sfx-toggle").addEventListener("click", () => {
+    sfx.toggle();
+    renderSoundButton();
+  });
+
+  $("btn-open-account").addEventListener("click", () => {
+    state.accountModalOpen = true;
+    renderSaveBarAndModals();
+  });
+
+  document.querySelectorAll("[data-tab-btn]").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tabBtn));
+  });
+
+  $("market-sheet-backdrop").addEventListener("click", () => {
+    state.marketSheetOpen = false;
+    renderRosterAndMarket();
+  });
+
+  $("non-ca-modal").addEventListener("click", (e) => {
+    if (e.target === $("non-ca-modal")) {
+      state.nonCaModalOpen = false;
+      renderSaveBarAndModals();
+    }
+  });
+
+  $("account-modal").addEventListener("click", (e) => {
+    if (e.target === $("account-modal")) {
+      state.accountModalOpen = false;
+      renderSaveBarAndModals();
+    }
+  });
+
+  $("btn-open-rules").addEventListener("click", () => $("rules-modal").classList.remove("hidden"));
+  $("btn-close-rules").addEventListener("click", () => $("rules-modal").classList.add("hidden"));
+  $("rules-modal").addEventListener("click", (e) => {
+    if (e.target === $("rules-modal")) $("rules-modal").classList.add("hidden");
+  });
+
+  let lastCompact = isCompactViewport();
+  window.addEventListener("resize", () => {
+    const nowCompact = isCompactViewport();
+    if (nowCompact !== lastCompact) {
+      lastCompact = nowCompact;
+      state.marketSheetOpen = false;
+      clear($("market-mount"));
+      if (state.user && !shouldShowOnboarding()) renderRosterAndMarket();
+    }
+  });
+}
+
+async function boot() {
+  bindStaticEvents();
+  renderSoundButton();
+  startCountdownTicker();
+
+  try {
+    await loadDebatersDataset();
+  } catch (err) {
+    setToast(err.message, "error");
+  }
+
+  if (!isFirebaseConfigured()) {
+    setToast("Firebase connection isn't configured yet.", "error");
+    return;
+  }
+
+  onAuthChange(async (user) => {
+    state.user = user;
+    if (user) {
+      await loadFantasyStateForUser(user);
+    } else {
+      state.profile = null;
+      state.leagues = [];
+      state.onboardingSkipped = false;
+      state.onboardingCreatedLeague = null;
+      renderAll();
+    }
+  });
+}
+
+boot();
