@@ -211,10 +211,17 @@ export function debaterSparkColor(debater, isCaptain = false) {
 
 export function debaterStars(debater) {
   const wsdc = Math.max(0, Math.floor(Number((debater && debater.wsdc_count) || 0)));
+  const pendingWsdc = Math.max(0, Math.floor(Number((debater && debater.pending_wsdc_count) || 0)));
   const euro = Math.max(0, Math.floor(Number((debater && debater.eurosdc_count) || 0)));
-  if (wsdc >= 1) return { kind: "gold", count: Math.min(wsdc, 5) };
-  if (euro >= 1) return { kind: "silver", count: 1 };
-  return { kind: "none", count: 0 };
+  const pendingEuro = Math.max(0, Math.floor(Number((debater && debater.pending_eurosdc_count) || 0)));
+  if (wsdc >= 1 || pendingWsdc >= 1) {
+    const filled = Math.min(wsdc, 5);
+    const blank = Math.min(pendingWsdc, Math.max(0, 5 - filled));
+    return { kind: "gold", count: filled + blank, filled, blank };
+  }
+  if (euro >= 1) return { kind: "silver", count: 1, filled: 1, blank: 0 };
+  if (pendingEuro >= 1) return { kind: "silver", count: 1, filled: 0, blank: 1 };
+  return { kind: "none", count: 0, filled: 0, blank: 0 };
 }
 
 export function debaterIbTier(debater) {
@@ -350,10 +357,11 @@ export function renderShieldToken(debater, { size = "md", isCaptain = false, int
     })
   );
 
-  // Championship stars seated neatly along the top edge (WSDC gold / EuroSDC silver)
+  // Championship stars seated neatly along the top edge (WSDC gold / EuroSDC silver, filled + blank outline)
   if (stars.count > 0) {
     const starColor = stars.kind === "gold" ? "#f5d44f" : "#dce5f0";
     const starStroke = "#13171F";
+    const filledCount = typeof stars.filled === "number" ? stars.filled : stars.count;
     const isSm = size === "sm";
     const starScale = isSm
       ? stars.count >= 4
@@ -371,20 +379,44 @@ export function renderShieldToken(debater, { size = "md", isCaptain = false, int
         : 24;
     const startX = 60 - ((stars.count - 1) * spacing) / 2;
     const topY = isSm ? -12 - starScale * 7 : -10 - starScale * 5;
+    const starPts = "12 1 15.2 7.8 22.6 8.8 17.2 14 18.6 21.4 12 17.8 5.4 21.4 6.8 14 1.4 8.8 8.8 7.8 12 1";
     for (let i = 0; i < stars.count; i += 1) {
+      const isBlank = i >= filledCount;
       const cx = startX + i * spacing;
       const g = svgEl("g", {
         transform: `translate(${(cx - 12 * starScale).toFixed(2)}, ${topY.toFixed(2)}) scale(${starScale})`,
       });
-      g.appendChild(
-        svgEl("polygon", {
-          points: "12 1 15.2 7.8 22.6 8.8 17.2 14 18.6 21.4 12 17.8 5.4 21.4 6.8 14 1.4 8.8 8.8 7.8 12 1",
-          fill: starColor,
-          stroke: starStroke,
-          "stroke-width": isSm ? "2.0" : "2.1",
-          "stroke-linejoin": "round",
-        })
-      );
+      if (isBlank) {
+        // Outer dark halo + matte hollow interior + bright metallic outline
+        g.appendChild(
+          svgEl("polygon", {
+            points: starPts,
+            fill: "#0c0f14",
+            stroke: starStroke,
+            "stroke-width": isSm ? "4.4" : "4.2",
+            "stroke-linejoin": "round",
+          })
+        );
+        g.appendChild(
+          svgEl("polygon", {
+            points: starPts,
+            fill: "#0c0f14",
+            stroke: starColor,
+            "stroke-width": isSm ? "2.6" : "2.5",
+            "stroke-linejoin": "round",
+          })
+        );
+      } else {
+        g.appendChild(
+          svgEl("polygon", {
+            points: starPts,
+            fill: starColor,
+            stroke: starStroke,
+            "stroke-width": isSm ? "2.0" : "2.1",
+            "stroke-linejoin": "round",
+          })
+        );
+      }
       svg.appendChild(g);
     }
   }

@@ -737,6 +737,15 @@ export function renderMobileSlotActionSheet(
   if (hasGoldStar(debater)) {
     statRow.appendChild(el("span", "f-dot-sep", "·"));
     statRow.appendChild(el("span", "is-warn", "WSDC ★"));
+  } else if (Math.floor(Number((debater && debater.pending_wsdc_count) || 0)) >= 1) {
+    statRow.appendChild(el("span", "f-dot-sep", "·"));
+    statRow.appendChild(el("span", "is-warn", "WSDC ☆"));
+  } else if (
+    Math.floor(Number((debater && debater.eurosdc_count) || 0)) === 0 &&
+    Math.floor(Number((debater && debater.pending_eurosdc_count) || 0)) >= 1
+  ) {
+    statRow.appendChild(el("span", "f-dot-sep", "·"));
+    statRow.appendChild(el("span", "", "EuroSDC ☆"));
   }
   meta.appendChild(statRow);
   headLeft.appendChild(meta);

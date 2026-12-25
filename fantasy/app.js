@@ -1552,6 +1552,8 @@ function switchTab(tabName) {
       panel.classList.remove("f-tab-entering");
       void panel.offsetWidth;
       panel.classList.add("f-tab-entering");
+      // Remove class after fade completes so its animation doesn't trap fixed sheets behind backdrops
+      window.setTimeout(() => panel.classList.remove("f-tab-entering"), 240);
     }
   });
   const scBackdrop = $("scorecard-sheet-backdrop");

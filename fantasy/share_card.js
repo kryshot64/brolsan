@@ -144,13 +144,20 @@ function drawUShield(ctx, cx, cy, scale, debater) {
   ctx.lineJoin = "round";
   ctx.stroke();
 
-  // Championship stars along top rim
+  // Championship stars along top rim (filled + blank outline for Tryouts selections)
   if (stars.count > 0) {
     const starColor = stars.kind === "gold" ? "#f5d44f" : "#dce5f0";
+    const filledCount = typeof stars.filled === "number" ? stars.filled : stars.count;
     const spacing = stars.count >= 4 ? 22 : 25;
     const startX = 60 - ((stars.count - 1) * spacing) / 2;
     for (let i = 0; i < stars.count; i += 1) {
-      drawStarPolygon(ctx, startX + i * spacing, -2, 10.5, 4.8, starColor, "#13171F", 2.4);
+      const isBlank = i >= filledCount;
+      if (isBlank) {
+        drawStarPolygon(ctx, startX + i * spacing, -2, 10.5, 4.8, "#0c0f14", "#13171F", 4.6);
+        drawStarPolygon(ctx, startX + i * spacing, -2, 10.5, 4.8, "#0c0f14", starColor, 2.6);
+      } else {
+        drawStarPolygon(ctx, startX + i * spacing, -2, 10.5, 4.8, starColor, "#13171F", 2.4);
+      }
     }
   }
 

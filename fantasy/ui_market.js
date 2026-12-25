@@ -401,12 +401,22 @@ export function renderMarketPanel(
     nameLink.title = `Open ${deb.display_name} in Analytics`;
     info.appendChild(nameLink);
     const recentForm = computeRecentForm(deb);
-    if (starred || recentForm !== null) {
+    const pendingWsdc = Math.floor(Number((deb && deb.pending_wsdc_count) || 0)) >= 1;
+    const pendingEuro =
+      !starred &&
+      !pendingWsdc &&
+      Math.floor(Number((deb && deb.eurosdc_count) || 0)) === 0 &&
+      Math.floor(Number((deb && deb.pending_eurosdc_count) || 0)) >= 1;
+    if (starred || pendingWsdc || pendingEuro || recentForm !== null) {
       const sub = el("div", "f-mkt-sub");
       if (starred) {
         sub.appendChild(
           el("span", "f-star-cap-tag mono", isSheetMode ? "WSDC ★ · No C" : "WSDC ★ · Non-Captain")
         );
+      } else if (pendingWsdc) {
+        sub.appendChild(el("span", "f-star-cap-tag mono", "WSDC ☆ Selected"));
+      } else if (pendingEuro) {
+        sub.appendChild(el("span", "f-form-chip mono", "EuroSDC ☆ Selected"));
       }
       if (recentForm !== null) {
         const fTone = recentForm >= 0.75 ? "is-hot" : recentForm <= -0.35 ? "is-cold" : "";

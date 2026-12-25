@@ -609,6 +609,33 @@
       .join("");
   }
 
+  function renderStarPill(starDisplay) {
+    if (!starDisplay || starDisplay.kind === "none" || starDisplay.count <= 0) {
+      return "";
+    }
+    const filled = typeof starDisplay.filled === "number" ? starDisplay.filled : starDisplay.count;
+    const blank = typeof starDisplay.blank === "number" ? starDisplay.blank : 0;
+    if (starDisplay.kind === "gold") {
+      const fCap = Math.min(filled, 5);
+      const bCap = Math.min(blank, Math.max(0, 5 - fCap));
+      const glyph = "★".repeat(fCap) + "☆".repeat(bCap);
+      if (filled >= 1 && blank >= 1) {
+        return `<span class="star-pill star-pill-gold">${glyph} ${filled}× WSDC (+${blank} Selected)</span>`;
+      }
+      if (filled >= 1) {
+        return `<span class="star-pill star-pill-gold">${glyph} ${filled}× WSDC</span>`;
+      }
+      return `<span class="star-pill star-pill-gold-outline">${glyph} WSDC Selected</span>`;
+    }
+    if (starDisplay.kind === "silver") {
+      if (filled >= 1) {
+        return `<span class="star-pill star-pill-silver">★ EuroSDC</span>`;
+      }
+      return `<span class="star-pill star-pill-silver-outline">☆ EuroSDC Selected</span>`;
+    }
+    return "";
+  }
+
   function renderPersonalHero(debater, { stagedForReveal = false } = {}) {
     if (!dom.personalHero || !debater) return;
     const renderer = window.FifaCardRenderer;
@@ -625,12 +652,7 @@
       typeof debater.total_ib === "number" && Number.isFinite(debater.total_ib)
         ? `<span class="ib-pill ib-pill-${ibTier}">IB ${debater.total_ib.toFixed(1)}</span>`
         : "";
-    const starPill =
-      starDisplay.kind === "gold"
-        ? `<span class="star-pill star-pill-gold">${"★".repeat(Math.min(starDisplay.count, 5))} ${starDisplay.count}× WSDC</span>`
-        : starDisplay.kind === "silver"
-        ? `<span class="star-pill star-pill-silver">★ EuroSDC</span>`
-        : "";
+    const starPill = renderStarPill(starDisplay);
 
     const strongText =
       debater.strong_suits && debater.strong_suits.length > 0
@@ -964,24 +986,54 @@
       return "";
     }
     const isGold = starDisplay.kind === "gold";
+    const filledCount = typeof starDisplay.filled === "number" ? starDisplay.filled : starDisplay.count;
+    const blankCount = typeof starDisplay.blank === "number" ? starDisplay.blank : 0;
     sampleStarCounter += 1;
     const gradId = `row-star-grad-${sampleStarCounter}`;
     const strokeColor = isGold ? "#5a2d02" : "#1e293b";
+    const outlineColor = isGold ? "#facc15" : "#e2e8f0";
     const stops = isGold
       ? `<stop offset="0%" stop-color="#fffbe0"/><stop offset="40%" stop-color="#facc15"/><stop offset="82%" stop-color="#d97706"/><stop offset="100%" stop-color="#92400e"/>`
       : `<stop offset="0%" stop-color="#ffffff"/><stop offset="44%" stop-color="#dbe4f0"/><stop offset="82%" stop-color="#94a3b8"/><stop offset="100%" stop-color="#475569"/>`;
 
-    const starSvg = (idx) => `
+    let gradEmitted = false;
+    const starSvg = (idx) => {
+      const isBlank = idx >= filledCount;
+      if (isBlank) {
+        return `
+      <svg class="row-star-icon is-blank-star" viewBox="0 0 36 36" aria-hidden="true">
+        <polygon points="18,2.5 22.4,12.2 33,13.4 25,20.6 27.3,31 18,25.6 8.7,31 11,20.6 3,13.4 13.6,12.2"
+          fill="#0c0f14" stroke="#13171f" stroke-width="5.2" stroke-linejoin="round" />
+        <polygon points="18,2.5 22.4,12.2 33,13.4 25,20.6 27.3,31 18,25.6 8.7,31 11,20.6 3,13.4 13.6,12.2"
+          fill="#0c0f14" stroke="${outlineColor}" stroke-width="3.2" stroke-linejoin="round" />
+      </svg>
+    `;
+      }
+      const defs = !gradEmitted
+        ? `<defs><linearGradient id="${gradId}" x1="0%" y1="0%" x2="0%" y2="100%">${stops}</linearGradient></defs>`
+        : "";
+      gradEmitted = true;
+      return `
       <svg class="row-star-icon" viewBox="0 0 36 36" aria-hidden="true">
-        ${idx === 0 ? `<defs><linearGradient id="${gradId}" x1="0%" y1="0%" x2="0%" y2="100%">${stops}</linearGradient></defs>` : ""}
+        ${defs}
         <polygon points="18,2.5 22.4,12.2 33,13.4 25,20.6 27.3,31 18,25.6 8.7,31 11,20.6 3,13.4 13.6,12.2"
           fill="url(#${gradId})" stroke="${strokeColor}" stroke-width="2.1" stroke-linejoin="round" />
       </svg>
     `;
+    };
 
-    const label = isGold
-      ? `${starDisplay.count}× WSDC championship star${starDisplay.count === 1 ? "" : "s"}`
-      : "EuroSDC championship star";
+    let label;
+    if (isGold) {
+      if (filledCount >= 1 && blankCount >= 1) {
+        label = `${filledCount}× WSDC + ${blankCount} upcoming WSDC (selected)`;
+      } else if (filledCount >= 1) {
+        label = `${filledCount}× WSDC championship star${filledCount === 1 ? "" : "s"}`;
+      } else {
+        label = "Selected for WSDC (upcoming)";
+      }
+    } else {
+      label = filledCount >= 1 ? "EuroSDC championship star" : "Selected for EuroSDC (upcoming)";
+    }
 
     const icons = Array.from({ length: starDisplay.count }, (_, idx) => starSvg(idx)).join("");
     const countClass = `stars-count-${Math.min(starDisplay.count, 4)}`;
@@ -4562,12 +4614,7 @@
       typeof debater.total_ib === "number" && Number.isFinite(debater.total_ib)
         ? `<span class="ib-pill ib-pill-${ibTier}">IB ${debater.total_ib.toFixed(1)}</span>`
         : "";
-    const starPill =
-      starDisplay.kind === "gold"
-        ? `<span class="star-pill star-pill-gold">${"★".repeat(Math.min(starDisplay.count, 5))} ${starDisplay.count}× WSDC</span>`
-        : starDisplay.kind === "silver"
-        ? `<span class="star-pill star-pill-silver">★ EuroSDC</span>`
-        : "";
+    const starPill = renderStarPill(starDisplay);
 
     dom.profileMount.innerHTML = `
       <div class="profile-layout">

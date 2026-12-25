@@ -1683,8 +1683,29 @@ function renderSoundButtons() {
   });
 }
 
+function syncSimTryoutsBlankStars() {
+  // Reflect evaluated Tryouts selections in Test Mode as live blank outline stars on shields!
+  sim.debaters.forEach((d) => {
+    d.pending_wsdc_count = d._basePendingWsdc || 0;
+    d.pending_eurosdc_count = d._basePendingEuro || 0;
+  });
+  const evalTryouts = sim.events.filter((e) => e.status === "evaluated" && e.kind === "tryouts");
+  evalTryouts.forEach((ev) => {
+    Object.entries(ev.perf || {}).forEach(([debId, p]) => {
+      const deb = sim.debatersById.get(debId);
+      if (!deb || !p) return;
+      if (p.tryoutsTier === "nt_selected") {
+        deb.pending_wsdc_count = (deb.pending_wsdc_count || 0) + 1;
+      } else if (p.tryoutsTier === "eurosdc_backups" && Number(deb.eurosdc_count || 0) === 0) {
+        deb.pending_eurosdc_count = 1;
+      }
+    });
+  });
+}
+
 function renderAll() {
   renderSoundButtons();
+  syncSimTryoutsBlankStars();
   const compiled = compileSimulatedSplit(sim.activeSplit);
   renderLeftSharedUI(compiled);
   if (!sim.testDeckHidden) {
@@ -3016,6 +3037,8 @@ async function initSandbox() {
     const lastKpWsMs = computeLastKpWsMs(d, refYear);
     return {
       ...d,
+      _basePendingWsdc: Math.max(0, Math.floor(Number(d.pending_wsdc_count || 0))),
+      _basePendingEuro: Math.max(0, Math.floor(Number(d.pending_eurosdc_count || 0))),
       _price: priceFromOvr(d.overall_rating),
       _tourns: debaterTournamentCount(d),
       _eligible: isDraftEligible(d),

@@ -166,10 +166,20 @@
 
   function getStarDisplay(debater) {
     const wsdc = Math.max(0, Math.floor(Number(debater && debater.wsdc_count) || 0));
+    const pendingWsdc = Math.max(0, Math.floor(Number(debater && debater.pending_wsdc_count) || 0));
     const euro = Math.max(0, Math.floor(Number(debater && debater.eurosdc_count) || 0));
-    if (wsdc >= 1) return { kind: "gold", count: wsdc };
-    if (euro >= 1) return { kind: "silver", count: 1 };
-    return { kind: "none", count: 0 };
+    const pendingEuro = Math.max(0, Math.floor(Number(debater && debater.pending_eurosdc_count) || 0));
+    if (wsdc >= 1 || pendingWsdc >= 1) {
+      return { kind: "gold", count: wsdc + pendingWsdc, filled: wsdc, blank: pendingWsdc };
+    }
+    if (euro >= 1) {
+      // One silver star per profile rule: already competed at EuroSDC -> no blank silver star
+      return { kind: "silver", count: 1, filled: 1, blank: 0 };
+    }
+    if (pendingEuro >= 1) {
+      return { kind: "silver", count: 1, filled: 0, blank: 1 };
+    }
+    return { kind: "none", count: 0, filled: 0, blank: 0 };
   }
 
   function getSpeakerRole(debater) {
@@ -572,22 +582,34 @@
       return "";
     }
     const isGold = starDisplay.kind === "gold";
+    const filledCount =
+      typeof starDisplay.filled === "number" ? starDisplay.filled : starDisplay.count;
     const gradId = `${idPrefix}-star-grad-${starDisplay.kind}`;
     const strokeColor = isGold ? "#5a2d02" : "#1e293b";
     const innerStroke = isGold ? "rgba(255, 251, 214, 0.72)" : "rgba(255, 255, 255, 0.8)";
+    const outlineColor = isGold ? "#facc15" : "#e2e8f0";
+    const outlineInner = isGold ? "rgba(255, 251, 214, 0.65)" : "rgba(255, 255, 255, 0.7)";
     const stops = isGold
       ? `<stop offset="0%" stop-color="#fffbe0"/><stop offset="38%" stop-color="#facc15"/><stop offset="78%" stop-color="#d97706"/><stop offset="100%" stop-color="#92400e"/>`
       : `<stop offset="0%" stop-color="#ffffff"/><stop offset="42%" stop-color="#dbe4f0"/><stop offset="80%" stop-color="#94a3b8"/><stop offset="100%" stop-color="#475569"/>`;
 
     const positions = computeStarPositions(starDisplay.count, extraLift);
     const polygons = positions
-      .map((pos) => {
+      .map((pos, idx) => {
+        const isBlank = idx >= filledCount;
         const pts = starPolygonPoints(pos.x, pos.y, pos.r, pos.r * 0.43)
           .map(([px, py]) => `${fmt(px)},${fmt(py)}`)
           .join(" ");
         const innerPts = starPolygonPoints(pos.x, pos.y, pos.r * 0.78, pos.r * 0.34)
           .map(([px, py]) => `${fmt(px)},${fmt(py)}`)
           .join(" ");
+        if (isBlank) {
+          return (
+            `<polygon points="${pts}" fill="rgba(12, 15, 20, 0.82)" stroke="#13171f" stroke-width="11.5" stroke-linejoin="round" />` +
+            `<polygon points="${pts}" fill="rgba(12, 15, 20, 0.82)" stroke="${outlineColor}" stroke-width="6.4" stroke-linejoin="round" />` +
+            `<polygon points="${innerPts}" fill="none" stroke="${outlineInner}" stroke-width="1.6" stroke-linejoin="round" />`
+          );
+        }
         return (
           `<polygon points="${pts}" fill="url(#${gradId})" stroke="${strokeColor}" stroke-width="5.2" stroke-linejoin="round" />` +
           `<polygon points="${innerPts}" fill="none" stroke="${innerStroke}" stroke-width="1.8" stroke-linejoin="round" />`
@@ -608,15 +630,19 @@
   function drawStarsOnCanvas(ctx, starDisplay, extraLift = 0) {
     if (!starDisplay || starDisplay.kind === "none" || starDisplay.count <= 0) return;
     const isGold = starDisplay.kind === "gold";
+    const filledCount =
+      typeof starDisplay.filled === "number" ? starDisplay.filled : starDisplay.count;
     const positions = computeStarPositions(starDisplay.count, extraLift);
 
     ctx.save();
-    for (const pos of positions) {
+    for (let idx = 0; idx < positions.length; idx += 1) {
+      const pos = positions[idx];
+      const isBlank = idx >= filledCount;
       const pts = starPolygonPoints(pos.x, pos.y, pos.r, pos.r * 0.43);
 
       ctx.save();
       ctx.shadowColor = isGold ? "rgba(250, 204, 21, 0.88)" : "rgba(226, 232, 240, 0.78)";
-      ctx.shadowBlur = isGold ? 22 : 16;
+      ctx.shadowBlur = isBlank ? (isGold ? 16 : 12) : (isGold ? 22 : 16);
       ctx.shadowOffsetX = 0;
       ctx.shadowOffsetY = 3;
 
@@ -626,6 +652,36 @@
         ctx.lineTo(pts[i][0], pts[i][1]);
       }
       ctx.closePath();
+
+      if (isBlank) {
+        // Dark hollow fill + outer contrast halo + bold metallic outline
+        ctx.fillStyle = "rgba(12, 15, 20, 0.84)";
+        ctx.fill();
+
+        ctx.shadowColor = "transparent";
+        ctx.shadowBlur = 0;
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 11.5;
+        ctx.strokeStyle = "#13171f";
+        ctx.stroke();
+
+        ctx.lineWidth = 6.4;
+        ctx.strokeStyle = isGold ? "#facc15" : "#e2e8f0";
+        ctx.stroke();
+
+        const innerPts = starPolygonPoints(pos.x, pos.y, pos.r * 0.78, pos.r * 0.34);
+        ctx.beginPath();
+        ctx.moveTo(innerPts[0][0], innerPts[0][1]);
+        for (let i = 1; i < innerPts.length; i += 1) {
+          ctx.lineTo(innerPts[i][0], innerPts[i][1]);
+        }
+        ctx.closePath();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = isGold ? "rgba(255, 251, 214, 0.65)" : "rgba(255, 255, 255, 0.7)";
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
 
       const grad = ctx.createLinearGradient(pos.x, pos.y - pos.r, pos.x, pos.y + pos.r);
       if (isGold) {

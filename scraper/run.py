@@ -537,6 +537,7 @@ def run_pipeline(
         greybox_only=greybox_only,
         name_disambiguation=name_disambiguation,
         manual_special_events=sources.get("manual_special_events"),
+        pending_special_events=sources.get("pending_special_events"),
         speeches_out=speeches_dataset,
     )
 
