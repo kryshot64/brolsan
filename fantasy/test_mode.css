@@ -1,4 +1,4 @@
-/* Buzernat v4.0 Temporary Splitscreen Test Mode — matte dark, zero glow */
+/* Buzernat v4.0 Fantasy Test Mode — Matte Dark Splitscreen + 1:1 Native Display Mode */
 
 .tm-gate {
   min-height: 100vh;
@@ -53,6 +53,52 @@
   font-weight: 600;
 }
 
+.tm-hide-btn {
+  padding: 6px 12px;
+  font-size: 11.5px;
+}
+
+.tm-nav-pill {
+  text-decoration: none;
+}
+
+.tm-phase-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-tag);
+  border: 1px solid var(--hairline-strong);
+  background: var(--bg);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-phase-pill.phase-scheduled {
+  border-color: rgba(209, 214, 38, 0.65);
+  color: var(--brand-lime);
+}
+
+.tm-phase-pill.phase-live {
+  border-color: rgba(216, 130, 48, 0.7);
+  color: var(--brand-orange);
+}
+
+.tm-phase-pill.phase-evaluated {
+  border-color: rgba(88, 166, 255, 0.7);
+  color: var(--brand-blue);
+}
+
+/* ==========================================================================
+   Splitscreen Layout (Default)
+   ========================================================================== */
+
 .tm-split {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
@@ -66,7 +112,7 @@
 }
 
 .tm-pane {
-  padding: 18px 18px 96px;
+  padding: 18px 18px 116px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -84,24 +130,100 @@
 .tm-hub-wrap {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
-.tm-roster-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-/* In the narrower left pane of splitscreen, stack Pick'ems & League cleanly */
-.tm-pane-left .f-pickems-layout,
-.tm-pane-left .f-league-master-detail {
+/* In splitscreen mode, the left pane is narrower: stack roster, Pick'ems & League cleanly */
+#tm-workspace:not(.is-native-view) .tm-roster-panel {
   grid-template-columns: 1fr;
 }
 
-.tm-pane-left .f-scorecard-col:not(.is-sheet-mode) {
+#tm-workspace:not(.is-native-view) .tm-pane-left .f-pickems-layout,
+#tm-workspace:not(.is-native-view) .tm-pane-left .f-league-master-detail {
+  grid-template-columns: 1fr;
+}
+
+#tm-workspace:not(.is-native-view) .tm-pane-left .f-scorecard-col:not(.is-sheet-mode) {
   position: static;
 }
+
+/* ==========================================================================
+   Native Display Mode (Test Screen Hidden -> 1:1 Mirror of fantasy.html)
+   ========================================================================== */
+
+#tm-workspace.is-native-view .tm-topbar,
+#tm-workspace.is-native-view .tm-pane-right,
+#tm-workspace.is-native-view .tm-pane-heading {
+  display: none !important;
+}
+
+#tm-workspace.is-native-view .tm-split {
+  display: block;
+  min-height: 0;
+}
+
+#tm-workspace.is-native-view .tm-pane-left {
+  max-width: 1140px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 18px 20px 116px;
+  border-right: none;
+  gap: 16px;
+}
+
+@media (max-width: 640px) {
+  #tm-workspace.is-native-view .tm-pane-left {
+    padding: 12px 12px 116px;
+  }
+}
+
+/* Discreet Floating Restore Pill (Native View Only) */
+.tm-restore-pill {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 48;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline-strong);
+  background: rgba(19, 23, 31, 0.9);
+  backdrop-filter: blur(6px);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0.58;
+  transition: opacity 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+
+.tm-restore-pill:hover,
+.tm-restore-pill:focus-visible {
+  opacity: 1;
+  border-color: var(--brand-lime);
+  color: var(--brand-lime);
+}
+
+.tm-restore-pill:active {
+  transform: scale(0.97);
+}
+
+@media (max-width: 640px) {
+  .tm-restore-pill {
+    bottom: 84px;
+    right: 10px;
+    padding: 5px 10px;
+    font-size: 10.5px;
+  }
+}
+
+/* ==========================================================================
+   Control Deck Headings, Stepper & Lifecycle UI
+   ========================================================================== */
 
 .tm-pane-heading {
   display: flex;
@@ -122,6 +244,244 @@
   color: var(--text-secondary);
 }
 
+.tm-panel-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tm-lifecycle-panel {
+  border-color: var(--hairline-strong);
+}
+
+.tm-stepper {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto 1fr;
+  align-items: center;
+  gap: 6px;
+}
+
+.tm-step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--hairline);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tm-step-num {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 10px;
+}
+
+.tm-step.is-done {
+  border-color: rgba(88, 166, 255, 0.45);
+  color: var(--text-secondary);
+}
+
+.tm-step.is-active {
+  border-color: var(--brand-lime);
+  color: var(--brand-lime);
+  background: rgba(209, 214, 38, 0.08);
+}
+
+.tm-step.is-active[data-step="live"] {
+  border-color: var(--brand-orange);
+  color: var(--brand-orange);
+  background: rgba(216, 130, 48, 0.09);
+}
+
+.tm-step.is-active[data-step="evaluated"] {
+  border-color: var(--brand-blue);
+  color: var(--brand-blue);
+  background: rgba(88, 166, 255, 0.09);
+}
+
+.tm-step-arrow {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.tm-lifecycle-summary {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--hairline);
+  background: var(--bg);
+}
+
+.tm-lifecycle-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tm-lifecycle-actions .f-btn {
+  padding: 8px 10px;
+  font-size: 11.5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 520px) {
+  .tm-lifecycle-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tm-action-start {
+  border-color: rgba(216, 130, 48, 0.65);
+  color: var(--brand-orange);
+}
+
+.tm-action-start:hover:not(:disabled) {
+  border-color: var(--brand-orange);
+  background: rgba(216, 130, 48, 0.14);
+  color: var(--brand-orange);
+}
+
+.tm-lifecycle-subactions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tm-subblock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+}
+
+.tm-subblock-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.tm-event-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tm-ev-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--hairline);
+  background: var(--bg);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.tm-ev-row:hover {
+  border-color: var(--hairline-strong);
+  background: var(--bg-elevated);
+}
+
+.tm-ev-row.is-selected {
+  border-color: var(--brand-lime);
+  background: rgba(209, 214, 38, 0.06);
+}
+
+.tm-ev-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tm-ev-row-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-ev-row-meta {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.tm-ev-row-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tm-ev-del-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: var(--radius-tag);
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.tm-ev-del-btn:hover {
+  border-color: rgba(216, 130, 48, 0.5);
+  color: var(--brand-orange);
+}
+
+.tm-schedule-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-control);
+  border: 1px dashed var(--hairline-strong);
+  background: var(--bg);
+}
+
+.tm-schedule-submit {
+  width: 100%;
+  border-color: rgba(88, 166, 255, 0.55);
+  color: var(--brand-blue);
+}
+
+.tm-schedule-submit:hover:not(:disabled) {
+  background: rgba(88, 166, 255, 0.12);
+  border-color: var(--brand-blue);
+  color: var(--brand-blue);
+}
+
+/* ==========================================================================
+   Presets, Form Grids, Per-Debater Cards & Manager Pills
+   ========================================================================== */
+
 .tm-presets {
   display: flex;
   gap: 6px;
@@ -130,7 +490,7 @@
 
 .tm-preset-btn {
   appearance: none;
-  padding: 6px 10px;
+  padding: 5px 9px;
   background: var(--bg);
   color: var(--text);
   border: 1px solid var(--hairline-strong);
@@ -138,6 +498,7 @@
   font-family: var(--font-mono);
   font-size: 11px;
   cursor: pointer;
+  transition: border-color 0.12s ease, color 0.12s ease;
 }
 
 .tm-preset-btn:hover {
@@ -148,7 +509,7 @@
 .tm-control-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px 10px;
 }
 
 @media (max-width: 600px) {
@@ -176,6 +537,13 @@
   font-weight: 600;
 }
 
+.tm-deb-sim-role {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-left: 6px;
+}
+
 .tm-sim-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -188,7 +556,7 @@
   color: var(--text);
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius-tag);
-  padding: 4px 6px;
+  padding: 5px 7px;
   font-family: var(--font-mono);
   font-size: 12px;
 }
@@ -196,7 +564,7 @@
 .tm-tiny-label {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--text-muted);
@@ -245,6 +613,7 @@
   gap: 10px;
   flex-wrap: wrap;
   padding: 10px 12px;
+  margin-bottom: 12px;
   background: var(--bg-panel);
   border: 1px solid rgba(209, 214, 38, 0.5);
   border-radius: var(--radius-control);

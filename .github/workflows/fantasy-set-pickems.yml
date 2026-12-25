@@ -8,14 +8,6 @@ on:
         type: string
         required: true
         default: latest
-      prize_token:
-        description: 'Pick-em Prize Reward (keep = leave current)'
-        type: choice
-        required: false
-        default: keep
-        options:
-          - keep
-          - free_transfer
       q1_prompt:
         description: 'Question 1 prompt (leave blank to keep existing Q1)'
         type: string
@@ -83,7 +75,6 @@ jobs:
       - name: Update Pick'ems in scraper/fantasy_season.json
         env:
           IN_EVENT_ID: ${{ inputs.event_id }}
-          IN_TOKEN: ${{ inputs.prize_token }}
           IN_Q1_P: ${{ inputs.q1_prompt }}
           IN_Q1_O: ${{ inputs.q1_options }}
           IN_Q2_P: ${{ inputs.q2_prompt }}
@@ -109,7 +100,6 @@ jobs:
 
           payload = {
               "event_id": os.environ["IN_EVENT_ID"].strip() or "latest",
-              "prize_token": os.environ.get("IN_TOKEN", "keep"),
               "pickems": pickems,
               "merge": len(pickems) < 3,
           }

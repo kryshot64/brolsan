@@ -12,14 +12,6 @@ export const MIN_DRAFT_TOURNAMENTS = 2;
 export const FREE_TRANSFERS_PER_SPLIT = 1;
 export const EXTRA_TRANSFER_COST = 8.0;
 
-export const TOKEN_META = {
-  free_transfer: {
-    name: "Free Transfer (+1)",
-    timing: "Banked on account (use anytime in split)",
-    desc: "Banks +1 Free Transfer on your account so you can swap a debater without paying -8 pts.",
-  },
-};
-
 export function roundToHalf(value) {
   return Math.floor(Number(value) * 2.0 + 0.5) / 2.0;
 }

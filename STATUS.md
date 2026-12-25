@@ -42,11 +42,15 @@
 - **`scraper/add_tab.py`**: one-command CLI with strict `https://` public-host SSRF guard, `sources.json` deduplication, auto-detection via `scraper/probe.py`, Archive v2 speaker cross-matching (0 Greybox HTTP requests), collision guard, `--dry-run`, and optional `--run`.
 - **`.github/workflows/weekly-update.yml`**, **`.github/workflows/add-tab.yml`**, **`.github/workflows/pages-deploy.yml`**, and **`scraper/stage_pages.py`**: Wednesday Prague schedule, serialized `group: update-data` concurrency, strict staged file allowlists (excluding `scraper/motion_tag_overrides.json` from Pages), and `data/speeches.json` validation/staging.
 
-## 5. Verification & Next Phase (v3.0 Fantasy Debate)
+## 5. Verification & Current Branch (`V4` — Buzernat Fantasy v4.0)
 - **Tests**:
   ```powershell
   .\.venv\Scripts\pytest.exe scraper\tests -q
   ```
-  - **Current status**: **151 passed**, `git diff -- CNAME` empty (`CNAME` untouched).
-- **Next step**: Begin Kartičky v3.0 (friends-league Fantasy Debate platform on `fantasy.html` + `fantasy/*.js` + Firebase Spark; see `docs/V3_HANDOFF.md`).
+  - **Current status**: **177 passed**, `git diff -- CNAME` empty (`CNAME` untouched).
+- **Buzernat Fantasy (`V4` branch)**:
+  - Simplified pure **3-stat scoring** (`Attendance +2` · `Speaker Z-Score 0..+9` · `Wins +1 KP/WSDC`, exact `+1.5` 1st / `+0.75` 2nd BP) + **Winter Tryouts** manual bonuses (`+20 NT / +10 EuroSDC Backup / +5 Attendee`) and EuroSDC `1.5×` / WSDC `2.0×` event weights (Same-Event Synergy, EuroSDC/WSDC break tables, Judge COI, and non-`free_transfer` tokens cut).
+  - Kept WSDC gold-star Captain restriction (`100.0M` budget, 5-debater squad) and `1 Free Transfer / split` + `#1 Pick'em = +1 Free Transfer` cadence.
+  - **Mobile-first & Social Juice**: Fixed thumb-zone bottom navigation bar (`<= 768px`), mobile bottom Slot Action Sheet (`<= 640px`), haptics (`navigator.vibrate`), springy bottom sheets, Rivalry Strip (Lead/Chase callout + clickable Matchday MVP), Rank Delta arrows (`▲/▼`), League Ownership % & `DIFFERENTIAL` badges, Pick'em crowd-split bars, and **1-tap 4:5 Shareable Squad & Matchday Scorecard PNG cards** (`fantasy/share_card.js`).
+  - **Staging hygiene**: Deleted dead `fantasy/net_test.js`; `scraper/stage_pages.py` excludes `fantasy/test_mode.*` from production Pages artifacts while keeping `fantasy_test.html` locally for offline simulation. See [docs/V4_HANDOFF.md](file:///c:/Users/tofif/Documents/brolsan/docs/V4_HANDOFF.md) for the `V4 → main` merge & Firebase Rules checklist.
 - **Optional follow-up**: Swap `CONTACT_EMAIL` in `app.js` to a private `buzernat.cz` forwarding alias.

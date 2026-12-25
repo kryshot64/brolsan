@@ -69,43 +69,17 @@
 
 ---
 
-## 3. MANDATORY NEXT-SESSION INSTRUCTIONS: Commit More Steelman Counter-Arguments
+## 3. Completed V4.1 Simplification, Mobile Overhaul & "Digital Heroin" Pass (2026-12-25)
 
-**Directive for the next agent:** Do NOT start adding new features. Your primary mission is to **act as a ruthless product editor and commit MORE steelman counter-arguments** — actively challenging every remaining piece of complexity in Buzernat v4.0 Fantasy, presenting sharp "cut vs. keep" trade-offs to the user (ideally via `/grill-me`), and surgically deleting/simplifying everything the user agrees isn't pulling its weight before merging `V4` into `main`.
+All approved cuts and upgrades are implemented, tested (**177 passed**), and visually verified at `390×844` and `1440×900`:
+- **Simplified Scoring & Zero Friction**: Cut Same-Event Synergy, EuroSDC/WSDC manual break bonus tables (`set-break-bonuses`, `break_bonus_tables`), **CA Safeguard** (`non-ca-modal`, `ca_banned_uids`, `set-ca-bans` — 1-tap instant Save!), and all **"Prize Token"** wording/abstractions (`prize_token`, `TOKEN_META`, `tokens_won`). Pick'ems simply award **+1 Free Transfer** (+ bragging rights). Replaced BP half-up rounding with exact `.5`/`.25` decimals (`+1.5` 1st / `+0.75` 2nd). Kept Winter Tryouts bonuses (`+20/+10/+5`), WSDC gold-star Captain restriction, and `1 Free Transfer/split` + `#1 Pick'em = +1 Free Transfer`.
+- **Cleanups**: Deleted dead `fantasy/net_test.js` (0 purpose); excluded `fantasy/test_mode.*` from production GitHub Pages artifacts in [scraper/stage_pages.py](file:///c:/Users/tofif/Documents/brolsan/scraper/stage_pages.py) while keeping local `fantasy_test.html` as an offline dev simulator; scoped weekend auto-matching docstrings in [scraper/fantasy_sync.py](file:///c:/Users/tofif/Documents/brolsan/scraper/fantasy_sync.py) explicitly to dated Greybox KP speeches; kept `draft_squad` so users can draft before Event 1 is posted.
+- **Thumb-First Mobile UX & 60fps Polish**: Fixed bottom navigation bar (`<= 768px`), mobile bottom Slot Action Sheet (`<= 640px`, 52px thumb buttons + debater quick stats + Analytics link), **Pinned Live Budget Strip** at the top of the Market sheet (`Budget Left` + `Max for swap` + draining bar staying pinned while scrolling), **swipe-down-to-dismiss touch physics** on all mobile sheets, smooth GPU tab transitions, Captain ambient metallic glint, 24h lock urgency pulse, **PWA `manifest.webmanifest`**, recent form (`±X.XXσ`) chips in Market, and silent haptic pulses (`navigator.vibrate`).
+- **Rivalry, Matchday Reveal & H2H Juice**: Rivalry Strip (`DEFENDING #1` / `CHASING #N` gap callout + clickable `MATCHDAY MVP` card), Rank Delta arrows (`▲/▼`), **skippable Matchday Reveal Ceremony** ([fantasy/ui_reveal.js](file:///c:/Users/tofif/Documents/brolsan/fantasy/ui_reveal.js), 1× per newly scored event + replayable), **Head-to-Head `vs. You` Compare view** ([fantasy/ui_league.js](file:///c:/Users/tofif/Documents/brolsan/fantasy/ui_league.js)), Pick'em crowd-split bars (`X/N`), and **1-Tap Shareable 4:5 Squad, Scorecard & H2H PNG cards** ([fantasy/share_card.js](file:///c:/Users/tofif/Documents/brolsan/fantasy/share_card.js)) via Web Share API / PNG download.
+- **Database Note**: Permanently removed Šimon Choma (`clovek_id:4445` / `simon choma`, Team Slovakia WSDC speaker) via [scraper/opt_out.txt](file:///c:/Users/tofif/Documents/brolsan/scraper/opt_out.txt) + archive purge + offline rebuild (**1,811** debaters).
 
-### Concrete Steelman Hit-List to Challenge & Cut Next
-
-1. **Challenge `Same-Event Synergy` (+1 for sharing a room & side ONCE):**
-   - *Steelman case to cut it:* In Czech KP, school teams are fixed 3-person squads—so Synergy is just a silent `+4 pts` (with Captain) subsidy for stacking one school team, AND it currently triggers even from a single swing round. It adds mental overhead (`synergy_partners` pills, `compute_same_event_synergy()`) without meaningful strategic skill.
-   - *Alternative if kept:* Require `>= 2` shared rounds in the same tournament, or delete it completely to make scoring a pure 3-line formula (`Attendance + Speaker Z + Wins`).
-
-2. **Challenge `1 Free Transfer per Split` + Manual Pick'ems vs. `1 Free Transfer per Tournament`:**
-   - *Steelman case to rethink/cut:* Czech DL tournaments happen ~once a month. Giving only 1 free transfer for an entire semester discourages friends from logging in between events, while requiring the commissioner to manually invent, enter, and grade 3 Pick'em questions via GitHub Actions every weekend just to hand out `+1 Free Transfer` is a prime burnout vector.
-   - *Steelman proposal:* Either (a) give **1 Free Transfer per tournament** (like FPL's 1 FT/gameweek) and make Pick'ems **100% pure bragging rights** (zero impact on Fantasy gameplay, so skipping Pick'ems on a busy Sunday never breaks the game), OR (b) auto-generate 2–3 zero-effort standard Pick'em questions from the scraped tab so the commissioner never has to write/grade them manually.
-
-3. **Challenge the WSDC Gold-Star Captain Ban (`has_gold_star`):**
-   - *Steelman case to cut it:* Now that `Star Captain` is gone and top-end pricing is flattened (`34M–39M`), banning WSDC stars from Captaincy adds a confusing UI exception (`"WSDC ★ · No C"`, disabled Captain rail button, special filtering banner in Market, `firstNonStarStarter` auto-pick quirks) while EuroSDC silver stars (`František Jemelka 26.0M`, `Patrik Prokeš 21.5M`) still captain freely.
-   - *Steelman proposal:* Test whether simply letting **any** starter wear the 2× Captain armband (possibly nudging `ovr >= 95` slope slightly to `+1.5M/OVR`) feels 10× cleaner and removes 200+ lines of special-case UI & validation logic.
-
-4. **Challenge `fantasy_test.html`, `fantasy/test_mode.js`, `fantasy/test_mode.css`, and `fantasy/net_test.js`:**
-   - *Steelman case to cut/quarantine:* `fantasy/test_mode.js` is ~1,500 lines of duplicated JS scoring logic with a hardcoded plaintext password (`"brolsan"`) that currently gets copied into `_site/fantasy/` by `stage_pages.py`! `fantasy/net_test.js` is an unlinked netcode diagnostics file from early prototyping. Every future scoring tweak has to be duplicated in both Python and `test_mode.js`.
-   - *Steelman proposal:* Either delete `fantasy/net_test.js` and exclude `test_mode.*` in `stage_pages.py`, or remove `fantasy_test.html` / `test_mode.*` completely before merging `V4` to `main`.
-
-5. **Challenge Pre-Schedule `draft_squad` Saving (`managers/{uid}/private/draft`):**
-   - *Steelman case to cut it:* Saving a pre-schedule draft before any tournament exists still creates a two-step mental model (*"I saved my draft, why didn't I get scored in Event 1?"* because they never came back to submit `entries/{eventId}_{uid}` + Non-CA attestation).
-   - *Steelman proposal:* Either always keep the next split's upcoming event scheduled in `fantasy_season.json` (even with a tentative far-future lock date) OR drop `draft_squad` Firestore persistence completely (use local draft state only until an event is open) so `"SAVE"` ALWAYS means *"you are entered in this tournament."*
-
-6. **Challenge Manual Split-Finale Tables (`Winter Tryouts` + `EuroSDC`/`WSDC Break Bonuses`):**
-   - *Steelman case to simplify:* Maintaining `apply_set_tryouts`, `apply_set_break_bonuses`, `DEFAULT_TRYOUTS_BONUSES`, `DEFAULT_BREAK_BONUS_TABLES`, and 4 extra inputs in `fantasy-resolve-event.yml` is complex for 1–2 events per year. Ask whether `weight` (`1.5×` / `2.0×`) alone is enough—or if Tryouts/Break bonuses truly drive peak excitement and earn their keep.
-
-7. **Challenge BP Win Rounding (`+1.5` 1st / `+0.75` 2nd Rounded Half-Up):**
-   - *Steelman case to fix or cut:* Rounding `1.5 → 2` gives a 33% phantom bonus for a single 1st place while two 1sts give `3` (`+1` marginal). Either keep exact `.5`/`.25` decimals (`round(..., 2)` — receipts already display 2 decimals!) or simplify BP to `+2` (1st) / `+1` (2nd) with `weight` or round cap.
-
-8. **Challenge Tabbycat Weekend Auto-Matching Dead Code (`fantasy_sync.py`):**
-   - Tabbycat speeches in `data/speeches.json` only store 4-digit years (`"2026"`), so `_parse_iso_date()` returns `None` and weekend auto-match **only ever works for Greybox KP**. Either document/scope it clearly as Greybox-only or remove the false promise that Tabbycat weekends auto-match.
-
-### Workflow for the Next Agent
-1. Read this file (`docs/V4_HANDOFF.md`) and run `.\.venv\Scripts\pytest.exe scraper\tests -q` + `git status` to orient.
-2. Walk the user through the Steelman Hit-List above (starting with the highest-bloat items: #1 Synergy, #2 Pick'ems/Free-Transfer cadence, #3 WSDC Captain ban, #4 Test Mode cleanup, #5 `draft_squad`).
-3. Surgically execute the approved cuts, delete dead code/CSS/tests, verify `100%` pytest pass + `git diff -- CNAME` empty + live Mobile (`390×844`) check.
-4. Update `STATUS.md` and prepare a clean, squash-ready `V4` → `main` merge checklist (including the Firebase Rules publish verification).
+### Pre-Merge `V4 → main` Checklist
+1. Confirm `git diff -- CNAME` is empty and `.\.venv\Scripts\pytest.exe scraper\tests -q` passes (`177 passed`).
+2. Publish [firestore.rules](file:///c:/Users/tofif/Documents/brolsan/firestore.rules) manually in Firebase Console (`buzernatfantasy` → Firestore Database → Rules → Publish).
+3. Remove any legacy `draft_squad` field from existing test `managers/*` docs if present.
+4. Squash-merge `V4` → `main` and run `Fantasy v4.0 Sync & Compile` (`sync-live`) once after pushing.

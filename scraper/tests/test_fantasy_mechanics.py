@@ -210,31 +210,65 @@ def test_full_itemized_receipt_synergy_and_auto_sub():
         },
     }
 
-    # Normal scoring (no token)
+    # Normal scoring (no token; pure 3-stat: Attendance + Speaker Z + Wins, no Synergy)
     rec = score_manager_event(entry, event, debaters_by_id=debs, speeches_data=speeches_data)
     s_alice = rec["starters"][0]
-    # Alice: attendance(2) + perf(5) + wins(2) + synergy(1) = 10 -> 2x = 20
+    # Alice: attendance(2) + perf(5) + wins(2) = 9 -> 2x = 18
     assert s_alice["attendance"] == 2
     assert s_alice["speaker_perf"] == 5
     assert s_alice["round_wins"] == 2
-    assert s_alice["same_event_synergy"] == 1
-    assert s_alice["base_points"] == 10
-    assert s_alice["final_points"] == 20
+    assert "same_event_synergy" not in s_alice
+    assert s_alice["base_points"] == 9
+    assert s_alice["final_points"] == 18
 
     # sub-live replaced charlie-dnp (skipping sub-dnp)
     assert rec["starters"][2]["debater_id"] == "sub-live"
     assert rec["starters"][2]["subbed_in_for"] == "charlie-dnp"
-    # Removed tokens (triple_captain, bench_boost) are ignored and never multiply Captain to 3x
-    rec_ign = score_manager_event(
-        entry,
-        event,
-        debaters_by_id=debs,
-        speeches_data=speeches_data,
-        awarded_associated_token="triple_captain",
-    )
-    assert rec_ign["applied_token"] is None
-    assert rec_ign["starters"][0]["multiplier"] == 2
-    assert rec_ign["starters"][0]["final_points"] == 20
+    assert rec["starters"][0]["multiplier"] == 2
+    assert rec["starters"][0]["final_points"] == 18
+
+
+def test_bp_exact_decimal_wins_no_rounding_jump():
+    t_name = "Prague BP Open"
+    debs = {
+        "bp-star": _deb("bp-star", 84, recent_tournaments=[
+            {"name": "Past", "format": "KP", "date": "2025-10-01", "z_score": 0.0},
+            {"name": t_name, "format": "BP", "date": "2026-10-05", "z_score": 0.6},
+        ]),
+        "p2": _deb("p2", 78, tourns=3),
+        "p3": _deb("p3", 76, tourns=3),
+        "s1": _deb("s1", 72, tourns=3),
+        "s2": _deb("s2", 70, tourns=3),
+    }
+    speeches_data = {
+        "tournaments": [t_name],
+        "by_debater": {
+            "bp-star": [
+                _sp(0, 0, "2026-10-05", "BP", "R1", "OG", 1.0, "1st", 82.0, "tc:1"),
+                _sp(1, 0, "2026-10-05", "BP", "R2", "OO", 0.67, "2nd", 79.0, "tc:2"),
+                _sp(2, 0, "2026-10-05", "BP", "R3", "CG", 0.0, "4th", 74.0, "tc:3"),
+            ],
+        },
+    }
+    ev = {"event_id": "bp1", "tournament_name": t_name, "format": "BP", "weight": 1.0}
+    entry = {
+        "uid": "u1",
+        "event_id": "bp1",
+        "payload": {
+            "starters": ["bp-star", "p2", "p3"],
+            "subs": ["s1", "s2"],
+            "captain_id": "bp-star",
+            "non_ca_attested": True,
+        },
+    }
+    rec = score_manager_event(entry, ev, debaters_by_id=debs, speeches_data=speeches_data)
+    st = rec["starters"][0]
+    # Exact 1.5 (1st) + 0.75 (2nd) = 2.25 (NO half-up jump!)
+    assert st["round_wins"] == 2.25
+    # Attendance(2) + Speaker Z(0.6 -> 2) + Wins(2.25) = 6.25 base -> 2x Captain = 12.5
+    assert st["base_points"] == 6.25
+    assert st["final_points"] == 12.5
+    assert rec["final_points"] == 12.5
 
 
 # ---------------------------------------------------------------------------
@@ -319,7 +353,7 @@ def test_tryouts_captain_2x_and_wsdc_doubled_break_bonuses():
     assert rec_try["starters"][2]["final_points"] == 5
     assert rec_try["final_points"] == 55.0
 
-    # WSDC event: weight=2.0x + PDO break bonus (+4 base -> +8 after 2.0x; +16 if Captain!)
+    # WSDC event: pure weight=2.0x multiplier (manual break bonus tables removed!)
     # Also verify WSDC same-round substantive + reply deduplication!
     wsdc_ev = {
         "event_id": "wsdc_2027",
@@ -327,7 +361,6 @@ def test_tryouts_captain_2x_and_wsdc_doubled_break_bonuses():
         "format": "WSDC",
         "kind": "wsdc",
         "weight": 2.0,
-        "break_bonuses": {"nt-star": "partial_double_octos"},
     }
     wsdc_speeches = {
         "tournaments": ["WSDC 2027"],
@@ -349,14 +382,14 @@ def test_tryouts_captain_2x_and_wsdc_doubled_break_bonuses():
         speeches_data=wsdc_speeches,
     )
     st_w = rec_wsdc["starters"][0]
-    # 2 unique rounds -> attendance(2) + perf(z=1.0 -> 3) + 2 wins(2) + PDO base(4) = 11 base
-    # Captain 2x = 22 -> WSDC 2.0x weight = 44.0 (of which PDO contributed +4*2*2 = +16 captained / +8 uncaptained!)
+    # 2 unique rounds -> attendance(2) + perf(z=1.0 -> 3) + 2 wins(2) = 7 base
+    # Captain 2x = 14 -> WSDC 2.0x weight = 28.0
     assert st_w["rounds_count"] == 2
     assert st_w["round_wins"] == 2
-    assert st_w["break_bonus"] == 4
-    assert st_w["base_points"] == 11
-    assert st_w["final_points"] == 22
-    assert rec_wsdc["weighted_points"] == 44.0
+    assert "break_bonus" not in st_w
+    assert st_w["base_points"] == 7
+    assert st_w["final_points"] == 14
+    assert rec_wsdc["weighted_points"] == 28.0
 
 
 # ---------------------------------------------------------------------------
@@ -422,7 +455,6 @@ def test_compile_split_pickems_sole_free_transfer_reward():
         "free_transfers_per_split": 1,
         "extra_transfer_cost": 8.0,
         "min_draft_tournaments": 2,
-        "ca_banned_uids": ["ca-user"],
         "splits": {
             "winter": {
                 "label": "Winter",
@@ -433,7 +465,6 @@ def test_compile_split_pickems_sole_free_transfer_reward():
                         "format": "KP",
                         "lock_at": "2026-10-01T15:00:00Z",
                         "weight": 1.0,
-                        "prize_token": "free_transfer",
                         "pickems": [
                             {"id": "q1", "prompt": "Winner?", "options": ["A", "B"], "correct_option": "A"},
                             {"id": "q2", "prompt": "Prop > 50%?", "options": ["Yes", "No"], "correct_option": "Yes"},
@@ -445,7 +476,6 @@ def test_compile_split_pickems_sole_free_transfer_reward():
                         "format": "KP",
                         "lock_at": "2026-11-01T15:00:00Z",
                         "weight": 1.0,
-                        "prize_token": "free_transfer",
                         "pickems": [
                             {"id": "q1", "prompt": "Best speaker?", "options": ["X", "Y"], "correct_option": "X"},
                         ],
@@ -456,9 +486,8 @@ def test_compile_split_pickems_sole_free_transfer_reward():
     }
 
     # mgrA & mgrB pick the EXACT SAME starters/subs on e1 (with exploding d4 stuck on bench!).
-    # mgrA wins e1 Pick'ems (2/2 vs 0/2) -> banks +1 free_transfer (0 direct fantasy points!).
-    # mgrB wins e2 Pick'ems (1/1) -> banks +1 free_transfer onto their account!
-    # ca-user submits 2/2 on e1 -> blocked by CA ban!
+    # mgrA wins e1 Pick'ems (2/2 vs 0/2) -> banks +1 Free Transfer (0 direct fantasy points!).
+    # mgrB wins e2 Pick'ems (1/1) -> banks +1 Free Transfer onto their account!
     entries = [
         {
             "uid": "mgrA",
@@ -467,7 +496,6 @@ def test_compile_split_pickems_sole_free_transfer_reward():
                 "starters": ["d1", "d2", "d3"],
                 "subs": ["d4", "d5"],
                 "captain_id": "d1",
-                "non_ca_attested": True,
                 "pickem_answers": {"q1": "A", "q2": "Yes"},
             },
         },
@@ -478,19 +506,7 @@ def test_compile_split_pickems_sole_free_transfer_reward():
                 "starters": ["d1", "d2", "d3"],
                 "subs": ["d4", "d5"],
                 "captain_id": "d1",
-                "non_ca_attested": True,
                 "pickem_answers": {"q1": "B", "q2": "No"},
-            },
-        },
-        {
-            "uid": "ca-user",
-            "event_id": "e1",
-            "payload": {
-                "starters": ["d1", "d2", "d3"],
-                "subs": ["d4", "d5"],
-                "captain_id": "d1",
-                "non_ca_attested": True,
-                "pickem_answers": {"q1": "A", "q2": "Yes"},
             },
         },
         {
@@ -498,11 +514,10 @@ def test_compile_split_pickems_sole_free_transfer_reward():
             "event_id": "e2",
             "payload": {
                 # Swaps 2 debaters (d4,d5 -> d6,d7): uses initial 1 free transfer + pays -8 pts for 2nd swap,
-                # THEN wins e2 Pick'em free_transfer -> ends with free_transfers_remaining == 1!
+                # THEN wins e2 Pick'em Free Transfer -> ends with free_transfers_remaining == 1!
                 "starters": ["d1", "d2", "d3"],
                 "subs": ["d6", "d7"],
                 "captain_id": "d1",
-                "non_ca_attested": True,
                 "pickem_answers": {"q1": "X"},
             },
         },
@@ -512,11 +527,10 @@ def test_compile_split_pickems_sole_free_transfer_reward():
         "winter",
         season_config=season_cfg,
         entries=entries,
-        leagues={"FRIENDS": {"name": "Friends", "member_uids": ["mgrA", "mgrB", "ca-user"]}},
+        leagues={"FRIENDS": {"name": "Friends", "member_uids": ["mgrA", "mgrB"]}},
         managers_by_uid={
             "mgrA": {"display_name": "Alice"},
             "mgrB": {"display_name": "Bob"},
-            "ca-user": {"display_name": "CA Person"},
         },
         debaters_data={"debaters": debs_list},
         speeches_data=speeches_data,
@@ -525,22 +539,17 @@ def test_compile_split_pickems_sole_free_transfer_reward():
     lg = compiled["leagues"]["FRIENDS"]
     r_a1 = lg["receipts"]["e1"]["mgrA"]
     r_b1 = lg["receipts"]["e1"]["mgrB"]
-    r_ca1 = lg["receipts"]["e1"]["ca-user"]
 
-    # CA user blocked from both scoring and Pick'em tokens
-    assert r_ca1["valid_entry"] is False
-    assert r_ca1["ca_excluded"] is True
     assert lg["pickems"]["e1"]["winners"] == ["mgrA"]
 
-    # mgrA won e1 Pick'ems -> banked +1 free_transfer (0 direct fantasy points; same score as mgrB!)
-    assert r_a1["applied_token"] is None
+    # mgrA won e1 Pick'ems -> banked +1 Free Transfer (0 direct fantasy points; same score as mgrB!)
     assert r_a1["banked_free_transfer_won"] is True
     assert r_a1["final_points"] == r_b1["final_points"]
-    assert r_b1["applied_token"] is None
     alice_standing = next(s for s in lg["standings"] if s["uid"] == "mgrA")
     assert alice_standing["free_transfers_remaining"] == 2
+    assert alice_standing["free_transfers_won_events"] == ["e1"]
 
-    # mgrB paid -8 on e2 for 2nd swap, then banked +1 free_transfer from winning e2 Pick'ems!
+    # mgrB paid -8 on e2 for 2nd swap, then banked +1 Free Transfer from winning e2 Pick'ems!
     r_b2 = lg["receipts"]["e2"]["mgrB"]
     assert r_b2["transfers"]["free_used"] == 1
     assert r_b2["transfers"]["paid_transfers"] == 1
@@ -549,9 +558,15 @@ def test_compile_split_pickems_sole_free_transfer_reward():
     bob_standing = next(s for s in lg["standings"] if s["uid"] == "mgrB")
     assert bob_standing["free_transfers_remaining"] == 1
 
-    # Pick'em leaderboard tracks bragging rights separately
+    # Pick'em leaderboard tracks bragging rights & transfers won separately
     assert lg["pickem_leaderboard"][0]["uid"] == "mgrA"
     assert lg["pickem_leaderboard"][0]["correct"] == 2
+    assert lg["pickem_leaderboard"][0]["transfers_won"] == 1
+
+    # Rivalry & Matchday Juice metadata: MVP and rank_delta!
+    assert lg["mvp_by_event"]["e1"]["uid"] == "mgrA"
+    assert lg["mvp_by_event"]["e2"]["uid"] == "mgrB"
+    assert bob_standing["rank_delta"] is not None
 
 
 def test_gold_star_debaters_cannot_captain():

@@ -4,7 +4,7 @@
  * Strict safe DOM APIs only (createElement / createElementNS / textContent).
  */
 
-import { TOKEN_META, tierLabelFromOvr } from "./pricing.js";
+import { tierLabelFromOvr } from "./pricing.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -33,16 +33,6 @@ export const IB_STROKE_COLORS = {
   silver: "#cbd5e1",
   gold: "#f0c854",
   ruby: "#e5395e",
-};
-
-export const TOKEN_UI = {
-  free_transfer: {
-    icon: "swap",
-    badge: "BANKS +1 TRANSFER",
-    tone: "lime",
-    shortEffect:
-      "Banks +1 Free Transfer on your account so you can swap a debater anytime in the split without paying −8 pts.",
-  },
 };
 
 export function el(tag, className = "", text = null) {
@@ -146,6 +136,27 @@ const ICON_PATHS = {
   search: [
     ["circle", { cx: "11", cy: "11", r: "7" }],
     ["line", { x1: "20", y1: "20", x2: "16.65", y2: "16.65" }],
+  ],
+  share: [
+    ["path", { d: "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" }],
+    ["polyline", { points: "16 6 12 2 8 6" }],
+    ["line", { x1: "12", y1: "2", x2: "12", y2: "15" }],
+  ],
+  trendUp: [
+    ["polyline", { points: "22 7 13.5 15.5 8.5 10.5 2 17" }],
+    ["polyline", { points: "16 7 22 7 22 13" }],
+  ],
+  trendDown: [
+    ["polyline", { points: "22 17 13.5 8.5 8.5 13.5 2 7" }],
+    ["polyline", { points: "16 17 22 17 22 11" }],
+  ],
+  flame: [
+    ["path", { d: "M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" }],
+  ],
+  external: [
+    ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" }],
+    ["polyline", { points: "15 3 21 3 21 9" }],
+    ["line", { x1: "10", y1: "14", x2: "21", y2: "3" }],
   ],
 };
 
@@ -485,21 +496,6 @@ export function formatShortDate(dt) {
   } catch (_err) {
     return dt.toISOString();
   }
-}
-
-export function getTokenDisplay(tokenKey) {
-  const base = TOKEN_META[tokenKey];
-  const ui = TOKEN_UI[tokenKey];
-  if (!base && !ui) return null;
-  return {
-    key: tokenKey,
-    name: (base && base.name) || humanizeSlug(tokenKey),
-    timing: (base && base.timing) || "",
-    desc: (ui && ui.shortEffect) || (base && base.desc) || "",
-    icon: (ui && ui.icon) || "trophy",
-    badge: (ui && ui.badge) || "PRIZE TOKEN",
-    tone: (ui && ui.tone) || "blue",
-  };
 }
 
 export async function copyTextWithFallback(text) {

@@ -1,0 +1,18 @@
+{
+  "name": "Buzernat Fantasy",
+  "short_name": "Buzernat",
+  "description": "Friends-League Fantasy Debate for Czech debate.",
+  "start_url": "./fantasy.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0C0F14",
+  "theme_color": "#0C0F14",
+  "icons": [
+    {
+      "src": "./ico.ico",
+      "sizes": "64x64 48x48 32x32 16x16",
+      "type": "image/x-icon"
+    }
+  ]
+}

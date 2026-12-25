@@ -45,10 +45,21 @@ import {
   debaterSparkColor,
   formatCountdown,
   friendlyEventLabel,
+  friendlySplitLabel,
   parseEventLockDate,
   parseEventUnlockDate,
   svgIcon,
 } from "./ui_dom.js";
+import {
+  shareH2HCard,
+  shareScorecardCard,
+  shareSquadCard,
+} from "./share_card.js";
+import {
+  hasSeenMatchdayReveal,
+  markMatchdayRevealSeen,
+  renderMatchdayReveal,
+} from "./ui_reveal.js";
 import {
   captureSocketRects,
   playFlipSwaps,
@@ -64,7 +75,7 @@ import {
 } from "./ui_onboarding.js";
 import {
   renderCurrentTournamentBanner,
-  renderNonCaModal,
+  renderMobileSlotActionSheet,
   renderPitchView,
   renderStickySaveBar,
   resolveFormationOrder,
@@ -132,7 +143,6 @@ const state = {
   subs: [null, null],
   captainId: null,
   pickemAnswers: {},
-  nonCaAttested: false,
   hasSavedEntryForEvent: false,
   savedSnapshot: null,
   savedRosterSig: "",
@@ -147,7 +157,6 @@ const state = {
   onboardingBusy: false,
   onboardingError: "",
   accountModalOpen: false,
-  nonCaModalOpen: false,
   savingEntry: false,
 
   // Market & targeting
@@ -165,6 +174,8 @@ const state = {
   selectedManagerUid: null,
   selectedScorecardEventId: null,
   scorecardSheetOpen: false,
+  leagueCompareMode: false,
+  revealEventId: null,
 };
 
 let toastTimer = null;
@@ -176,6 +187,10 @@ function isCompactViewport() {
 
 function isLeagueSheetViewport() {
   return typeof window !== "undefined" && window.innerWidth < 960;
+}
+
+function isMobileSlotSheetViewport() {
+  return typeof window !== "undefined" && window.innerWidth <= 640;
 }
 
 function isDragEnabledViewport() {
@@ -440,6 +455,7 @@ async function loadFantasyStateForUser(user) {
     state.selectedManagerUid = user.uid;
 
     await detectActiveSplitAndEvent();
+    maybeTriggerUnseenMatchdayReveal();
     renderAll();
   } catch (err) {
     setToast(`Couldn't load your Fantasy season: ${err.message}`, "error");
@@ -451,7 +467,6 @@ async function loadEntryForSelectedEvent() {
   state.subs = [null, null];
   state.captainId = null;
   state.pickemAnswers = {};
-  state.nonCaAttested = false;
   state.hasSavedEntryForEvent = false;
   state.targetSlot = null;
   state.activeActionSlot = null;
@@ -482,7 +497,6 @@ async function loadEntryForSelectedEvent() {
       state.captainId = p.captain_id || firstNonStarStarter(state.starters);
       state.pickemAnswers =
         p.pickem_answers && typeof p.pickem_answers === "object" ? { ...p.pickem_answers } : {};
-      state.nonCaAttested = Boolean(p.non_ca_attested);
       state.hasSavedEntryForEvent = true;
     } else {
       const { prevRoster } = getMyPreviousRosterAndTransfers();
@@ -790,11 +804,6 @@ function handleSaveClick() {
     executeDraftSquadSave();
     return;
   }
-  if (!state.nonCaAttested) {
-    state.nonCaModalOpen = true;
-    renderSaveBarAndModals();
-    return;
-  }
   executeEntrySave();
 }
 
@@ -832,12 +841,9 @@ async function executeEntrySave() {
       starters: state.starters,
       subs: state.subs,
       captain_id: state.captainId,
-      non_ca_attested: true,
       pickem_answers: state.pickemAnswers,
     });
-    state.nonCaAttested = true;
     state.hasSavedEntryForEvent = true;
-    state.nonCaModalOpen = false;
     state.savingEntry = false;
     snapshotSavedState();
     sfx.save();
@@ -980,6 +986,7 @@ function renderAll() {
   renderPickemsTab();
   renderLeagueTab();
   renderSaveBarAndModals();
+  renderMatchdayRevealOverlay();
 }
 
 function renderTournamentHero() {
@@ -1031,6 +1038,18 @@ function renderTabBadges() {
       pBadge.classList.add("hidden");
     }
   }
+  const lBadge = $("tab-badge-league");
+  if (lBadge) {
+    const lg = getSelectedLeagueCompiled();
+    const myRow = lg && state.user && (lg.standings || []).find((s) => s.uid === state.user.uid);
+    if (myRow && myRow.rank) {
+      lBadge.textContent = `#${myRow.rank}`;
+      lBadge.classList.remove("hidden");
+      lBadge.classList.toggle("is-complete", myRow.rank === 1);
+    } else {
+      lBadge.classList.add("hidden");
+    }
+  }
 }
 
 function renderRosterAndMarket() {
@@ -1038,6 +1057,7 @@ function renderRosterAndMarket() {
   const locked = ev ? isEventLocked(ev) : false;
   const { freeTransfers } = getMyPreviousRosterAndTransfers();
   const compact = isCompactViewport();
+  const mobileSlotSheet = isMobileSlotSheetViewport();
   const workspaceRoot = document.querySelector('[data-tab-panel="roster"]');
   const capSlotIdx = currentTopCaptainSlotIdx();
   const isTargetingCaptain = Boolean(
@@ -1057,6 +1077,7 @@ function renderRosterAndMarket() {
     activeTargetSlot: state.targetSlot,
     activeActionSlot: state.activeActionSlot,
     showOpenMarketBtn: compact,
+    useMobileSlotSheet: mobileSlotSheet,
     enableDrag: isDragEnabledViewport(),
     dragScopeRoot: workspaceRoot,
     onSelectSlot: (slot) => {
@@ -1070,7 +1091,9 @@ function renderRosterAndMarket() {
         state.activeActionSlot &&
         state.activeActionSlot.group === slot.group &&
         state.activeActionSlot.idx === slot.idx;
-      state.activeActionSlot = same ? null : { group: slot.group, idx: slot.idx };
+      state.activeActionSlot = same
+        ? null
+        : { group: slot.group, idx: slot.idx, isCaptain: Boolean(slot.isCaptain) };
       renderRosterAndMarket();
     },
     onRemoveSlot: handleRemoveFromSlot,
@@ -1086,6 +1109,62 @@ function renderRosterAndMarket() {
       state.marketSheetOpen = true;
       renderRosterAndMarket();
     },
+    onShareSquad: async () => {
+      try {
+        const check = validateRoster({
+          starters: state.starters,
+          subs: state.subs,
+          captainId: state.captainId,
+          debatersById: state.debatersById,
+        });
+        const lgMeta = getSelectedLeagueMeta();
+        const mode = await shareSquadCard({
+          starters: state.starters,
+          subs: state.subs,
+          captainId: state.captainId,
+          debatersById: state.debatersById,
+          eventLabel: friendlyEventLabel(ev),
+          splitLabel: friendlySplitLabel(state.activeSplit),
+          leagueName: (lgMeta && lgMeta.name) || "",
+          managerName: (state.profile && state.profile.display_name) || "Manager",
+          totalCost: check.totalCost,
+        });
+        if (mode === "downloaded") {
+          sfx.save();
+          setToast("Squad card PNG saved — drop it in your group chat!", "ok");
+        } else if (mode === "shared") {
+          sfx.save();
+        }
+      } catch (err) {
+        setToast(`Could not export squad card: ${err.message}`, "error");
+      }
+    },
+  });
+
+  // Mobile Bottom Slot Action Sheet (<= 640px)
+  const slotSheetEl = $("slot-action-sheet");
+  const slotBackdropEl = $("slot-sheet-backdrop");
+  const activeSlotDebId =
+    state.activeActionSlot ? getSlotValue(state.activeActionSlot.group, state.activeActionSlot.idx) : null;
+  const activeSlotDeb = activeSlotDebId ? state.debatersById.get(activeSlotDebId) : null;
+  renderMobileSlotActionSheet(slotSheetEl, slotBackdropEl, {
+    isOpen: Boolean(mobileSlotSheet && !locked && state.activeActionSlot && activeSlotDeb && !state.marketSheetOpen),
+    slot: state.activeActionSlot,
+    debater: activeSlotDeb,
+    onClose: () => {
+      state.activeActionSlot = null;
+      renderRosterAndMarket();
+    },
+    onSwap: (slot) => {
+      sfx.pick();
+      state.activeActionSlot = null;
+      state.targetSlot = { group: slot.group, idx: slot.idx };
+      if (compact) state.marketSheetOpen = true;
+      renderRosterAndMarket();
+    },
+    onMakeCaptain: handleMakeCaptain,
+    onPromoteSub: handlePromoteSub,
+    onRemove: handleRemoveFromSlot,
   });
 
   const mktMount = $("market-mount");
@@ -1137,6 +1216,7 @@ function renderPickemsTab() {
     locked,
     pickemAnswers: state.pickemAnswers,
     pickemLeaderboard: (lg && lg.pickem_leaderboard) || [],
+    pickemEventSummary: evPk || null,
     currentUid: state.user && state.user.uid,
     winnerUids: (evPk && evPk.winners) || [],
     collusionVoided: Boolean(evPk && evPk.collusion_voided),
@@ -1146,6 +1226,103 @@ function renderPickemsTab() {
       renderPickemsTab();
       renderTabBadges();
       renderSaveBarAndModals();
+    },
+  });
+}
+
+function maybeTriggerUnseenMatchdayReveal() {
+  if (!state.user || shouldShowOnboarding()) return;
+  const lg = getSelectedLeagueCompiled();
+  if (!lg || !lg.receipts) return;
+  const order = (state.compiled && state.compiled.event_order) || Object.keys(lg.receipts);
+  const latestScored = [...order]
+    .reverse()
+    .find((eid) => {
+      const rec = lg.receipts[eid] && lg.receipts[eid][state.user.uid];
+      return Boolean(rec && rec.valid_entry);
+    });
+  if (latestScored && !hasSeenMatchdayReveal(state.user.uid, latestScored)) {
+    state.revealEventId = latestScored;
+  }
+}
+
+function renderMatchdayRevealOverlay() {
+  const modal = $("matchday-reveal-modal");
+  if (!modal) return;
+  const lg = getSelectedLeagueCompiled();
+  const evId = state.revealEventId;
+  if (!evId || !lg || !state.user) {
+    renderMatchdayReveal(modal, { isOpen: false });
+    return;
+  }
+  const rec = lg.receipts && lg.receipts[evId] && lg.receipts[evId][state.user.uid];
+  if (!rec || !rec.valid_entry) {
+    state.revealEventId = null;
+    renderMatchdayReveal(modal, { isOpen: false });
+    return;
+  }
+  const standings = lg.standings || [];
+  const myIdx = standings.findIndex((s) => s.uid === state.user.uid);
+  const myRow = myIdx >= 0 ? standings[myIdx] : null;
+  const compiledEvents = (state.compiled && state.compiled.events) || state.events;
+  const eventLabel = friendlyEventLabel(evId, compiledEvents);
+  const mvp = lg.mvp_by_event && lg.mvp_by_event[evId];
+  const isMvp = Boolean(mvp && mvp.uid === state.user.uid);
+  let rivalCallout = "";
+  if (myRow && standings.length >= 2) {
+    if (myIdx === 0) {
+      const lead = Math.max(0, Number(myRow.total_points || 0) - Number(standings[1].total_points || 0));
+      rivalCallout = lead > 0.005 ? `Leading ${standings[1].display_name} by +${lead.toFixed(2)} pts` : `Tied for #1 with ${standings[1].display_name}!`;
+    } else if (myIdx > 0) {
+      const gap = Math.max(0, Number(standings[myIdx - 1].total_points || 0) - Number(myRow.total_points || 0));
+      rivalCallout = `${gap.toFixed(2)} pts behind ${standings[myIdx - 1].display_name}`;
+    }
+  }
+  const lgMeta = getSelectedLeagueMeta();
+  const dismiss = () => {
+    markMatchdayRevealSeen(state.user.uid, evId);
+    state.revealEventId = null;
+    renderMatchdayRevealOverlay();
+  };
+
+  renderMatchdayReveal(modal, {
+    isOpen: true,
+    receipt: rec,
+    eventLabel,
+    leagueName: (lgMeta && lgMeta.name) || lg.name || "",
+    rank: myRow ? myRow.rank : null,
+    rankDelta: myRow ? myRow.rank_delta : null,
+    isMvp,
+    rivalCallout,
+    debatersById: state.debatersById,
+    onClose: dismiss,
+    onViewLeague: () => {
+      dismiss();
+      state.selectedScorecardEventId = evId;
+      state.selectedManagerUid = state.user.uid;
+      switchTab("league");
+      renderLeagueTab();
+    },
+    onShare: async () => {
+      try {
+        const mode = await shareScorecardCard({
+          receipt: rec,
+          eventLabel,
+          splitLabel: friendlySplitLabel(state.activeSplit),
+          leagueName: (lgMeta && lgMeta.name) || lg.name || "",
+          managerName: (myRow && myRow.display_name) || (state.profile && state.profile.display_name) || "Manager",
+          rank: myRow ? myRow.rank : null,
+          rankDelta: myRow ? myRow.rank_delta : null,
+          isMvp,
+          debatersById: state.debatersById,
+        });
+        if (mode === "downloaded") {
+          sfx.save();
+          setToast("Scorecard PNG saved — drop it in your group chat!", "ok");
+        }
+      } catch (err) {
+        setToast(`Could not export scorecard: ${err.message}`, "error");
+      }
     },
   });
 }
@@ -1174,8 +1351,10 @@ function renderLeagueTab() {
     debatersById: state.debatersById,
     isSheetMode: sheetMode,
     scorecardOpen: state.scorecardSheetOpen,
+    compareMode: state.leagueCompareMode,
     onSelectManager: (uid) => {
       state.selectedManagerUid = uid;
+      if (uid === (state.user && state.user.uid)) state.leagueCompareMode = false;
       if (sheetMode) state.scorecardSheetOpen = true;
       renderLeagueTab();
     },
@@ -1187,9 +1366,60 @@ function renderLeagueTab() {
       state.scorecardSheetOpen = false;
       renderLeagueTab();
     },
+    onToggleCompareMode: (flag) => {
+      state.leagueCompareMode = Boolean(flag);
+      renderLeagueTab();
+    },
+    onReplayReveal: () => {
+      state.revealEventId = state.selectedScorecardEventId || state.selectedEventId;
+      renderMatchdayRevealOverlay();
+    },
     onOpenLeagueModal: () => {
       state.accountModalOpen = true;
       renderSaveBarAndModals();
+    },
+    onShareH2H: async ({ myReceipt, rivalReceipt, myRow, rivalRow, eventLabel }) => {
+      try {
+        const mode = await shareH2HCard({
+          myReceipt,
+          rivalReceipt,
+          myName: (myRow && myRow.display_name) || "You",
+          rivalName: (rivalRow && rivalRow.display_name) || "Rival",
+          eventLabel,
+          splitLabel: friendlySplitLabel(state.activeSplit),
+          leagueName: (lgMeta && lgMeta.name) || (lgCompiled && lgCompiled.name) || "",
+          debatersById: state.debatersById,
+        });
+        if (mode === "downloaded") {
+          sfx.save();
+          setToast("Head-to-head PNG saved — ready for your group chat!", "ok");
+        }
+      } catch (err) {
+        setToast(`Could not export H2H card: ${err.message}`, "error");
+      }
+    },
+    onShareScorecard: async ({ receipt, eventLabel, mgrRow, rankDelta, isMvp }) => {
+      try {
+        const mode = await shareScorecardCard({
+          receipt,
+          eventLabel,
+          splitLabel: friendlySplitLabel(state.activeSplit),
+          leagueName: (lgMeta && lgMeta.name) || (lgCompiled && lgCompiled.name) || "",
+          managerName: (mgrRow && mgrRow.display_name) || "Manager",
+          rank: mgrRow ? mgrRow.rank : null,
+          rankDelta,
+          isMvp,
+          debatersById: state.debatersById,
+        });
+        if (mode === "downloaded") {
+          sfx.save();
+          setToast("Scorecard PNG saved — ready for your group chat!", "ok");
+        } else if (mode === "shared") {
+          sfx.save();
+        }
+      } catch (err) {
+        setToast(`Could not export scorecard: ${err.message}`, "error");
+      }
     },
   });
 }
@@ -1232,27 +1462,6 @@ function renderSaveBarAndModals() {
     saving: state.savingEntry,
     onDiscard: dirty.isDirty ? discardUnsavedChanges : null,
     onSaveClick: handleSaveClick,
-  });
-
-  const qs = ev && Array.isArray(ev.pickems) ? ev.pickems : [];
-  const answered = qs.filter((q) => Boolean(state.pickemAnswers[q.id])).length;
-
-  renderNonCaModal($("non-ca-modal"), {
-    isOpen: state.nonCaModalOpen,
-    eventLabel: friendlyEventLabel(ev),
-    totalCost: check.totalCost,
-    transferCount: diff.transferCount,
-    estPenalty,
-    pickemsAnswered: answered,
-    pickemsTotal: qs.length,
-    saving: state.savingEntry,
-    onCancel: () => {
-      state.nonCaModalOpen = false;
-      renderSaveBarAndModals();
-    },
-    onConfirm: () => {
-      executeEntrySave();
-    },
   });
 
   renderLeagueProfileModal($("account-modal"), {
@@ -1337,7 +1546,13 @@ function switchTab(tabName) {
     btn.classList.toggle("is-active", btn.dataset.tabBtn === tabName);
   });
   document.querySelectorAll("[data-tab-panel]").forEach((panel) => {
-    panel.classList.toggle("hidden", panel.dataset.tabPanel !== tabName);
+    const show = panel.dataset.tabPanel === tabName;
+    panel.classList.toggle("hidden", !show);
+    if (show) {
+      panel.classList.remove("f-tab-entering");
+      void panel.offsetWidth;
+      panel.classList.add("f-tab-entering");
+    }
   });
   const scBackdrop = $("scorecard-sheet-backdrop");
   if (scBackdrop && tabName !== "league") scBackdrop.classList.add("hidden");
@@ -1355,8 +1570,10 @@ function startCountdownTicker() {
     if (diff <= 0) {
       pill.textContent = "LOCKED";
       pill.classList.add("is-locked");
+      pill.classList.remove("is-urgent");
       return;
     }
+    pill.classList.toggle("is-urgent", diff <= 24 * 3600 * 1000);
     pill.textContent = `Locks in ${formatCountdown(new Date(ms))}`;
   }, 1000);
 }
@@ -1393,18 +1610,19 @@ function bindStaticEvents() {
     });
   }
 
+  const slotBackdrop = $("slot-sheet-backdrop");
+  if (slotBackdrop) {
+    slotBackdrop.addEventListener("click", () => {
+      state.activeActionSlot = null;
+      renderRosterAndMarket();
+    });
+  }
+
   document.addEventListener("click", (e) => {
     if (!state.activeActionSlot) return;
-    if (e.target && e.target.closest && e.target.closest("[data-shield-socket]")) return;
+    if (e.target && e.target.closest && e.target.closest("[data-shield-socket], #slot-action-sheet")) return;
     state.activeActionSlot = null;
     if (state.user && !shouldShowOnboarding()) renderRosterAndMarket();
-  });
-
-  $("non-ca-modal").addEventListener("click", (e) => {
-    if (e.target === $("non-ca-modal")) {
-      state.nonCaModalOpen = false;
-      renderSaveBarAndModals();
-    }
   });
 
   $("account-modal").addEventListener("click", (e) => {

@@ -43,24 +43,10 @@ def test_admin_cli_all_manual_insertion_actions(tmp_path: Path):
             "lock_at": "2026-11-06T16:00:00Z",
             "unlock_at": "2026-11-09T08:00:00Z",
             "weight": 1.0,
-            "prize_token": "free_transfer",
         },
         season_path=season_path,
     )
     assert res_add["event_id"] == "dl1_2026"
-
-    # Removed tokens (triple_captain, bench_boost) must be rejected by add-event / set-pickems
-    with pytest.raises(ValueError):
-        apply_admin_action(
-            "set-pickems",
-            {
-                "split": "winter",
-                "event_id": "dl1_2026",
-                "prize_token": "triple_captain",
-                "pickems": [{"id": "q1", "prompt": "A?", "options": ["X", "Y"]}],
-            },
-            season_path=season_path,
-        )
 
     # 2. set-pickems (including optional numeric tiebreaker & merge preservation)
     res_p = apply_admin_action(
@@ -68,7 +54,6 @@ def test_admin_cli_all_manual_insertion_actions(tmp_path: Path):
         {
             "split": "winter",
             "event_id": "dl1_2026",
-            "prize_token": "free_transfer",
             "pickems": [
                 {"id": "q1", "prompt": "Top team?", "options": ["Team A", "Team B"]},
                 {"id": "q2", "prompt": "Prop majority?", "options": ["Yes", "No"]},
@@ -79,7 +64,6 @@ def test_admin_cli_all_manual_insertion_actions(tmp_path: Path):
     )
     assert res_p["questions"] == 2
     assert res_p["has_tiebreaker"] is True
-    assert res_p["prize_token"] == "free_transfer"
 
     # Partial merge update on q2 MUST preserve q1!
     res_p_merge = apply_admin_action(
@@ -136,58 +120,10 @@ def test_admin_cli_all_manual_insertion_actions(tmp_path: Path):
     )
     assert res_t["counts"] == {"nt_selected": 1, "eurosdc_backups": 1, "attendees": 1}
 
-    # 5. set-break-bonuses (validates tier name AND debater slug!)
-    apply_admin_action(
-        "add-event",
-        {
-            "split": "summer",
-            "event_id": "wsdc_2027",
-            "tournament_name": "WSDC 2027",
-            "format": "WSDC",
-            "kind": "wsdc",
-            "lock_at": "2027-07-18T10:00:00Z",
-            "weight": 2.0,
-        },
-        season_path=season_path,
-    )
-    with pytest.raises(ValueError, match="Unknown debater slug"):
-        apply_admin_action(
-            "set-break-bonuses",
-            {"split": "summer", "event_id": "wsdc_2027", "break_bonuses": {"typo-slug": "octos"}},
-            season_path=season_path,
-        )
-    res_b = apply_admin_action(
-        "set-break-bonuses",
-        {"split": "summer", "event_id": "wsdc_2027", "break_bonuses": {"petr-kosicka": "partial_double_octos"}},
-        season_path=season_path,
-    )
-    assert res_b["entries"] == 1
-    with pytest.raises(ValueError):
-        apply_admin_action(
-            "set-break-bonuses",
-            {"split": "summer", "event_id": "wsdc_2027", "break_bonuses": {"petr-kosicka": "made_up_tier"}},
-            season_path=season_path,
-        )
-
-    # 6. set-ca-bans (global + event) + dry_run check
-    res_ca = apply_admin_action(
-        "set-ca-bans",
-        {"uids": ["ca1", "ca2"], "mode": "add"},
-        season_path=season_path,
-    )
-    assert res_ca["count"] == 2
-    apply_admin_action(
-        "set-ca-bans",
-        {"uids": ["ca1"], "mode": "remove"},
-        season_path=season_path,
-        dry_run=True,
-    )
-    saved = load_season(season_path)
-    assert saved["ca_banned_uids"] == ["ca1", "ca2"]
-
-    # set-coi has been removed
-    with pytest.raises(ValueError):
-        apply_admin_action("set-coi", {}, season_path=season_path)
+    # 5. Cut actions (set-break-bonuses, set-ca-bans, set-coi) must be rejected
+    for removed_act in ("set-break-bonuses", "set-ca-bans", "set-coi"):
+        with pytest.raises(ValueError):
+            apply_admin_action(removed_act, {}, season_path=season_path)
 
 
 def test_fantasy_sync_skips_tba_events_sanitizes_and_publishes():
@@ -381,10 +317,14 @@ def test_github_actions_fantasy_workflows_well_formed():
     add_tab_wf = (root / ".github" / "workflows" / "add-tab.yml").read_text(encoding="utf-8")
     weekly_wf = (root / ".github" / "workflows" / "weekly-update.yml").read_text(encoding="utf-8")
 
-    for act in ("add-event", "link-tournament", "set-active-split", "set-pickems", "grade-pickems", "set-tryouts", "set-break-bonuses", "set-ca-bans"):
+    for act in ("add-event", "link-tournament", "set-active-split", "set-pickems", "grade-pickems", "set-tryouts"):
         assert act in admin_wf
-    assert "set-coi" not in admin_wf
+    for removed in ("set-coi", "set-break-bonuses", "set-ca-bans"):
+        assert removed not in admin_wf
+    assert "break_bonuses" not in res_wf
     assert "coi_judged" not in res_wf
+    assert "prize_token" not in sched_wf
+    assert "prize_token" not in pick_wf
     assert "FIREBASE_SERVICE_ACCOUNT_JSON" in admin_wf
     assert "git diff --exit-code -- CNAME" in admin_wf
     assert "python -m scraper.fantasy_sync" in sync_wf
@@ -422,3 +362,21 @@ def test_github_actions_fantasy_workflows_well_formed():
     assert "fantasy_event_id" in add_tab_wf
     assert "link-tournament" in add_tab_wf
     assert "python -m scraper.fantasy_sync" in weekly_wf
+
+
+def test_stage_pages_excludes_dev_test_mode_and_preserves_cname(tmp_path: Path):
+    from scraper.stage_pages import stage_pages
+
+    root = Path(__file__).resolve().parents[2]
+    out_dir = tmp_path / "_site"
+    staged = stage_pages(root_dir=root, output_dir=out_dir)
+
+    assert "CNAME" in staged
+    assert "fantasy.html" in staged
+    assert "manifest.webmanifest" in staged
+    assert "fantasy/share_card.js" in staged
+    assert "fantasy/ui_reveal.js" in staged
+    assert "fantasy/test_mode.js" not in staged
+    assert "fantasy/test_mode.css" not in staged
+    assert "fantasy/net_test.js" not in staged
+    assert not (out_dir / "fantasy_test.html").exists()

@@ -4,11 +4,9 @@ Supports:
   - add-event:         schedule or update a tournament event (Prague time, auto event_id, preserves lock_at on updates)
   - link-tournament:   bind a scraped Greybox/Tabbycat tournament_name to an existing event (never touches lock_at)
   - set-active-split:  switch active split (winter / summer)
-  - set-pickems:       attach manual Pick'em questions/options and featured Prize Token to an event
+  - set-pickems:       attach manual Pick'em questions/options to an event
   - grade-pickems:     set correct_option answers on an event's Pick'em questions
   - set-tryouts:       record Tryouts manual selection bonuses (nt_selected, eurosdc_backups, attendees)
-  - set-break-bonuses: record EuroSDC / WSDC break tiers per debater
-  - set-ca-bans:       manage global or event-level CA ban UID lists
 """
 
 from __future__ import annotations
@@ -28,10 +26,6 @@ from scraper.fantasy_net import (
     parse_prague_timestamp,
     parse_utc_timestamp,
     utc_now,
-)
-from scraper.fantasy_score import (
-    DEFAULT_BREAK_BONUS_TABLES,
-    VALID_PRIZE_TOKENS,
 )
 
 DEFAULT_SEASON_PATH: Path = Path("scraper/fantasy_season.json")
@@ -238,12 +232,6 @@ def apply_add_event(season: Dict[str, Any], payload: Mapping[str, Any]) -> Dict[
     if kind not in VALID_EVENT_KINDS:
         raise ValueError(f"kind must be one of {VALID_EVENT_KINDS}, got {kind!r}")
 
-    prize_token = payload.get("prize_token")
-    if prize_token == "":
-        prize_token = None
-    if prize_token is not None and prize_token not in VALID_PRIZE_TOKENS:
-        raise ValueError(f"prize_token must be one of {VALID_PRIZE_TOKENS}, got {prize_token!r}")
-
     splits = season.setdefault("splits", {})
     split_obj = splits.setdefault(split_id, {"label": split_id.title(), "active": False, "events": []})
     events: List[Dict[str, Any]] = split_obj.setdefault("events", [])
@@ -252,10 +240,8 @@ def apply_add_event(season: Dict[str, Any], payload: Mapping[str, Any]) -> Dict[
     base = dict(existing) if existing else {
         "event_id": event_id,
         "split": split_id,
-        "ca_banned_uids": [],
         "pickems": [],
         "manual_bonuses": {"nt_selected": [], "eurosdc_backups": [], "attendees": []},
-        "break_bonuses": {},
     }
     base["split"] = split_id
     base["label"] = raw_label or base.get("label") or raw_tourn or event_id
@@ -281,10 +267,6 @@ def apply_add_event(season: Dict[str, Any], payload: Mapping[str, Any]) -> Dict[
         )
 
     base["weight"] = float(payload.get("weight", base.get("weight", 1.0)))
-    if "prize_token" in payload and payload.get("prize_token") != "":
-        base["prize_token"] = prize_token
-    elif "prize_token" not in base:
-        base["prize_token"] = "free_transfer"
 
     if existing is not None:
         idx = events.index(existing)
@@ -345,12 +327,6 @@ def apply_set_pickems(season: Dict[str, Any], payload: Mapping[str, Any]) -> Dic
     split_id = str(payload.get("split") or "").strip() or None
     event_id = str(payload.get("event_id") or "latest").strip()
     _, ev = _get_split_and_event(season, split_id, event_id, prefer_latest="upcoming")
-
-    if "prize_token" in payload and payload["prize_token"] not in (None, "", "keep"):
-        tok = str(payload["prize_token"])
-        if tok not in VALID_PRIZE_TOKENS:
-            raise ValueError(f"Invalid prize_token {tok!r}; expected one of {VALID_PRIZE_TOKENS}")
-        ev["prize_token"] = tok
 
     raw_qs = payload.get("pickems")
     if not isinstance(raw_qs, list) or len(raw_qs) == 0:
@@ -422,7 +398,6 @@ def apply_set_pickems(season: Dict[str, Any], payload: Mapping[str, Any]) -> Dic
         "event_id": ev["event_id"],
         "questions": len(ev["pickems"]),
         "has_tiebreaker": bool(ev.get("pickem_tiebreaker")),
-        "prize_token": ev.get("prize_token"),
     }
 
 
@@ -491,74 +466,6 @@ def apply_set_tryouts(
     }
 
 
-def apply_set_break_bonuses(
-    season: Dict[str, Any],
-    payload: Mapping[str, Any],
-    *,
-    known_slugs: Optional[set[str]] = None,
-) -> Dict[str, Any]:
-    split_id = str(payload.get("split") or "").strip() or None
-    event_id = str(payload.get("event_id") or "latest").strip()
-    _, ev = _get_split_and_event(season, split_id, event_id, prefer_latest="locked")
-
-    raw_breaks = payload.get("break_bonuses")
-    if not isinstance(raw_breaks, Mapping):
-        raise ValueError("set-break-bonuses requires a 'break_bonuses' map {debater_id: tier}.")
-
-    slugs = [str(k).strip() for k in raw_breaks.keys() if str(k).strip()]
-    _validate_debater_slugs(slugs, field_name="break_bonuses", known_slugs=known_slugs)
-
-    kind = str(ev.get("kind") or ev.get("format") or "WSDC").upper()
-    table_key = "EUROSDC" if "EURO" in kind else "WSDC"
-    tables = season.get("break_bonus_tables") or DEFAULT_BREAK_BONUS_TABLES
-    allowed_tiers = set((tables.get(table_key) or DEFAULT_BREAK_BONUS_TABLES[table_key]).keys())
-
-    breaks = ev.setdefault("break_bonuses", {})
-    if payload.get("replace", False):
-        breaks.clear()
-
-    for deb_id, tier in raw_breaks.items():
-        slug = str(deb_id).strip()
-        if not slug:
-            continue
-        if isinstance(tier, (int, float)):
-            breaks[slug] = int(tier)
-        else:
-            t_str = str(tier).strip().lower()
-            if t_str not in allowed_tiers:
-                raise ValueError(f"Invalid break tier {t_str!r} for {table_key}; allowed: {sorted(allowed_tiers)}")
-            breaks[slug] = t_str
-
-    return {"action": "set-break-bonuses", "event_id": ev["event_id"], "entries": len(breaks)}
-
-
-def apply_set_ca_bans(season: Dict[str, Any], payload: Mapping[str, Any]) -> Dict[str, Any]:
-    uids = [str(u).strip() for u in (payload.get("uids") or []) if str(u).strip()]
-    mode = str(payload.get("mode") or "add").lower()
-    if mode not in ("add", "remove", "replace"):
-        raise ValueError("mode must be 'add', 'remove', or 'replace'.")
-
-    split_id = payload.get("split")
-    event_id = payload.get("event_id")
-    if event_id:
-        _, target_obj = _get_split_and_event(season, str(split_id or ""), str(event_id), prefer_latest="upcoming")
-        scope = f"{target_obj.get('split')}/{target_obj.get('event_id')}"
-    else:
-        target_obj = season
-        scope = "global"
-
-    curr = set(str(u) for u in (target_obj.get("ca_banned_uids") or []))
-    if mode == "replace":
-        curr = set(uids)
-    elif mode == "add":
-        curr |= set(uids)
-    else:
-        curr -= set(uids)
-
-    target_obj["ca_banned_uids"] = sorted(curr)
-    return {"action": "set-ca-bans", "scope": scope, "count": len(curr)}
-
-
 ACTION_HANDLERS = {
     "add-event": apply_add_event,
     "link-tournament": apply_link_tournament,
@@ -566,8 +473,6 @@ ACTION_HANDLERS = {
     "set-pickems": apply_set_pickems,
     "grade-pickems": apply_grade_pickems,
     "set-tryouts": apply_set_tryouts,
-    "set-break-bonuses": apply_set_break_bonuses,
-    "set-ca-bans": apply_set_ca_bans,
 }
 
 
@@ -582,7 +487,7 @@ def apply_admin_action(
     if action not in ACTION_HANDLERS:
         raise ValueError(f"Unsupported action {action!r}. Valid actions: {sorted(ACTION_HANDLERS.keys())}")
     season = load_season(season_path)
-    if action in ("set-tryouts", "set-break-bonuses"):
+    if action == "set-tryouts":
         known_slugs = _load_known_debater_slugs(debaters_path)
         summary = ACTION_HANDLERS[action](season, payload, known_slugs=known_slugs)
     else:

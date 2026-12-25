@@ -1,5 +1,5 @@
 /**
- * Engaging Tournament Pick'ems & Featured Prize Token Trophy View + League Pick'em Leaderboard.
+ * Tournament Pick'ems (+1 Free Transfer Reward) & League Pick'em Leaderboard.
  * Strict safe DOM APIs only (createElement / textContent).
  */
 
@@ -7,14 +7,13 @@ import {
   clear,
   el,
   friendlyEventLabel,
-  getTokenDisplay,
   svgIcon,
 } from "./ui_dom.js";
 import { sfx } from "./ui_motion.js";
 
 /**
- * Renders Tab 2: Featured Prize Token Trophy Card, Tap-to-Pick Question Cards,
- * and the League Pick'em Bragging-Rights Leaderboard.
+ * Renders Tab 2: Free Transfer Reward Card, Tap-to-Pick Question Cards with crowd splits,
+ * and the League Pick'em Leaderboard.
  */
 export function renderPickemsView(
   mountEl,
@@ -23,6 +22,7 @@ export function renderPickemsView(
     locked = false,
     pickemAnswers = {},
     pickemLeaderboard = [],
+    pickemEventSummary = null, // compiled league pickems[event_id] for crowd splits once locked/graded
     currentUid = null,
     winnerUids = [],
     collusionVoided = false,
@@ -34,34 +34,43 @@ export function renderPickemsView(
 
   const layout = el("div", "f-pickems-layout");
 
-  // LEFT / TOP: Featured Prize Token + Questions
+  // LEFT / TOP: Free Transfer Reward Banner + Questions
   const mainCol = el("div", "f-pickems-main");
 
-  // 1. Featured Prize Token Trophy Card
-  const tok = event && event.prize_token ? getTokenDisplay(event.prize_token) : null;
-  const trophyCard = el("section", `f-trophy-card tone-${tok ? tok.tone : "neutral"}`);
+  // 1. Clear Free Transfer Reward Card (zero "token" jargon)
+  const rewardCard = el("section", `f-trophy-card tone-${event ? "lime" : "neutral"}`);
 
   if (!event) {
-    trophyCard.appendChild(el("div", "f-eyebrow mono", "WEEKLY PRIZE TOKEN"));
-    trophyCard.appendChild(el("h2", "f-trophy-title", "No Scheduled Tournament Yet"));
-    trophyCard.appendChild(
-      el("p", "f-trophy-desc", "Once the next tournament is posted, its Featured Prize Token and Pick'em questions will appear here.")
+    rewardCard.appendChild(el("div", "f-eyebrow mono", "PICK'EMS REWARD"));
+    rewardCard.appendChild(el("h2", "f-trophy-title", "No Scheduled Tournament Yet"));
+    rewardCard.appendChild(
+      el(
+        "p",
+        "f-trophy-desc",
+        "Once the next tournament is posted, its Pick'em questions will appear here. Top your friend league to win +1 Free Transfer."
+      )
     );
-  } else if (tok) {
+  } else {
     const top = el("div", "f-trophy-top");
-    const badgeWrap = el("div", `f-trophy-emblem tone-${tok.tone}`);
-    badgeWrap.appendChild(svgIcon(tok.icon, 22));
+    const badgeWrap = el("div", "f-trophy-emblem tone-lime");
+    badgeWrap.appendChild(svgIcon("swap", 22));
     top.appendChild(badgeWrap);
 
     const copy = el("div", "f-trophy-copy");
     const kickerRow = el("div", "f-trophy-kickers");
-    kickerRow.appendChild(el("span", "f-eyebrow mono", `FEATURED PRIZE · ${friendlyEventLabel(event)}`));
-    kickerRow.appendChild(el("span", `f-tag-pill tone-${tok.tone} mono`, tok.badge));
+    kickerRow.appendChild(el("span", "f-eyebrow mono", `PICK'EMS REWARD · ${friendlyEventLabel(event)}`));
+    kickerRow.appendChild(el("span", "f-tag-pill tone-lime mono", "+1 FREE TRANSFER"));
     copy.appendChild(kickerRow);
-    copy.appendChild(el("h2", "f-trophy-title", tok.name));
-    copy.appendChild(el("p", "f-trophy-desc", tok.desc));
+    copy.appendChild(el("h2", "f-trophy-title", "Win +1 Free Transfer"));
+    copy.appendChild(
+      el(
+        "p",
+        "f-trophy-desc",
+        "Finish #1 in your league's Pick'ems to bank +1 Free Transfer — swap a debater anytime in the split without paying −8 pts."
+      )
+    );
     top.appendChild(copy);
-    trophyCard.appendChild(top);
+    rewardCard.appendChild(top);
 
     const foot = el("div", "f-trophy-foot");
     foot.appendChild(svgIcon("trophy", 13, "f-trophy-foot-ico"));
@@ -69,20 +78,21 @@ export function renderPickemsView(
       el(
         "span",
         "",
-        "Won by the #1 Pick'em score in your friend league (numeric tiebreaker breaks ties; unanimous identical 3+ ballots void the token). Pick'ems award 0 direct Fantasy points."
+        "Pick'ems give 0 direct Fantasy points — they exist purely for bragging rights and winning extra Free Transfers (unanimous identical 3+ ballots void the transfer)."
       )
     );
-    trophyCard.appendChild(foot);
+    rewardCard.appendChild(foot);
+
     if (collusionVoided) {
-      trophyCard.appendChild(
+      rewardCard.appendChild(
         el(
           "div",
           "f-inline-alert is-error",
-          "Prize Token voided for this tournament: all active entrants submitted identical Pick'em answers."
+          "Bonus Free Transfer voided for this tournament: all active entrants submitted identical Pick'em answers."
         )
       );
     } else if (tiebreakerApplied) {
-      trophyCard.appendChild(
+      rewardCard.appendChild(
         el(
           "div",
           "f-inline-alert",
@@ -90,12 +100,8 @@ export function renderPickemsView(
         )
       );
     }
-  } else {
-    trophyCard.appendChild(el("div", "f-eyebrow mono", friendlyEventLabel(event)));
-    trophyCard.appendChild(el("h2", "f-trophy-title", "No Prize Token Set"));
-    trophyCard.appendChild(el("p", "f-trophy-desc", "This tournament doesn't have a Featured Prize Token assigned yet."));
   }
-  mainCol.appendChild(trophyCard);
+  mainCol.appendChild(rewardCard);
 
   // 2. Tap-to-Pick Questions
   const qPanel = el("section", "f-panel");
@@ -151,16 +157,37 @@ export function renderPickemsView(
       card.appendChild(top);
 
       const opts = el("div", "f-pickem-opts");
+      // Crowd split counts across league once locked/graded
+      const splitCounts = {};
+      let splitTotal = 0;
+      if ((locked || isGraded) && pickemEventSummary && pickemEventSummary.by_uid) {
+        for (const uRes of Object.values(pickemEventSummary.by_uid)) {
+          const item = ((uRes && uRes.items) || []).find((it) => it.id === q.id);
+          if (item && item.picked) {
+            splitCounts[item.picked] = (splitCounts[item.picked] || 0) + 1;
+            splitTotal += 1;
+          }
+        }
+      }
+
       (q.options || []).forEach((optVal) => {
         const isSel = picked === optVal;
         const isRight = isGraded && correctVal === optVal;
         const isWrong = isGraded && isSel && correctVal && !isRight;
+        const optVotes = splitCounts[optVal] || 0;
+        const optPct = splitTotal > 0 ? Math.round((optVotes / splitTotal) * 100) : 0;
+
         const btn = el(
           "button",
           `f-pickem-opt-btn${isSel && !isWrong ? " is-selected" : ""}${isRight ? " is-correct" : ""}${isWrong ? " is-wrong" : ""}`
         );
         btn.type = "button";
         btn.disabled = locked;
+        if (splitTotal >= 2) {
+          const bgFill = el("span", "f-pickem-split-bar");
+          bgFill.style.width = `${optPct}%`;
+          btn.appendChild(bgFill);
+        }
         const radio = el("span", "f-opt-dot");
         if (isWrong) {
           radio.appendChild(svgIcon("close", 11));
@@ -169,6 +196,9 @@ export function renderPickemsView(
         }
         btn.appendChild(radio);
         btn.appendChild(el("span", "f-opt-label", optVal));
+        if (splitTotal >= 2) {
+          btn.appendChild(el("span", "f-opt-split mono", `${optVotes}/${splitTotal}`));
+        }
 
         btn.addEventListener("click", () => {
           if (locked) return;
@@ -183,7 +213,10 @@ export function renderPickemsView(
 
     const tb = event && event.pickem_tiebreaker;
     if (tb && tb.id && tb.prompt) {
-      const tbVal = pickemAnswers[tb.id] !== undefined && pickemAnswers[tb.id] !== null ? String(pickemAnswers[tb.id]) : "";
+      const tbVal =
+        pickemAnswers[tb.id] !== undefined && pickemAnswers[tb.id] !== null
+          ? String(pickemAnswers[tb.id])
+          : "";
       const tbCard = el("article", `f-pickem-qcard${tbVal ? " has-pick" : ""}`);
       const tbTop = el("div", "f-pickem-qtop");
       tbTop.appendChild(el("span", "f-pickem-num mono", "TB"));
@@ -212,13 +245,13 @@ export function renderPickemsView(
   mainCol.appendChild(qPanel);
   layout.appendChild(mainCol);
 
-  // RIGHT / BOTTOM: League Pick'em Bragging-Rights Leaderboard
+  // RIGHT / BOTTOM: League Pick'em Leaderboard
   const sideCol = el("aside", "f-pickems-side");
   const lbPanel = el("section", "f-panel");
   const lbHead = el("div", "f-section-head");
   const lbLeft = el("div");
   lbLeft.appendChild(el("h3", "f-section-title", "Pick'em Leaderboard"));
-  lbLeft.appendChild(el("p", "f-section-sub", "Bragging rights & Prize Tokens won this split."));
+  lbLeft.appendChild(el("p", "f-section-sub", "Accuracy & Free Transfers won this split."));
   lbHead.appendChild(lbLeft);
   lbPanel.appendChild(lbHead);
 
@@ -241,7 +274,7 @@ export function renderPickemsView(
       const nameRow = el("div", "f-pk-name-row");
       nameRow.appendChild(el("span", "f-pk-name", row.display_name));
       if (isMe) nameRow.appendChild(el("span", "f-tag-pill tone-blue mono", "You"));
-      if (wonNow) nameRow.appendChild(el("span", "f-tag-pill tone-lime mono", "Won Token"));
+      if (wonNow) nameRow.appendChild(el("span", "f-tag-pill tone-lime mono", "Won +1 FT"));
       info.appendChild(nameRow);
 
       const accTrack = el("div", "f-pk-acc-row");
@@ -255,10 +288,11 @@ export function renderPickemsView(
       left.appendChild(info);
       item.appendChild(left);
 
-      const tokCount = Number(row.tokens_won || 0);
+      const ftWon = Number(row.transfers_won ?? row.tokens_won ?? 0);
       const right = el("div", "f-pk-tokens mono");
-      right.appendChild(svgIcon("trophy", 13));
-      right.appendChild(el("span", "", `${tokCount}`));
+      right.title = `${ftWon} Free Transfer${ftWon === 1 ? "" : "s"} won via Pick'ems`;
+      right.appendChild(svgIcon("swap", 13));
+      right.appendChild(el("span", "", `+${ftWon} FT`));
       item.appendChild(right);
 
       rows.appendChild(item);

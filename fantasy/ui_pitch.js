@@ -7,6 +7,7 @@
 
 import {
   DEFAULT_BUDGET,
+  computeRecentForm,
   hasGoldStar,
   validateRoster,
 } from "./pricing.js";
@@ -28,6 +29,7 @@ import {
 } from "./ui_dom.js";
 import {
   animateNumber,
+  attachSheetSwipeDismiss,
   attachShieldDrag,
   attachShieldHoverTilt,
   sfx,
@@ -75,9 +77,10 @@ export function renderCurrentTournamentBanner(
       el("span", "f-tag-pill tone-neutral mono", `${event.format || "KP"} · ${friendlyEventWeight(event)}`)
     );
     const lockDt = parseEventLockDate(event);
+    const isUrgent = Boolean(!locked && lockDt && lockDt.getTime() - Date.now() > 0 && lockDt.getTime() - Date.now() <= 24 * 3600 * 1000);
     const cdPill = el(
       "span",
-      `f-countdown-pill mono${locked ? " is-locked" : ""}`,
+      `f-countdown-pill mono${locked ? " is-locked" : isUrgent ? " is-urgent" : ""}`,
       locked ? "LOCKED" : lockDt ? `Locks in ${formatCountdown(lockDt)}` : "OPEN · DATE TBA"
     );
     cdPill.dataset.lockCountdown = lockDt ? String(lockDt.getTime()) : "";
@@ -192,6 +195,7 @@ export function renderPitchView(
     activeTargetSlot = null,
     activeActionSlot = null,
     showOpenMarketBtn = false,
+    useMobileSlotSheet = false,
     enableDrag = true,
     dragScopeRoot = null,
     onSelectSlot,
@@ -204,6 +208,7 @@ export function renderPitchView(
     onCanDropOnSocket,
     onRejectDrag,
     onOpenMarket,
+    onShareSquad,
   }
 ) {
   clear(mountEl);
@@ -283,14 +288,28 @@ export function renderPitchView(
   );
   pitchHeader.appendChild(pitchTitleWrap);
 
+  const headActions = el("div", "f-pitch-head-actions");
+  if (filledIds.length === 5 && onShareSquad) {
+    const shareBtn = el("button", "f-mini-btn f-share-pill-btn");
+    shareBtn.type = "button";
+    shareBtn.title = "Export crisp 4:5 Squad Card PNG for WhatsApp / Instagram";
+    shareBtn.appendChild(svgIcon("share", 13));
+    shareBtn.appendChild(el("span", "", "Share"));
+    shareBtn.addEventListener("click", () => {
+      sfx.pick();
+      onShareSquad();
+    });
+    headActions.appendChild(shareBtn);
+  }
   if (showOpenMarketBtn && !locked) {
-    const mktBtn = el("button", "f-btn f-btn-secondary");
+    const mktBtn = el("button", "f-btn f-btn-secondary f-pitch-mkt-btn");
     mktBtn.type = "button";
     mktBtn.appendChild(svgIcon("search", 14));
-    mktBtn.appendChild(el("span", "", "Draft Market"));
+    mktBtn.appendChild(el("span", "", "Market"));
     mktBtn.addEventListener("click", () => onOpenMarket && onOpenMarket());
-    pitchHeader.appendChild(mktBtn);
+    headActions.appendChild(mktBtn);
   }
+  if (headActions.childElementCount > 0) pitchHeader.appendChild(headActions);
   pitchBoard.appendChild(pitchHeader);
 
   const buildSocketCard = ({ group, idx, debId, isCaptainSlot = false }) => {
@@ -300,6 +319,7 @@ export function renderPitchView(
     const hasActionRail =
       Boolean(deb) &&
       !locked &&
+      !useMobileSlotSheet &&
       activeActionSlot &&
       activeActionSlot.group === group &&
       activeActionSlot.idx === idx;
@@ -653,116 +673,148 @@ export function renderStickySaveBar(
 }
 
 /**
- * Focused Fair-Play & Non-CA Confirmation Modal (shown on first save for an event).
+ * Thumb-Zone Mobile Bottom Action Sheet for tapped occupied shields (<= 640px).
+ * Replaces the narrow side-rail on phones with spacious 48px thumb buttons + debater quick stats.
  */
-export function renderNonCaModal(
+export function renderMobileSlotActionSheet(
+  sheetEl,
   backdropEl,
   {
     isOpen = false,
-    eventLabel = "",
-    totalCost = 0,
-    transferCount = 0,
-    estPenalty = 0,
-    pickemsAnswered = 0,
-    pickemsTotal = 0,
-    saving = false,
-    onCancel,
-    onConfirm,
+    slot = null, // { group, idx, isCaptain }
+    debater = null,
+    onClose,
+    onSwap,
+    onMakeCaptain,
+    onPromoteSub,
+    onRemove,
   }
 ) {
-  if (!backdropEl) return;
-  if (!isOpen) {
-    backdropEl.classList.add("hidden");
-    clear(backdropEl);
+  if (!sheetEl) return;
+  if (!isOpen || !slot || !debater) {
+    sheetEl.classList.add("hidden");
+    sheetEl.classList.remove("is-open");
+    if (backdropEl) backdropEl.classList.add("hidden");
+    clear(sheetEl);
     return;
   }
 
-  backdropEl.classList.remove("hidden");
-  clear(backdropEl);
+  sheetEl.classList.remove("hidden");
+  sheetEl.classList.add("is-open");
+  if (backdropEl) backdropEl.classList.remove("hidden");
+  clear(sheetEl);
 
-  const card = el("div", "f-modal-card");
+  const handle = el("div", "f-sheet-handle");
+  handle.setAttribute("aria-hidden", "true");
+  sheetEl.appendChild(handle);
+  attachSheetSwipeDismiss(sheetEl, { onDismiss: () => onClose && onClose() });
 
-  const head = el("div", "f-modal-head");
-  const tWrap = el("div");
-  tWrap.appendChild(el("div", "f-eyebrow mono", "CONFIRM TOURNAMENT ENTRY"));
-  tWrap.appendChild(el("h2", "f-modal-title", eventLabel || "Lock In Squad"));
-  head.appendChild(tWrap);
+  const head = el("div", "f-slot-sheet-head");
+  const headLeft = el("div", "f-slot-sheet-identity");
+  headLeft.appendChild(
+    renderShieldToken(debater, { size: "sm", isCaptain: Boolean(slot.isCaptain), interactive: false })
+  );
+
+  const meta = el("div", "f-slot-sheet-meta");
+  const roleLabel =
+    slot.group === "starter"
+      ? slot.isCaptain
+        ? "CAPTAIN · 2×"
+        : "STARTER"
+      : slot.idx === 0
+        ? "1ST SUB"
+        : "2ND SUB";
+  meta.appendChild(el("div", `f-eyebrow mono${slot.isCaptain ? " is-lime" : ""}`, roleLabel));
+  meta.appendChild(el("div", "f-slot-sheet-name", debater.display_name));
+
+  const statRow = el("div", "f-slot-sheet-stats mono");
+  statRow.appendChild(el("span", "", `${debater._price.toFixed(1)}M`));
+  const form = computeRecentForm(debater);
+  if (form !== null) {
+    statRow.appendChild(el("span", "f-dot-sep", "·"));
+    statRow.appendChild(el("span", form >= 0.75 ? "is-hot" : "", `Form ${form >= 0 ? "+" : ""}${form.toFixed(2)}σ`));
+  }
+  if (hasGoldStar(debater)) {
+    statRow.appendChild(el("span", "f-dot-sep", "·"));
+    statRow.appendChild(el("span", "is-warn", "WSDC ★"));
+  }
+  meta.appendChild(statRow);
+  headLeft.appendChild(meta);
+  head.appendChild(headLeft);
+
+  const headRight = el("div", "f-slot-sheet-head-actions");
+  const profileLink = el("a", "f-icon-btn");
+  profileLink.href = `./index.html#debater=${encodeURIComponent(debater.id)}`;
+  profileLink.target = "_blank";
+  profileLink.rel = "noopener noreferrer";
+  profileLink.title = `View ${debater.display_name} in Analytics`;
+  profileLink.setAttribute("aria-label", `View ${debater.display_name} in Analytics`);
+  profileLink.appendChild(svgIcon("external", 15));
+  headRight.appendChild(profileLink);
 
   const closeBtn = el("button", "f-icon-btn");
   closeBtn.type = "button";
-  closeBtn.setAttribute("aria-label", "Cancel");
+  closeBtn.setAttribute("aria-label", "Close");
   closeBtn.appendChild(svgIcon("close", 16));
-  closeBtn.addEventListener("click", () => onCancel && onCancel());
-  head.appendChild(closeBtn);
-  card.appendChild(head);
+  closeBtn.addEventListener("click", () => onClose && onClose());
+  headRight.appendChild(closeBtn);
+  head.appendChild(headRight);
+  sheetEl.appendChild(head);
 
-  const recap = el("div", "f-confirm-recap");
-  const r1 = el("div", "f-recap-cell");
-  r1.appendChild(el("span", "f-recap-lbl", "Squad Cost"));
-  r1.appendChild(el("strong", "mono", `${totalCost.toFixed(1)}M / 100.0M`));
-  recap.appendChild(r1);
+  const actions = el("div", "f-slot-sheet-actions");
 
-  const r2 = el("div", "f-recap-cell");
-  r2.appendChild(el("span", "f-recap-lbl", "Transfers"));
-  r2.appendChild(
-    el(
-      "strong",
-      `mono${estPenalty > 0 ? " is-warn" : ""}`,
-      transferCount === 0
-        ? "Free Reshuffle"
-        : estPenalty > 0
-          ? `${transferCount} (−${estPenalty} pts)`
-          : `${transferCount} (Free)`
-    )
+  const addAction = (label, sublabel, iconName, cls, onClick, { disabled = false } = {}) => {
+    const btn = el("button", `f-slot-sheet-btn ${cls}`);
+    btn.type = "button";
+    btn.disabled = disabled;
+    const ico = el("span", "f-slot-sheet-btn-ico");
+    ico.appendChild(svgIcon(iconName, 17));
+    btn.appendChild(ico);
+    const copy = el("span", "f-slot-sheet-btn-copy");
+    copy.appendChild(el("strong", "", label));
+    if (sublabel) copy.appendChild(el("span", "", sublabel));
+    btn.appendChild(copy);
+    btn.addEventListener("click", () => {
+      if (!disabled && onClick) onClick();
+    });
+    actions.appendChild(btn);
+  };
+
+  addAction(
+    "Swap from Market",
+    "Browse active debaters that fit your budget",
+    "swap",
+    "is-swap",
+    () => onSwap && onSwap(slot)
   );
-  recap.appendChild(r2);
 
-  const r3 = el("div", "f-recap-cell");
-  r3.appendChild(el("span", "f-recap-lbl", "Pick'ems"));
-  r3.appendChild(
-    el("strong", "mono", pickemsTotal > 0 ? `${pickemsAnswered} / ${pickemsTotal}` : "None posted")
+  if (slot.group === "starter" && !slot.isCaptain) {
+    const starred = hasGoldStar(debater);
+    addAction(
+      starred ? "WSDC ★ Cannot Captain" : "Make 2× Captain",
+      starred ? "Only non-WSDC-starred debaters can wear the armband" : "Doubles all points for this debater",
+      "crown",
+      "is-captain",
+      () => onMakeCaptain && onMakeCaptain(debater.id),
+      { disabled: starred }
+    );
+  } else if (slot.group === "sub") {
+    addAction(
+      "Move to Starting Lineup",
+      "Swaps directly into an active starter slot (free)",
+      "arrowUp",
+      "is-promote",
+      () => onPromoteSub && onPromoteSub(slot.idx)
+    );
+  }
+
+  addAction(
+    "Remove from Squad",
+    `Refunds ${debater._price.toFixed(1)}M to your budget`,
+    "close",
+    "is-remove",
+    () => onRemove && onRemove(slot.group, slot.idx)
   );
-  recap.appendChild(r3);
-  card.appendChild(recap);
 
-  const attestBox = el("label", "f-attest-card");
-  const chk = el("input");
-  chk.type = "checkbox";
-  chk.id = "f-modal-non-ca-chk";
-  attestBox.appendChild(chk);
-
-  const attestCopy = el("div", "f-attest-copy");
-  attestCopy.appendChild(el("strong", "", "I confirm I am not on the CA team for this tournament."));
-  attestCopy.appendChild(
-    el(
-      "span",
-      "",
-      "Reminder: you get 1 Free Transfer per split (−8 pts per extra swap; earn more via Pick'ems). Reordering your 5 debaters is always free."
-    )
-  );
-  attestBox.appendChild(attestCopy);
-  card.appendChild(attestBox);
-
-  const foot = el("div", "f-modal-foot");
-  const cancelBtn = el("button", "f-btn f-btn-ghost", "Cancel");
-  cancelBtn.type = "button";
-  cancelBtn.addEventListener("click", () => onCancel && onCancel());
-  foot.appendChild(cancelBtn);
-
-  const confirmBtn = el("button", "f-btn f-btn-save-green", saving ? "SAVING…" : "CONFIRM & SAVE");
-  confirmBtn.type = "button";
-  confirmBtn.disabled = true;
-
-  chk.addEventListener("change", () => {
-    if (chk.checked) sfx.pick();
-    confirmBtn.disabled = !chk.checked || saving;
-  });
-
-  confirmBtn.addEventListener("click", () => {
-    if (chk.checked && onConfirm) onConfirm();
-  });
-
-  foot.appendChild(confirmBtn);
-  card.appendChild(foot);
-  backdropEl.appendChild(card);
+  sheetEl.appendChild(actions);
 }

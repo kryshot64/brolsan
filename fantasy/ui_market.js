@@ -14,7 +14,7 @@ import {
   renderShieldToken,
   svgIcon,
 } from "./ui_dom.js";
-import { attachShieldDrag, sfx } from "./ui_motion.js";
+import { attachSheetSwipeDismiss, attachShieldDrag, sfx } from "./ui_motion.js";
 
 export function renderMarketPanel(
   mountEl,
@@ -98,6 +98,9 @@ export function renderMarketPanel(
   let countEl = mountEl.querySelector("[data-market-count]");
   let coachEl = mountEl.querySelector("[data-market-coach]");
   let titleEl = mountEl.querySelector("[data-market-title]");
+  let budgetValEl = mountEl.querySelector("[data-mkt-budget-val]");
+  let budgetSwapEl = mountEl.querySelector("[data-mkt-budget-swap]");
+  let budgetBarEl = mountEl.querySelector("[data-mkt-budget-fill]");
   let capNoteEl = mountEl.querySelector("[data-captain-filter-note]");
   let clearTargetBtn = mountEl.querySelector("[data-clear-target]");
   let affordChk = mountEl.querySelector("[data-afford-chk]");
@@ -110,6 +113,17 @@ export function renderMarketPanel(
     clear(mountEl);
 
     const panel = el("div", `f-market-panel${isSheetMode ? " is-sheet" : ""}`);
+    if (isSheetMode) {
+      const handle = el("div", "f-sheet-handle");
+      handle.setAttribute("aria-hidden", "true");
+      panel.appendChild(handle);
+      attachSheetSwipeDismiss(panel, {
+        scrollSelector: "[data-market-rows]",
+        onDismiss: () => {
+          if (mountEl._mktCb && mountEl._mktCb.onCloseSheet) mountEl._mktCb.onCloseSheet();
+        },
+      });
+    }
 
     const head = el("div", "f-market-head");
     const headLeft = el("div", "f-market-head-copy");
@@ -142,6 +156,28 @@ export function renderMarketPanel(
     }
     head.appendChild(headRight);
     panel.appendChild(head);
+
+    // Pinned Live Budget Strip (always stays at the top while scrolling debaters!)
+    const budgetStrip = el("div", "f-mkt-budget-pinned");
+    const budgetRow = el("div", "f-mkt-budget-row");
+    const budgetLeft = el("div", "f-mkt-budget-left");
+    budgetLeft.appendChild(el("span", "f-mkt-budget-lbl mono", "BUDGET LEFT"));
+    budgetValEl = el("strong", "f-mkt-budget-val mono", `${remaining.toFixed(1)}M`);
+    budgetValEl.dataset.mktBudgetVal = "1";
+    budgetLeft.appendChild(budgetValEl);
+    budgetRow.appendChild(budgetLeft);
+
+    budgetSwapEl = el("span", "f-mkt-budget-swap mono hidden", "");
+    budgetSwapEl.dataset.mktBudgetSwap = "1";
+    budgetRow.appendChild(budgetSwapEl);
+    budgetStrip.appendChild(budgetRow);
+
+    const track = el("div", "f-budget-track f-mkt-budget-track");
+    budgetBarEl = el("div", "f-budget-fill");
+    budgetBarEl.dataset.mktBudgetFill = "1";
+    track.appendChild(budgetBarEl);
+    budgetStrip.appendChild(track);
+    panel.appendChild(budgetStrip);
 
     capNoteEl = el(
       "div",
@@ -241,6 +277,29 @@ export function renderMarketPanel(
 
   titleEl.textContent = contextTitle;
   coachEl.textContent = coachText;
+  if (budgetValEl) {
+    budgetValEl.textContent = `${remaining.toFixed(1)}M`;
+    budgetValEl.classList.toggle("is-over", remaining < 0);
+    budgetValEl.classList.toggle("is-low", remaining >= 0 && remaining <= 12);
+  }
+  if (budgetSwapEl) {
+    if (replacingDeb) {
+      budgetSwapEl.textContent = `Max for swap: ${availableForPick.toFixed(1)}M`;
+      budgetSwapEl.classList.remove("hidden");
+    } else if (emptyCount > 0) {
+      budgetSwapEl.textContent = `${emptyCount} slot${emptyCount === 1 ? "" : "s"} open · ${totalCost.toFixed(1)}M / 100M`;
+      budgetSwapEl.classList.remove("hidden");
+    } else {
+      budgetSwapEl.textContent = `${totalCost.toFixed(1)}M / 100.0M spent`;
+      budgetSwapEl.classList.remove("hidden");
+    }
+  }
+  if (budgetBarEl) {
+    const pctLeft = Math.max(0, Math.min(100, (remaining / DEFAULT_BUDGET) * 100));
+    budgetBarEl.style.width = remaining < 0 ? "100%" : `${pctLeft.toFixed(1)}%`;
+    budgetBarEl.classList.toggle("is-over", remaining < 0);
+    budgetBarEl.classList.toggle("is-low", remaining >= 0 && remaining <= 12);
+  }
   if (capNoteEl) capNoteEl.classList.toggle("hidden", !isTargetingCaptain);
   if (clearTargetBtn) clearTargetBtn.classList.toggle("hidden", !targetSlot || isSheetMode);
   if (affordChk) affordChk.checked = Boolean(filters.affordableOnly);
@@ -341,11 +400,20 @@ export function renderMarketPanel(
     nameLink.rel = "noopener noreferrer";
     nameLink.title = `Open ${deb.display_name} in Analytics`;
     info.appendChild(nameLink);
-    if (starred) {
+    const recentForm = computeRecentForm(deb);
+    if (starred || recentForm !== null) {
       const sub = el("div", "f-mkt-sub");
-      sub.appendChild(
-        el("span", "f-star-cap-tag mono", isSheetMode ? "WSDC ★ · No C" : "WSDC ★ · Non-Captain")
-      );
+      if (starred) {
+        sub.appendChild(
+          el("span", "f-star-cap-tag mono", isSheetMode ? "WSDC ★ · No C" : "WSDC ★ · Non-Captain")
+        );
+      }
+      if (recentForm !== null) {
+        const fTone = recentForm >= 0.75 ? "is-hot" : recentForm <= -0.35 ? "is-cold" : "";
+        sub.appendChild(
+          el("span", `f-form-chip mono ${fTone}`, `${recentForm >= 0 ? "+" : ""}${recentForm.toFixed(2)}σ`)
+        );
+      }
       info.appendChild(sub);
     }
     left.appendChild(info);

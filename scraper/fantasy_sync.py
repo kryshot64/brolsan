@@ -34,8 +34,8 @@ DEFAULT_ARCHIVE_PATH = Path("scraper/archive_snapshot.json.gz")
 def sanitize_event_for_client(event: Mapping[str, Any]) -> Dict[str, Any]:
     """Prepare an `events/{eventId}` document safe for authenticated client reads.
 
-    Exposes Pick'em questions/options and featured Prize Token, plus lock/unlock times,
-    while keeping `correct_option` and `actual_value` hidden until explicitly graded.
+    Exposes Pick'em questions/options plus lock/unlock times, while keeping
+    `correct_option` and `actual_value` hidden until explicitly graded.
     """
     public_pickems = []
     for q in event.get("pickems") or ():
@@ -72,7 +72,6 @@ def sanitize_event_for_client(event: Mapping[str, Any]) -> Dict[str, Any]:
         "lock_at": event.get("lock_at"),
         "unlock_at": event.get("unlock_at"),
         "weight": float(event.get("weight", 1.0)),
-        "prize_token": event.get("prize_token"),
         "pickems": public_pickems,
         "pickem_tiebreaker": public_tb,
     }
@@ -130,8 +129,11 @@ def resolve_event_tournament_matches(
     selected_splits: List[str],
     now_utc: Optional[datetime] = None,
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """Verify locked events match scraped tournaments; auto-match unambiguous weekend Greybox/Tabbycat events.
+    """Verify locked events match scraped tournaments; auto-match unambiguous Greybox KP weekend events.
 
+    Note: Greybox KP speeches carry YYYY-MM-DD dates and auto-match cleanly by weekend window;
+    Tabbycat WSDC/BP speeches only store 4-digit years and should be linked explicitly via
+    `add-tab.yml` or `link-tournament`.
     Returns (resolved_season_config, auto_matched, unmatched_warnings).
     """
     resolved = copy.deepcopy(dict(season_config))

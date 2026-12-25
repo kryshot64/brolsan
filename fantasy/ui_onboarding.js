@@ -280,7 +280,7 @@ export function renderOnboardingFlow(
       el(
         "p",
         "f-onb-desc",
-        "Compete on cumulative split standings and weekly Pick'em Prize Tokens inside a private friend league."
+        "Compete on cumulative split standings and win extra Free Transfers through Pick'ems inside a private friend league."
       )
     );
 

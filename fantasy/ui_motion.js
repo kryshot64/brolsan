@@ -18,6 +18,28 @@ export function prefersReducedMotion() {
   );
 }
 
+const HAPTIC_PATTERNS = {
+  tap: 8,
+  pickup: 10,
+  thud: [14, 18, 8],
+  captain: [16, 24, 28],
+  swap: [10, 18, 12],
+  complete: [14, 22, 14, 22, 34],
+  save: [16, 26, 36],
+  reject: [34, 24, 34],
+};
+
+export function haptic(kind = "tap") {
+  if (prefersReducedMotion()) return;
+  if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
+  try {
+    const pat = HAPTIC_PATTERNS[kind] || HAPTIC_PATTERNS.tap;
+    navigator.vibrate(pat);
+  } catch (_err) {
+    // Ignore restricted/unsupported vibration contexts
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 1. Optional Pure Web Audio Synthesized Tactile SFX (Muted by default)
 // ---------------------------------------------------------------------------
@@ -90,42 +112,51 @@ class TactileAudio {
   }
 
   pickup() {
+    haptic("pickup");
     this._tone(210, 320, 0.055, "triangle", 0.045);
   }
 
   thud() {
+    haptic("thud");
     // Weighted metallic seat: deep body thump + brief crisp rim click
     this._tone(112, 44, 0.13, "sine", 0.14);
     this._tone(520, 260, 0.04, "triangle", 0.045);
   }
 
   captain() {
-    this.thud();
+    haptic("captain");
+    this._tone(112, 44, 0.13, "sine", 0.14);
+    this._tone(520, 260, 0.04, "triangle", 0.045);
     this._tone(523.25, 659.25, 0.11, "triangle", 0.06, 0.04);
     this._tone(783.99, 783.99, 0.14, "sine", 0.055, 0.09);
   }
 
   swap() {
+    haptic("swap");
     this._tone(260, 390, 0.08, "triangle", 0.05);
     this._tone(120, 52, 0.1, "sine", 0.09, 0.05);
   }
 
   pick() {
+    haptic("tap");
     this._tone(640, 780, 0.045, "triangle", 0.045);
   }
 
   complete() {
+    haptic("complete");
     this._tone(440, 440, 0.12, "triangle", 0.05, 0);
     this._tone(554.37, 554.37, 0.12, "triangle", 0.05, 0.06);
     this._tone(659.25, 659.25, 0.18, "sine", 0.06, 0.12);
   }
 
   save() {
+    haptic("save");
     this._tone(523.25, 523.25, 0.11, "sine", 0.06, 0);
     this._tone(783.99, 783.99, 0.19, "sine", 0.065, 0.075);
   }
 
   reject() {
+    haptic("reject");
     this._tone(180, 130, 0.07, "sawtooth", 0.04, 0);
     this._tone(145, 105, 0.08, "sawtooth", 0.035, 0.08);
   }
@@ -742,17 +773,124 @@ export function animateNumber(node, fromVal, toVal, formatter, duration = 320) {
   activeCounterRafs.set(node, window.requestAnimationFrame(tick));
 }
 
-export function staggerReveal(nodes, stepMs = 35) {
+export function staggerReveal(nodes, stepMs = 45) {
   if (!nodes || prefersReducedMotion()) return;
   nodes.forEach((node, idx) => {
     node.style.opacity = "0";
-    node.style.transform = "translateY(8px)";
+    node.style.transform = "translateY(10px) scale(0.985)";
     window.setTimeout(() => {
-      node.style.transition = "opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1)";
+      node.style.transition =
+        "opacity 240ms ease, transform 280ms cubic-bezier(0.22, 1, 0.36, 1)";
       node.style.opacity = "1";
-      node.style.transform = "translateY(0)";
+      node.style.transform = "translateY(0) scale(1)";
     }, idx * stepMs);
   });
+}
+
+export function triggerHeroCelebration(elNode, color = "#d1d626") {
+  if (!elNode || prefersReducedMotion()) return;
+  window.requestAnimationFrame(() => {
+    const rect = elNode.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      spawnTierSparks(rect, color, 10);
+    }
+  });
+}
+
+/**
+ * Attaches silky 60fps GPU swipe-down-to-dismiss touch tracking to any mobile bottom sheet.
+ * Respects inner scroll containers (only drags when scrollTop <= 0 or pulling the header/handle).
+ */
+export function attachSheetSwipeDismiss(sheetEl, { onDismiss, scrollSelector = null } = {}) {
+  if (!sheetEl || sheetEl._swipeDismissAttached) return;
+  sheetEl._swipeDismissAttached = true;
+
+  let startY = 0;
+  let lastY = 0;
+  let startTime = 0;
+  let dragging = false;
+  let eligible = false;
+
+  const isScrollAtTop = (target) => {
+    if (!scrollSelector) return sheetEl.scrollTop <= 1;
+    const scroller = sheetEl.querySelector(scrollSelector);
+    if (!scroller) return sheetEl.scrollTop <= 1;
+    if (!scroller.contains(target)) return true; // Dragging handle/header always dismisses
+    return scroller.scrollTop <= 1;
+  };
+
+  sheetEl.addEventListener(
+    "touchstart",
+    (e) => {
+      if (!e.touches || e.touches.length !== 1) return;
+      eligible = isScrollAtTop(e.target);
+      if (!eligible) return;
+      startY = e.touches[0].clientY;
+      lastY = startY;
+      startTime = performance.now();
+      dragging = false;
+    },
+    { passive: true }
+  );
+
+  sheetEl.addEventListener(
+    "touchmove",
+    (e) => {
+      if (!eligible || !e.touches || e.touches.length !== 1) return;
+      const y = e.touches[0].clientY;
+      const dy = y - startY;
+      if (!dragging) {
+        if (dy > 8) {
+          dragging = true;
+          sheetEl.style.transition = "none";
+          sheetEl.style.animation = "none";
+        } else if (dy < -8) {
+          eligible = false;
+          return;
+        }
+      }
+      if (dragging) {
+        lastY = y;
+        const clamped = Math.max(0, dy);
+        sheetEl.style.transform = `translate3d(0, ${clamped.toFixed(1)}px, 0)`;
+        if (e.cancelable) e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+
+  const finishDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    const dy = Math.max(0, lastY - startY);
+    const elapsed = Math.max(16, performance.now() - startTime);
+    const velocity = dy / elapsed; // px/ms
+
+    if (dy >= 92 || (dy >= 42 && velocity >= 0.55)) {
+      haptic("tap");
+      sheetEl.style.transition = "transform 170ms cubic-bezier(0.32, 0, 0.67, 0), opacity 150ms ease";
+      sheetEl.style.transform = "translate3d(0, 100%, 0)";
+      sheetEl.style.opacity = "0";
+      window.setTimeout(() => {
+        sheetEl.style.transform = "";
+        sheetEl.style.opacity = "";
+        sheetEl.style.transition = "";
+        sheetEl.style.animation = "";
+        if (onDismiss) onDismiss();
+      }, 170);
+    } else {
+      sheetEl.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)";
+      sheetEl.style.transform = "translate3d(0, 0, 0)";
+      window.setTimeout(() => {
+        sheetEl.style.transform = "";
+        sheetEl.style.transition = "";
+        sheetEl.style.animation = "";
+      }, 230);
+    }
+  };
+
+  sheetEl.addEventListener("touchend", finishDrag, { passive: true });
+  sheetEl.addEventListener("touchcancel", finishDrag, { passive: true });
 }
 
 export { debaterSparkColor };

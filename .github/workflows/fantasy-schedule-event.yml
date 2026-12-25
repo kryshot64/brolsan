@@ -30,13 +30,6 @@ on:
           - tryouts
           - eurosdc
           - wsdc
-      prize_token:
-        description: 'Pick-em Prize Reward'
-        type: choice
-        required: true
-        default: free_transfer
-        options:
-          - free_transfer
       split:
         description: 'Season split (auto uses active split)'
         type: choice
@@ -106,7 +99,6 @@ jobs:
           IN_UNLOCK: ${{ inputs.unlock_at_prague }}
           IN_FORMAT: ${{ inputs.format }}
           IN_KIND: ${{ inputs.kind }}
-          IN_TOKEN: ${{ inputs.prize_token }}
           IN_SPLIT: ${{ inputs.split }}
           IN_WEIGHT: ${{ inputs.weight }}
           IN_EVENT_ID: ${{ inputs.event_id }}
@@ -122,7 +114,6 @@ jobs:
               "label": os.environ["IN_LABEL"].strip(),
               "format": os.environ["IN_FORMAT"],
               "kind": os.environ["IN_KIND"],
-              "prize_token": os.environ["IN_TOKEN"],
               "weight": float(os.environ["IN_WEIGHT"]),
               "lock_at": os.environ["IN_LOCK"].strip(),
           }

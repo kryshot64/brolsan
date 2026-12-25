@@ -3,3 +3,7 @@
 # Examples:
 # clovek_id:1234
 # jan novak
+
+# Non-Czech (Team Slovakia WSDC) speaker excluded from Czech dataset
+clovek_id:4445
+simon choma

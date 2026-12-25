@@ -14,8 +14,6 @@ on:
           - set-pickems
           - grade-pickems
           - set-tryouts
-          - set-break-bonuses
-          - set-ca-bans
       payload_json:
         description: 'JSON payload for the selected action'
         type: string

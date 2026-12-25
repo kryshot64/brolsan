@@ -14,24 +14,6 @@
     "eurosdc_backups": 10,
     "attendees": 5
   },
-  "break_bonus_tables": {
-    "WSDC": {
-      "partial_double_octos": 4,
-      "octos": 8,
-      "quarters": 14,
-      "semis": 20,
-      "finals": 26,
-      "champion": 32
-    },
-    "EUROSDC": {
-      "octos": 2,
-      "quarters": 4,
-      "semis": 6,
-      "finals": 10,
-      "champion": 12
-    }
-  },
-  "ca_banned_uids": [],
   "splits": {
     "winter": {
       "label": "Winter Split",
@@ -47,15 +29,12 @@
           "lock_at": null,
           "unlock_at": null,
           "weight": 1.0,
-          "ca_banned_uids": [],
-          "prize_token": "free_transfer",
           "pickems": [],
           "manual_bonuses": {
             "nt_selected": [],
             "eurosdc_backups": [],
             "attendees": []
-          },
-          "break_bonuses": {}
+          }
         }
       ]
     },

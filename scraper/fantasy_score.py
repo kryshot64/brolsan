@@ -1,4 +1,4 @@
-"""Pure-Python Fantasy Debate v4.0 scoring, Pick'ems, and Prize Tokens engine.
+"""Pure-Python Fantasy Debate v4.0 scoring & Pick'ems engine.
 
 Zero live network calls. Operates strictly on static JSON datasets (`data/debaters.json`,
 `data/speeches.json`), `fantasy_season.json`, and Firestore entry/league/manager records.
@@ -47,44 +47,11 @@ BP_FIRST_POINTS: float = 1.5
 BP_SECOND_POINTS: float = 0.75
 WSDC_REPLY_WEIGHT: float = 0.5
 
-# Pick'em Prize Token:
-# - "free_transfer" is the sole Prize Token reward for winning Pick'ems
-#   (increments the manager's banked free_transfers counter by +1, plus bragging rights).
-ASSOCIATED_EVENT_TOKENS: Tuple[str, ...] = ()
-BANKABLE_TOKENS: Tuple[str, ...] = ("free_transfer",)
-VALID_PRIZE_TOKENS: Tuple[str, ...] = BANKABLE_TOKENS
-
 DEFAULT_TRYOUTS_BONUSES: Dict[str, int] = {
     "nt_selected": 20,
     "eurosdc_backups": 10,
     "attendees": 5,
 }
-
-# Base break bonuses added BEFORE Captain (2x) and event weight (WSDC 2.0x -> +8 PDO, +16 Octos, ..., +64 Champ;
-# EuroSDC 1.5x -> +3 Octos, +6 Quarters, +9 Semis, +15 Finals, +18 Champ).
-DEFAULT_BREAK_BONUS_TABLES: Dict[str, Dict[str, int]] = {
-    "WSDC": {
-        "partial_double_octos": 4,
-        "octos": 8,
-        "quarters": 14,
-        "semis": 20,
-        "finals": 26,
-        "champion": 32,
-    },
-    "EUROSDC": {
-        "octos": 2,
-        "quarters": 4,
-        "semis": 6,
-        "finals": 10,
-        "champion": 12,
-    },
-}
-
-
-def _round_half_up(value: float) -> int:
-    if value >= 0.0:
-        return int(math.floor(value + 0.5))
-    return -int(math.floor(-value + 0.5))
 
 
 def _compute_mean_std(values: Sequence[float]) -> Tuple[float, float]:
@@ -286,7 +253,7 @@ def compute_event_tournament_metrics(
 
 
 def speaker_perf_points(tournament_z: Optional[float]) -> int:
-    """Map tournament_z to speaker performance points (+0 / +1 / +2 / +3 / +5 / +7 / +9)."""
+    """Map tournament_z (delta vs. THAT tournament's average speaker score, in SDs) to +0..+9 pts."""
     if tournament_z is None or not math.isfinite(float(tournament_z)):
         return 0
     z = float(tournament_z)
@@ -305,8 +272,8 @@ def speaker_perf_points(tournament_z: Optional[float]) -> int:
     return 9
 
 
-def score_round_wins(rounds: Sequence[EventRound], event_format: str) -> Tuple[int, float]:
-    """KP/WSDC: +1/win; BP: +1.5 1st / +0.75 2nd rounded half-up at tournament end."""
+def score_round_wins(rounds: Sequence[EventRound], event_format: str) -> Tuple[float, float]:
+    """KP/WSDC: +1/win; BP: exact +1.5 (1st) / +0.75 (2nd) with no rounding distortion."""
     fmt_u = event_format.upper()
     raw = 0.0
     if fmt_u == "BP":
@@ -317,32 +284,13 @@ def score_round_wins(rounds: Sequence[EventRound], event_format: str) -> Tuple[i
                 raw += BP_FIRST_POINTS
             elif rnd.result >= 0.60 or rnd.result_label == "2nd":
                 raw += BP_SECOND_POINTS
-        return _round_half_up(raw), round(raw, 3)
+        exact = round(raw, 2)
+        return exact, round(raw, 3)
 
     for rnd in rounds:
         if rnd.result is not None and rnd.result >= 0.99:
             raw += 1.0
     return int(raw), round(raw, 3)
-
-
-def compute_same_event_synergy(
-    active_starter_ids: Sequence[str],
-    rounds_by_debater: Mapping[str, Sequence[EventRound]],
-) -> Dict[str, List[str]]:
-    """Find same-event synergy partners sharing (t_idx, room_id, side) among active starters (+1/tournament)."""
-    room_side_members: Dict[Tuple[int, str, str], Set[str]] = defaultdict(set)
-    for deb_id in active_starter_ids:
-        for rnd in rounds_by_debater.get(deb_id, ()):
-            if rnd.room_id and rnd.side:
-                room_side_members[(rnd.t_idx, rnd.room_id, rnd.side.lower())].add(deb_id)
-
-    partners: Dict[str, Set[str]] = {deb_id: set() for deb_id in active_starter_ids}
-    for members in room_side_members.values():
-        if len(members) >= 2:
-            for m in members:
-                partners[m].update(members - {m})
-
-    return {deb_id: sorted(p) for deb_id, p in partners.items()}
 
 
 def resolve_auto_subs(
@@ -400,26 +348,6 @@ def _extract_tryouts_bonus(
     return 0, None
 
 
-def _extract_break_bonus(
-    deb_id: str,
-    event: Mapping[str, Any],
-    break_bonus_tables: Mapping[str, Mapping[str, int]],
-) -> Tuple[int, Optional[str]]:
-    breaks = event.get("break_bonuses") or {}
-    if not isinstance(breaks, Mapping):
-        return 0, None
-    tier = breaks.get(deb_id)
-    if not tier:
-        return 0, None
-    if isinstance(tier, (int, float)):
-        return int(tier), "custom"
-    tier_str = str(tier).strip().lower()
-    kind = str(event.get("kind") or event.get("format") or "WSDC").upper()
-    table_key = "EUROSDC" if "EURO" in kind else ("WSDC" if "WSDC" in kind else kind)
-    table = break_bonus_tables.get(table_key) or DEFAULT_BREAK_BONUS_TABLES.get(table_key) or {}
-    return int(table.get(tier_str, 0)), tier_str if tier_str in table else None
-
-
 def _score_active_lineup(
     *,
     resolved_slots: Sequence[Mapping[str, Any]],
@@ -429,14 +357,10 @@ def _score_active_lineup(
     rounds_by_debater: Mapping[str, Sequence[EventRound]],
     tournament_metrics: Mapping[str, Mapping[str, Optional[float]]],
     tryouts_bonuses: Mapping[str, int],
-    break_bonus_tables: Mapping[str, Mapping[str, int]],
     gold_star_ids: Collection[str] = (),
-    active_token: Optional[str] = None,
 ) -> Tuple[List[Dict[str, Any]], float, bool, bool]:
-    """Score a resolved list of active slots with itemized receipts and optional instant token."""
+    """Score a resolved list of active slots with pure 3-stat scoring (Attendance + Speaker Z + Wins) + Tryouts."""
     event_format = str(event.get("format") or "KP").upper()
-    active_ids = [str(s["debater_id"]) for s in resolved_slots if s["did_play"] and s["debater_id"]]
-    synergy_map = compute_same_event_synergy(active_ids, rounds_by_debater)
 
     # First pass: compute base breakdown for each slot
     prelim: List[Dict[str, Any]] = []
@@ -461,12 +385,8 @@ def _score_active_lineup(
                     "speaker_perf": 0,
                     "round_wins": 0,
                     "round_wins_raw": 0.0,
-                    "same_event_synergy": 0,
-                    "synergy_partners": [],
                     "tryouts_bonus": 0,
                     "tryouts_tier": None,
-                    "break_bonus": 0,
-                    "break_tier": None,
                     "base_points": 0,
                 }
             )
@@ -480,21 +400,17 @@ def _score_active_lineup(
         attendance = APPEARANCE_POINTS if rounds_count >= APPEARANCE_MIN_ROUNDS else 0
         perf = speaker_perf_points(eff_z) if rounds_count > 0 else 0
         wins_pts, wins_raw = score_round_wins(eff_rounds, event_format)
-
-        syn_partners = synergy_map.get(deb_id, [])
-        syn_pts = 1 if syn_partners else 0
-
         tryouts_pts, tryouts_tier = _extract_tryouts_bonus(deb_id, event, tryouts_bonuses)
-        break_pts, break_tier = _extract_break_bonus(deb_id, event, break_bonus_tables)
 
-        base_points = (
+        base_points = round(
             attendance
             + perf
             + wins_pts
-            + syn_pts
-            + tryouts_pts
-            + break_pts
+            + tryouts_pts,
+            2,
         )
+        if base_points == int(base_points):
+            base_points = int(base_points)
 
         prelim.append(
             {
@@ -509,12 +425,8 @@ def _score_active_lineup(
                 "speaker_perf": perf,
                 "round_wins": wins_pts,
                 "round_wins_raw": wins_raw,
-                "same_event_synergy": syn_pts,
-                "synergy_partners": syn_partners,
                 "tryouts_bonus": tryouts_pts,
                 "tryouts_tier": tryouts_tier,
-                "break_bonus": break_pts,
-                "break_tier": break_tier,
                 "base_points": base_points,
             }
         )
@@ -553,7 +465,9 @@ def _score_active_lineup(
     for item in prelim:
         is_cap = bool(item["did_play"] and item["debater_id"] == effective_captain_id)
         mult = 2 if is_cap else 1
-        final_pts = item["base_points"] * mult
+        final_pts = round(item["base_points"] * mult, 2)
+        if final_pts == int(final_pts):
+            final_pts = int(final_pts)
         raw_squad_total += float(final_pts)
         receipts.append(
             {
@@ -583,22 +497,18 @@ def grade_event_pickems(
     entries_by_uid: Mapping[str, Mapping[str, Any]],
     *,
     member_uids: Collection[str],
-    ca_banned_uids: Collection[str] = (),
 ) -> Dict[str, Any]:
     """Grade manual Pick'ems for a league on one event (ZERO direct Fantasy points).
 
-    Returns per-uid scores and the list of #1 Pick'em winner UIDs receiving `event.prize_token`:
+    Returns per-uid scores and the list of #1 Pick'em winner UIDs earning +1 banked Free Transfer:
       - Optional numeric `event.pickem_tiebreaker` breaks #1 ties by closest prediction.
-      - Anti-collusion guard: in leagues with >= 3 active non-banned entrants who submitted
-        picks, if EVERY active entrant tied #1 with 100% identical ballots, the token is voided.
+      - Anti-collusion guard: in leagues with >= 3 active entrants who submitted
+        picks, if EVERY active entrant tied #1 with 100% identical ballots, the transfer reward is voided.
     """
     questions = [
         q for q in (event.get("pickems") or ())
         if isinstance(q, Mapping) and q.get("id") and q.get("correct_option") is not None
     ]
-    prize_token = event.get("prize_token")
-    if prize_token not in VALID_PRIZE_TOKENS:
-        prize_token = None
 
     raw_tb = event.get("pickem_tiebreaker")
     tb_id: Optional[str] = None
@@ -607,7 +517,6 @@ def grade_event_pickems(
         tb_id = str(raw_tb["id"]).strip() or None
         tb_actual = _parse_numeric_guess(raw_tb.get("actual_value"))
 
-    banned = set(ca_banned_uids)
     results_by_uid: Dict[str, Dict[str, Any]] = {}
     ballots_by_uid: Dict[str, Tuple[Any, ...]] = {}
     best_correct = 0
@@ -628,7 +537,7 @@ def grade_event_pickems(
             if picked:
                 answered_any = True
             ballot_parts.append((qid, picked))
-            hit = bool(picked) and picked == expected and (uid not in banned)
+            hit = bool(picked) and picked == expected
             if hit:
                 correct += 1
             graded_items.append(
@@ -649,31 +558,30 @@ def grade_event_pickems(
                 tb_diff = round(abs(tb_pick - tb_actual), 4)
             ballot_parts.append((tb_id, tb_pick))
 
-        if uid not in banned and answered_any:
+        if answered_any:
             ballots_by_uid[uid] = tuple(ballot_parts)
 
-        if uid not in banned and correct > best_correct:
+        if correct > best_correct:
             best_correct = correct
 
         results_by_uid[uid] = {
             "correct": correct,
             "total": len(questions),
-            "ca_excluded": uid in banned,
             "items": graded_items,
             "tiebreaker_pick": tb_pick,
             "tiebreaker_diff": tb_diff,
-            "won_token": None,
+            "won_free_transfer": False,
         }
 
     winners: List[str] = []
     tiebreaker_applied = False
     collusion_voided = False
 
-    if questions and prize_token and best_correct >= 1:
+    if questions and best_correct >= 1:
         top_uids = [
             uid
             for uid, res in sorted(results_by_uid.items())
-            if not res["ca_excluded"] and res["correct"] == best_correct
+            if res["correct"] == best_correct
         ]
 
         # 1. Numeric tiebreaker (closest guess to actual_value breaks #1 ties)
@@ -703,11 +611,10 @@ def grade_event_pickems(
             collusion_voided = True
 
         for uid in winners:
-            results_by_uid[uid]["won_token"] = prize_token
+            results_by_uid[uid]["won_free_transfer"] = True
 
     return {
         "graded_questions": len(questions),
-        "prize_token": prize_token,
         "best_correct": best_correct,
         "tiebreaker_applied": tiebreaker_applied,
         "collusion_voided": collusion_voided,
@@ -727,12 +634,9 @@ def score_manager_event(
     archive_tournament: Optional[Mapping[str, Any]] = None,
     prev_roster_ids: Optional[Sequence[str]] = None,
     available_free_transfers: int = FREE_TRANSFERS_PER_SPLIT,
-    awarded_associated_token: Optional[str] = None,
-    ca_banned_uids: Collection[str] = (),
     budget: float = DEFAULT_BUDGET,
     extra_transfer_cost: float = EXTRA_TRANSFER_COST,
     tryouts_bonuses: Optional[Mapping[str, int]] = None,
-    break_bonus_tables: Optional[Mapping[str, Mapping[str, int]]] = None,
 ) -> Dict[str, Any]:
     """Score a single manager's locked entry on an event with a fully transparent itemized receipt."""
     uid = str(entry.get("uid") or "")
@@ -746,10 +650,6 @@ def score_manager_event(
     starters = list(payload.get("starters") or [])
     subs = list(payload.get("subs") or payload.get("bench") or [])
     captain_id = str(payload.get("captain_id") or "")
-    non_ca_attested = bool(payload.get("non_ca_attested", True))
-
-    all_banned = set(ca_banned_uids) | set(event.get("ca_banned_uids") or ())
-    is_ca_banned = (uid in all_banned) or (not non_ca_attested)
 
     debs_list = list(debaters_by_id.values())
     prices = price_table if price_table is not None else build_price_table(debs_list)
@@ -766,23 +666,17 @@ def score_manager_event(
     )
 
     t_bonuses = tryouts_bonuses or DEFAULT_TRYOUTS_BONUSES
-    b_tables = break_bonus_tables or DEFAULT_BREAK_BONUS_TABLES
 
-    if is_ca_banned or not roster_check.valid:
-        errors = list(roster_check.errors)
-        if is_ca_banned:
-            errors.append("Manager is excluded under CA safeguard rules for this event.")
+    if not roster_check.valid:
         return {
             "uid": uid,
             "event_id": event_id,
             "valid_entry": False,
-            "ca_excluded": is_ca_banned,
-            "validation_errors": errors,
+            "validation_errors": list(roster_check.errors),
             "roster_ids": starters + subs,
             "roster_cost": roster_check.total_cost,
             "budget": budget,
             "transfers": settle_transfers(0, available_free_transfers, extra_transfer_cost=extra_transfer_cost),
-            "applied_token": None,
             "captain_id": captain_id,
             "captain_dnp": False,
             "starters": [],
@@ -823,22 +717,18 @@ def score_manager_event(
         event_format=event_format,
     )
 
-    # Attending set = anyone with >= APPEARANCE_MIN_ROUNDS (2) rounds OR listed in manual Tryouts/break bonuses.
+    # Attending set = anyone with >= APPEARANCE_MIN_ROUNDS (2) rounds OR listed in manual Tryouts bonuses.
     # Treating 1-round swing/drop appearances as DNP prevents trapping a bench auto-sub behind a 0-attendance starter.
     manual = event.get("manual_bonuses") or {}
     manual_attending: Set[str] = (
         set(manual.get("nt_selected") or ())
         | set(manual.get("eurosdc_backups") or ())
         | set(manual.get("attendees") or ())
-        | set((event.get("break_bonuses") or {}).keys())
     )
     speech_attending = {
         slug for slug, rnds in rounds_by_debater.items() if len(rnds) >= APPEARANCE_MIN_ROUNDS
     }
     attending_ids = speech_attending | manual_attending
-
-    active_token = awarded_associated_token if awarded_associated_token in ASSOCIATED_EVENT_TOKENS else None
-    captain_fallback = False
 
     resolved_slots, sub_receipt = resolve_auto_subs(starters, subs, attending_ids)
     starter_receipts, raw_squad_pts, captain_dnp, captain_fallback = _score_active_lineup(
@@ -849,9 +739,7 @@ def score_manager_event(
         rounds_by_debater=rounds_by_debater,
         tournament_metrics=tournament_metrics,
         tryouts_bonuses=t_bonuses,
-        break_bonus_tables=b_tables,
         gold_star_ids=gold_stars,
-        active_token=active_token,
     )
     cap_row = next((r for r in starter_receipts if r["is_captain"]), None)
     effective_captain = cap_row["debater_id"] if cap_row else captain_id
@@ -873,13 +761,11 @@ def score_manager_event(
         "uid": uid,
         "event_id": event_id,
         "valid_entry": True,
-        "ca_excluded": False,
         "validation_errors": [],
         "roster_ids": curr_roster,
         "roster_cost": roster_check.total_cost,
         "budget": budget,
         "transfers": transfer_summary,
-        "applied_token": active_token,
         "captain_id": effective_captain,
         "original_captain_id": captain_id,
         "captain_dnp": captain_dnp,
@@ -922,7 +808,7 @@ def compile_split(
 ) -> Dict[str, Any]:
     """Compile a full split into the single auth-gated Firestore `compiled/{splitId}` snapshot.
 
-    Compiles each private league independently so Pick'em Prize Tokens, banked free transfers,
+    Compiles each private league independently so Pick'em Free Transfer rewards, banked free transfers,
     and cumulative standings stay 100% fair and isolated per league.
     """
     splits = season_config.get("splits") or {}
@@ -933,9 +819,7 @@ def compile_split(
     free_init = int(season_config.get("free_transfers_per_split", FREE_TRANSFERS_PER_SPLIT))
     extra_cost = float(season_config.get("extra_transfer_cost", EXTRA_TRANSFER_COST))
     min_tourns = int(season_config.get("min_draft_tournaments", MIN_DRAFT_TOURNAMENTS))
-    global_ca_bans = set(season_config.get("ca_banned_uids") or ())
     tryouts_bonuses = season_config.get("tryouts_bonuses") or DEFAULT_TRYOUTS_BONUSES
-    break_tables = season_config.get("break_bonus_tables") or DEFAULT_BREAK_BONUS_TABLES
 
     debaters_list = debaters_data.get("debaters") or []
     debaters_by_id = {
@@ -975,53 +859,48 @@ def compile_split(
         free_balance: Dict[str, int] = {uid: free_init for uid in member_uids}
         prev_roster: Dict[str, Optional[List[str]]] = {uid: None for uid in member_uids}
         pickem_totals: Dict[str, Dict[str, int]] = {
-            uid: {"correct": 0, "total": 0, "tokens_won": 0} for uid in member_uids
+            uid: {"correct": 0, "total": 0, "transfers_won": 0} for uid in member_uids
         }
-        tokens_history: Dict[str, List[Dict[str, str]]] = {uid: [] for uid in member_uids}
+        transfers_won_events: Dict[str, List[str]] = {uid: [] for uid in member_uids}
         receipts_by_event: Dict[str, Dict[str, Dict[str, Any]]] = {}
         pickems_by_event: Dict[str, Dict[str, Any]] = {}
+        mvp_by_event: Dict[str, Optional[Dict[str, Any]]] = {}
+        scored_event_ids: List[str] = []
 
         for ev in ordered_events:
             ev_id = str(ev["event_id"])
             ev_entries = entries_by_event.get(ev_id, {})
-            ev_ca_bans = global_ca_bans | set(ev.get("ca_banned_uids") or ())
             ev_member_uids = [
                 uid for uid in member_uids
                 if _member_joined_before_event(member_joined_at.get(uid), ev.get("lock_at"))
             ]
 
-            # 1. Grade Pick'ems first -> determine league Prize Token winner(s) for THIS event
+            # 1. Grade Pick'ems first -> determine league #1 winner(s) earning +1 Free Transfer
             pickem_summary = grade_event_pickems(
                 ev,
                 ev_entries,
                 member_uids=ev_member_uids,
-                ca_banned_uids=ev_ca_bans,
             )
             pickems_by_event[ev_id] = pickem_summary
 
-            prize_token = pickem_summary["prize_token"]
             winners = set(pickem_summary["winners"])
 
             for uid, p_res in pickem_summary["by_uid"].items():
                 pickem_totals[uid]["correct"] += int(p_res["correct"])
                 pickem_totals[uid]["total"] += int(p_res["total"])
-                if uid in winners and prize_token:
-                    pickem_totals[uid]["tokens_won"] += 1
-                    tokens_history[uid].append({"event_id": ev_id, "token": prize_token})
+                if uid in winners:
+                    pickem_totals[uid]["transfers_won"] += 1
+                    transfers_won_events[uid].append(ev_id)
 
             # 2. Score each league member's entry on THIS event (only members joined before lock)
             ev_receipts: Dict[str, Dict[str, Any]] = {}
+            valid_count = 0
+            mvp_cand: Optional[Dict[str, Any]] = None
+
             for uid in ev_member_uids:
                 ent = ev_entries.get(uid)
                 if ent is None:
                     continue
-
-                # Associated-event instant tokens apply right now to THIS event!
-                inst_token = (
-                    prize_token
-                    if (uid in winners and prize_token in ASSOCIATED_EVENT_TOKENS)
-                    else None
-                )
 
                 receipt = score_manager_event(
                     ent,
@@ -1032,20 +911,37 @@ def compile_split(
                     eligible_ids=eligible_ids,
                     prev_roster_ids=prev_roster[uid],
                     available_free_transfers=free_balance[uid],
-                    awarded_associated_token=inst_token,
-                    ca_banned_uids=ev_ca_bans,
                     budget=budget,
                     extra_transfer_cost=extra_cost,
                     tryouts_bonuses=tryouts_bonuses,
-                    break_bonus_tables=break_tables,
                 )
 
                 if receipt["valid_entry"]:
                     prev_roster[uid] = list(receipt["roster_ids"])
                     free_balance[uid] = int(receipt["transfers"]["remaining_free_transfers"])
+                    valid_count += 1
 
-                # Bankable free_transfer won on this event increments counter AFTER this event's transfers
-                if uid in winners and prize_token == "free_transfer":
+                    # Track Matchday MVP (highest net manager score on this event)
+                    top_st = max(
+                        receipt.get("starters") or [],
+                        key=lambda s: float(s.get("final_points", 0.0)),
+                        default=None,
+                    )
+                    pts_val = float(receipt.get("final_points", 0.0))
+                    if mvp_cand is None or pts_val > mvp_cand["points"] or (
+                        pts_val == mvp_cand["points"] and uid < mvp_cand["uid"]
+                    ):
+                        mvp_cand = {
+                            "uid": uid,
+                            "display_name": _mgr_name(uid),
+                            "points": round(pts_val, 2),
+                            "top_debater_id": top_st["debater_id"] if top_st else None,
+                            "top_debater_name": top_st["display_name"] if top_st else None,
+                            "top_debater_points": top_st["final_points"] if top_st else 0,
+                        }
+
+                # Winning Pick'ems banks +1 Free Transfer AFTER this event's transfers
+                if uid in winners:
                     free_balance[uid] += 1
                     receipt["banked_free_transfer_won"] = True
                 else:
@@ -1054,8 +950,27 @@ def compile_split(
                 ev_receipts[uid] = receipt
 
             receipts_by_event[ev_id] = ev_receipts
+            if valid_count > 0:
+                scored_event_ids.append(ev_id)
+                mvp_by_event[ev_id] = mvp_cand
+            else:
+                mvp_by_event[ev_id] = None
 
-        # 3. Cumulative Split Standings (no H2H)
+        # 3. Cumulative Split Standings (with rank delta vs prior scored event)
+        prev_rank_map: Dict[str, int] = {}
+        if len(scored_event_ids) >= 2:
+            prior_ev_ids = scored_event_ids[:-1]
+            prior_rows = []
+            for uid in member_uids:
+                p_pts = [
+                    float((receipts_by_event.get(eid) or {}).get(uid, {}).get("final_points", 0.0))
+                    for eid in prior_ev_ids
+                ]
+                prior_rows.append((round(sum(p_pts), 2), round(max(p_pts), 2) if p_pts else 0.0, uid))
+            prior_rows.sort(key=lambda r: (-r[0], -r[1], r[2]))
+            for r_idx, (_, _, uid) in enumerate(prior_rows, start=1):
+                prev_rank_map[uid] = r_idx
+
         standings: List[Dict[str, Any]] = []
         for uid in member_uids:
             ev_pts = {
@@ -1072,13 +987,13 @@ def compile_split(
                     "best_event_points": best_ev,
                     "event_points": ev_pts,
                     "free_transfers_remaining": free_balance[uid],
-                    "tokens_history": tokens_history[uid],
-                    "ca_banned": uid in global_ca_bans,
+                    "free_transfers_won_events": transfers_won_events[uid],
                 }
             )
         standings.sort(key=lambda r: (-r["total_points"], -r["best_event_points"], r["uid"]))
         for rank, row in enumerate(standings, start=1):
             row["rank"] = rank
+            row["rank_delta"] = (prev_rank_map[row["uid"]] - rank) if row["uid"] in prev_rank_map else None
 
         # 4. Separate Pick'em Bragging-Rights Leaderboard
         pickem_board: List[Dict[str, Any]] = []
@@ -1092,10 +1007,10 @@ def compile_split(
                     "correct": pt["correct"],
                     "total": pt["total"],
                     "accuracy_pct": acc,
-                    "tokens_won": pt["tokens_won"],
+                    "transfers_won": pt["transfers_won"],
                 }
             )
-        pickem_board.sort(key=lambda r: (-r["correct"], -r["tokens_won"], r["uid"]))
+        pickem_board.sort(key=lambda r: (-r["correct"], -r["transfers_won"], r["uid"]))
         for rank, row in enumerate(pickem_board, start=1):
             row["rank"] = rank
 
@@ -1107,6 +1022,7 @@ def compile_split(
             "pickem_leaderboard": pickem_board,
             "pickems": pickems_by_event,
             "receipts": receipts_by_event,
+            "mvp_by_event": mvp_by_event,
         }
 
     return {
@@ -1127,7 +1043,6 @@ def compile_split(
                 "lock_at": ev.get("lock_at"),
                 "unlock_at": ev.get("unlock_at"),
                 "weight": float(ev.get("weight", 1.0)),
-                "prize_token": ev.get("prize_token"),
             }
             for ev in ordered_events
         ],

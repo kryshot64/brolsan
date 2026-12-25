@@ -33,11 +33,6 @@ on:
         type: string
         required: false
         default: ''
-      break_bonuses:
-        description: 'EuroSDC/WSDC only: slug=tier pairs, comma-separated (e.g. petr-kosicka=octos)'
-        type: string
-        required: false
-        default: ''
       switch_active_split:
         description: 'Optional: switch active split after resolving'
         type: choice
@@ -89,7 +84,6 @@ jobs:
           IN_NT: ${{ inputs.tryouts_nt }}
           IN_BACKUPS: ${{ inputs.tryouts_backups }}
           IN_ATTENDEES: ${{ inputs.tryouts_attendees }}
-          IN_BREAKS: ${{ inputs.break_bonuses }}
           IN_SWITCH_SPLIT: ${{ inputs.switch_active_split }}
           IN_DRY_RUN: ${{ inputs.dry_run }}
         run: |
@@ -136,22 +130,6 @@ jobs:
               if att:
                   tr_payload["attendees"] = att
               actions_done.append(apply_admin_action("set-tryouts", tr_payload, dry_run=dry))
-
-          br_raw = os.environ.get("IN_BREAKS", "").strip()
-          if br_raw:
-              breaks = {}
-              for item in br_raw.split(","):
-                  item = item.strip()
-                  if not item:
-                      continue
-                  if "=" not in item:
-                      raise SystemExit(f"ERROR: Invalid break_bonuses item {item!r}; expected slug=tier")
-                  slug, tier = item.split("=", 1)
-                  breaks[slug.strip()] = tier.strip()
-              if breaks:
-                  actions_done.append(
-                      apply_admin_action("set-break-bonuses", {"event_id": ev_id, "break_bonuses": breaks}, dry_run=dry)
-                  )
 
           sw = os.environ.get("IN_SWITCH_SPLIT", "keep").strip()
           if sw in ("winter", "summer"):
