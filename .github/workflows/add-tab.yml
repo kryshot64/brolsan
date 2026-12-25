@@ -35,6 +35,11 @@ on:
         type: string
         required: false
         default: ''
+      fantasy_event_id:
+        description: "Optional Fantasy event_id to bind (or 'latest' for most recently locked event of this format)"
+        type: string
+        required: false
+        default: ''
       dry_run:
         description: 'Dry run (probe, validate & print summary without committing or deploying)'
         type: boolean
@@ -47,7 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
-      group: update-data
+      group: data-and-fantasy
       cancel-in-progress: false
       queue: max
     permissions:
@@ -136,6 +141,27 @@ jobs:
           set -euo pipefail
           python -m scraper.run --incremental --greybox-motions-only --summary-json /tmp/run_summary.json
 
+      - name: Link tab to Fantasy event (optional)
+        if: inputs.dry_run != true && inputs.fantasy_event_id != ''
+        env:
+          INPUT_FANTASY_EVENT_ID: ${{ inputs.fantasy_event_id }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from scraper.fantasy_admin import apply_admin_action
+
+          tab_summary = json.loads(Path("/tmp/add_tab_summary.json").read_text(encoding="utf-8"))
+          t_name = tab_summary.get("tournament_name")
+          fmt = tab_summary.get("format")
+          ev_id = os.environ["INPUT_FANTASY_EVENT_ID"].strip()
+          res = apply_admin_action(
+              "link-tournament",
+              {"event_id": ev_id, "tournament_name": t_name, "format": fmt},
+          )
+          print(json.dumps(res, indent=2, ensure_ascii=False))
+          PY
+
       - name: Verify CNAME and JSON integrity
         run: |
           set -euo pipefail
@@ -146,6 +172,7 @@ jobs:
         id: commit_step
         env:
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_FANTASY_EVENT_ID: ${{ inputs.fantasy_event_id }}
         run: |
           set -euo pipefail
           if [ "${INPUT_DRY_RUN}" = "true" ]; then
@@ -156,8 +183,11 @@ jobs:
           fi
 
           git add scraper/sources.json data/debaters.json data/motion_tags.json data/speeches.json scraper/archive_snapshot.json.gz
+          if [ -n "${INPUT_FANTASY_EVENT_ID:-}" ]; then
+            git add scraper/fantasy_season.json
+          fi
 
-          # Verify ONLY the 5 expected source/data/archive files are staged
+          # Verify ONLY expected source/data/archive/fantasy files are staged
           STAGED=$(git diff --staged --name-only)
           if [ -z "$STAGED" ]; then
             echo "data_changed=false" >> "$GITHUB_OUTPUT"
@@ -168,7 +198,7 @@ jobs:
 
           while IFS= read -r path; do
             case "$path" in
-              scraper/sources.json|data/debaters.json|data/motion_tags.json|data/speeches.json|scraper/archive_snapshot.json.gz) ;;
+              scraper/sources.json|data/debaters.json|data/motion_tags.json|data/speeches.json|scraper/archive_snapshot.json.gz|scraper/fantasy_season.json) ;;
               *)
                 echo "::error::Refusing to commit unexpected staged file: $path"
                 exit 1
@@ -184,6 +214,19 @@ jobs:
           echo "data_changed=true" >> "$GITHUB_OUTPUT"
           echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "commit_status=Committed and pushed to main" >> "$GITHUB_OUTPUT"
+
+      - name: Sync Fantasy event link to Firestore (events only; compile via Resolve workflow)
+        if: inputs.dry_run != true && inputs.fantasy_event_id != ''
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT_JSON:-}" ]; then
+            echo "FIREBASE_SERVICE_ACCOUNT_JSON not configured; skipping live Fantasy sync."
+            exit 0
+          fi
+          pip install -r scraper/requirements-fantasy.txt
+          python -m scraper.fantasy_sync --sync-events-only --summary-json /tmp/fantasy_sync_summary.json
 
       - name: Write job summary
         if: always()

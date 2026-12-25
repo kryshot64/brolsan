@@ -7,9 +7,11 @@
 
 import {
   DEFAULT_BUDGET,
+  hasGoldStar,
   validateRoster,
 } from "./pricing.js";
 import {
+  buildInviteLink,
   clear,
   copyTextWithFallback,
   el,
@@ -19,6 +21,7 @@ import {
   friendlyEventWeight,
   friendlySplitLabel,
   parseEventLockDate,
+  parseEventUnlockDate,
   renderShieldSocketCavity,
   renderShieldToken,
   svgIcon,
@@ -48,8 +51,11 @@ export function renderCurrentTournamentBanner(
   {
     splitId = "winter",
     event = null,
+    events = [],
+    selectedEventId = null,
     locked = false,
     league = undefined, // undefined hides league pill (Test Mode); null = not enrolled yet; obj = enrolled 1 league
+    onSelectEvent,
     onManageLeague,
   }
 ) {
@@ -81,26 +87,52 @@ export function renderCurrentTournamentBanner(
   }
   left.appendChild(badges);
 
-  left.appendChild(
+  const titleRow = el("div", "f-event-hero-title-row");
+  titleRow.appendChild(
     el(
       "h1",
       "f-event-hero-title",
       event ? friendlyEventLabel(event) : "Next Tournament Coming Soon"
     )
   );
+  if (Array.isArray(events) && events.length >= 2 && onSelectEvent) {
+    const evSel = el("select", "f-select f-hero-ev-select");
+    evSel.setAttribute("aria-label", "Switch tournament");
+    events.forEach((evItem) => {
+      const ldt = parseEventLockDate(evItem);
+      const isLck = ldt ? Date.now() >= ldt.getTime() : false;
+      const opt = el(
+        "option",
+        "",
+        `${friendlyEventLabel(evItem)} (${isLck ? "Locked" : "Open"})`
+      );
+      opt.value = evItem.event_id;
+      evSel.appendChild(opt);
+    });
+    evSel.value = selectedEventId || (event && event.event_id) || "";
+    evSel.addEventListener("change", (e) => {
+      sfx.pick();
+      onSelectEvent(e.target.value);
+    });
+    titleRow.appendChild(evSel);
+  }
+  left.appendChild(titleRow);
 
   const lockDt = event ? parseEventLockDate(event) : null;
+  const unlockDt = event ? parseEventUnlockDate(event) : null;
   left.appendChild(
     el(
       "p",
       "f-event-hero-sub mono",
       !event
-        ? "Draft your 5-debater squad under 100.0M now — the next tournament locks automatically once announced."
+        ? "Draft your 5-debater squad now — confirm entry once the next tournament is announced."
         : locked
-          ? `Lineup frozen for tournament weekend (${formatShortDate(lockDt)})`
+          ? unlockDt && Date.now() < unlockDt.getTime()
+            ? `Locked for tournament weekend · Unlocks ${formatShortDate(unlockDt)}`
+            : `Lineup frozen (${formatShortDate(lockDt)})`
           : lockDt
-            ? `Lineup open · Locks ${formatShortDate(lockDt)} (server clock)`
-            : "Lineup open · Free reshuffles until lock"
+            ? `Open · Locks ${formatShortDate(lockDt)}`
+            : "Open · Free reshuffles until lock"
     )
   );
   banner.appendChild(left);
@@ -116,14 +148,14 @@ export function renderCurrentTournamentBanner(
 
       const copyBtn = el("button", "f-code-pill mono");
       copyBtn.type = "button";
-      copyBtn.title = "Copy 6-character invite code";
+      copyBtn.title = "Copy shareable invite link";
       copyBtn.appendChild(svgIcon("copy", 12));
       const codeTxt = el("span", "", league.invite_code);
       copyBtn.appendChild(codeTxt);
       copyBtn.addEventListener("click", async () => {
-        if (await copyTextWithFallback(league.invite_code)) {
+        if (await copyTextWithFallback(buildInviteLink(league.invite_code))) {
           sfx.pick();
-          codeTxt.textContent = "Copied!";
+          codeTxt.textContent = "Link Copied!";
           window.setTimeout(() => {
             codeTxt.textContent = league.invite_code;
           }, 1400);
@@ -158,10 +190,15 @@ export function renderPitchView(
     debatersById,
     freeTransfers = 1,
     activeTargetSlot = null,
+    activeActionSlot = null,
     showOpenMarketBtn = false,
+    enableDrag = true,
     dragScopeRoot = null,
     onSelectSlot,
+    onToggleActionSlot,
     onRemoveSlot,
+    onMakeCaptain,
+    onPromoteSub,
     onSwapSubsOrder,
     onDropOnSocket,
     onCanDropOnSocket,
@@ -239,7 +276,9 @@ export function renderPitchView(
       "f-pitch-hint",
       locked
         ? "Lineup frozen until tournament ends."
-        : "Click a debater to Swap · Drag shields to reorder · Drag to either side to Sell"
+        : enableDrag
+          ? "Click any shield for Swap / Remove / Captain · Drag to reorder or edge-remove"
+          : "Tap any shield for Swap, Remove, Captain, or Move to Starter"
     )
   );
   pitchHeader.appendChild(pitchTitleWrap);
@@ -258,6 +297,12 @@ export function renderPitchView(
     const deb = debId ? debatersById.get(debId) : null;
     const isTargeted =
       activeTargetSlot && activeTargetSlot.group === group && activeTargetSlot.idx === idx;
+    const hasActionRail =
+      Boolean(deb) &&
+      !locked &&
+      activeActionSlot &&
+      activeActionSlot.group === group &&
+      activeActionSlot.idx === idx;
     const roleName =
       group === "starter"
         ? isCaptainSlot
@@ -269,7 +314,7 @@ export function renderPitchView(
 
     const card = el(
       "div",
-      `f-socket-card role-${isCaptainSlot ? "captain" : group}${deb ? " is-occupied" : " is-empty"}${isTargeted ? " is-targeted" : ""}`
+      `f-socket-card role-${isCaptainSlot ? "captain" : group}${deb ? " is-occupied" : " is-empty"}${isTargeted ? " is-targeted" : ""}${hasActionRail ? " has-action-rail" : ""}`
     );
     card.dataset.shieldSocket = `${group}:${idx}`;
     card.dataset.slotGroup = group;
@@ -315,12 +360,13 @@ export function renderPitchView(
     well.appendChild(renderShieldSocketCavity({ role: group, isCaptain: isCaptainSlot }));
 
     if (deb) {
+      const canDragHere = !locked && enableDrag;
       const token = renderShieldToken(deb, {
         size: isCaptainSlot ? "lg" : "md",
         isCaptain: isCaptainSlot,
-        interactive: !locked,
+        interactive: canDragHere,
       });
-      if (!locked) {
+      if (canDragHere) {
         attachShieldHoverTilt(token);
         attachShieldDrag(token, {
           debater: deb,
@@ -340,7 +386,61 @@ export function renderPitchView(
     }
     card.appendChild(well);
 
-    // Strictly Shield + Name ONLY (zero format pills, zero tier text, zero Swap/Sell buttons!)
+    // Left-side pop-out action rail when an occupied roster shield is clicked
+    // Captain: 2 buttons (Swap, Remove)
+    // Starter: 3 buttons (Swap, Remove, Make Captain)
+    // Bench Sub: 3 buttons (Swap, Remove, Move to Starter)
+    if (hasActionRail && deb) {
+      const rail = el("div", "f-slot-action-rail");
+      rail.setAttribute("role", "menu");
+      rail.setAttribute("aria-label", `Actions for ${deb.display_name}`);
+
+      const addRailBtn = (label, iconName, cls, onClick, { disabled = false, title = "" } = {}) => {
+        const b = el("button", `f-rail-btn ${cls}`);
+        b.type = "button";
+        b.disabled = disabled;
+        if (title) b.title = title;
+        b.appendChild(svgIcon(iconName, 13));
+        b.appendChild(el("span", "", label));
+        b.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          if (!disabled && onClick) onClick();
+        });
+        rail.appendChild(b);
+      };
+
+      addRailBtn("Swap", "swap", "is-swap", () => {
+        sfx.pick();
+        if (onSelectSlot) onSelectSlot({ group, idx, isCaptain: isCaptainSlot });
+      });
+
+      addRailBtn("Remove", "close", "is-remove", () => {
+        if (onRemoveSlot) onRemoveSlot(group, idx);
+      });
+
+      if (!isCaptainSlot && group === "starter") {
+        const starred = hasGoldStar(deb);
+        addRailBtn(
+          starred ? "WSDC ★" : "Captain",
+          "crown",
+          "is-captain",
+          () => {
+            if (onMakeCaptain) onMakeCaptain(deb.id);
+          },
+          {
+            disabled: starred,
+            title: starred ? "WSDC-starred debaters cannot be Captain" : "Make 2× Captain",
+          }
+        );
+      } else if (group === "sub") {
+        addRailBtn("To Starter", "arrowUp", "is-promote", () => {
+          if (onPromoteSub) onPromoteSub(idx);
+        });
+      }
+
+      card.appendChild(rail);
+    }
+
     if (!deb) {
       const emptyInfo = el("div", "f-socket-empty-copy");
       emptyInfo.appendChild(
@@ -381,18 +481,23 @@ export function renderPitchView(
         card.classList.add("is-clickable");
         card.setAttribute("role", "button");
         card.tabIndex = 0;
-        card.title = "Click to swap · Drag to reorder or sell";
-        const triggerSwap = () => {
+        card.title = enableDrag ? "Click for actions · Drag to reorder" : "Tap for Swap, Remove, or role change";
+        const triggerActions = (ev) => {
+          ev.stopPropagation();
           const endedAt = Number(card.dataset.dragEndedAt || 0);
           if (endedAt && Date.now() - endedAt < 250) return;
           sfx.pick();
-          if (onSelectSlot) onSelectSlot({ group, idx, isCaptain: isCaptainSlot });
+          if (onToggleActionSlot) {
+            onToggleActionSlot({ group, idx, isCaptain: isCaptainSlot });
+          } else if (onSelectSlot) {
+            onSelectSlot({ group, idx, isCaptain: isCaptainSlot });
+          }
         };
-        card.addEventListener("click", triggerSwap);
+        card.addEventListener("click", triggerActions);
         card.addEventListener("keydown", (ev) => {
           if (ev.key === "Enter" || ev.key === " ") {
             ev.preventDefault();
-            triggerSwap();
+            triggerActions(ev);
           }
         });
       }
@@ -492,7 +597,8 @@ export function renderStickySaveBar(
   }
 ) {
   if (!barEl) return;
-  if (!visible) {
+  // Hide completely when clean/saved so zero screen height is wasted on phones!
+  if (!visible || isSavedClean) {
     barEl.classList.add("hidden");
     barEl.classList.remove("is-incomplete", "is-saved");
     clear(barEl);
@@ -502,65 +608,43 @@ export function renderStickySaveBar(
   barEl.classList.remove("hidden");
   const isIncomplete = filledCount < 5 || !rosterValid;
   barEl.classList.toggle("is-incomplete", isIncomplete);
-  barEl.classList.toggle("is-saved", !isIncomplete && isSavedClean);
+  barEl.classList.remove("is-saved");
   clear(barEl);
 
   const inner = el("div", "f-savebar-inner");
 
   const left = el("div", "f-savebar-info");
   left.appendChild(
-    el(
-      "span",
-      `f-savebar-dot${isIncomplete ? " is-muted" : isSavedClean ? " is-saved" : " is-green"}`
-    )
+    el("span", `f-savebar-dot${isIncomplete ? " is-muted" : " is-green"}`)
   );
 
   const summary = el("div", "f-savebar-copy");
-  let titleText = "Your 5-debater squad is ready to lock in";
+  let titleText = isDraftOnly ? "Draft ready (not entered yet)" : "Unsaved lineup changes";
   if (filledCount < 5) {
     const need = 5 - filledCount;
-    titleText = `Draft ${need} more debater${need === 1 ? "" : "s"} to save your lineup (${filledCount}/5)`;
+    titleText = `Draft ${need} more (${filledCount}/5)`;
   } else if (!rosterValid && rosterError) {
     titleText = rosterError;
-  } else if (isSavedClean) {
-    titleText = isDraftOnly
-      ? "Lineup saved to your profile — ready for the next tournament"
-      : "Lineup saved for this tournament";
   } else if (paidSwaps > 0) {
-    titleText = `Squad ready · ${transferCount} swaps (−${estPenalty} pts penalty)`;
+    titleText = `${transferCount} swaps (−${estPenalty} pts)`;
   }
   summary.appendChild(el("div", "f-savebar-title", titleText));
-
-  const confirmCopy = isDraftOnly
-    ? "Saves your 5-debater lineup now — it will load automatically when the next tournament is scheduled."
-    : "Remember: you only get 1 Free Transfer per split — extra transfers cost −8 pts each (or earn extra Free Transfers through Pick'ems).";
-  summary.appendChild(
-    el("div", `f-savebar-sub${paidSwaps > 0 ? " tone-warn" : ""}`, confirmCopy)
-  );
   left.appendChild(summary);
   inner.appendChild(left);
 
   const actions = el("div", "f-savebar-actions");
   if (onDiscard) {
-    const discardBtn = el("button", "f-btn f-btn-ghost", "Discard");
+    const discardBtn = el("button", "f-btn f-btn-ghost f-savebar-discard", "Discard");
     discardBtn.type = "button";
     discardBtn.disabled = saving;
     discardBtn.addEventListener("click", () => onDiscard());
     actions.appendChild(discardBtn);
   }
 
-  const saveLabel = saving
-    ? "SAVING…"
-    : isSavedClean
-      ? "LINEUP SAVED"
-      : "SAVE LINEUP";
-  const saveBtn = el(
-    "button",
-    `f-btn ${isSavedClean ? "f-btn-save-done" : "f-btn-save-green"}`,
-    saveLabel
-  );
+  const saveLabel = saving ? "SAVING…" : isDraftOnly ? "SAVE DRAFT" : "SAVE";
+  const saveBtn = el("button", "f-btn f-btn-save-green", saveLabel);
   saveBtn.type = "button";
-  saveBtn.disabled = saving || !rosterValid || isSavedClean;
+  saveBtn.disabled = saving || !rosterValid;
   saveBtn.addEventListener("click", () => onSaveClick && onSaveClick());
   actions.appendChild(saveBtn);
 
@@ -653,7 +737,7 @@ export function renderNonCaModal(
     el(
       "span",
       "",
-      "Judges may play normally — if you judge any debater on your roster, DM the commissioner afterward so that round is fairly neutralized."
+      "Reminder: you get 1 Free Transfer per split (−8 pts per extra swap; earn more via Pick'ems). Reordering your 5 debaters is always free."
     )
   );
   attestBox.appendChild(attestCopy);

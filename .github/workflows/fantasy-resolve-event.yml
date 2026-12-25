@@ -1,0 +1,270 @@
+name: "Fantasy: Resolve & Grade Tournament (Form)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      event_id:
+        description: "Target event_id (or 'latest' for the most recently locked tournament)"
+        type: string
+        required: true
+        default: latest
+      tournament_name:
+        description: 'Optional exact scraped Greybox/Tabbycat name (blank = keep / auto-match weekend)'
+        type: string
+        required: false
+        default: ''
+      pickem_answers:
+        description: 'Optional Pick-em answers as q1=Answer A | q2=Yes | q3=No'
+        type: string
+        required: false
+        default: ''
+      tryouts_nt:
+        description: 'Tryouts only: comma-separated debater slugs for +20 NT'
+        type: string
+        required: false
+        default: ''
+      tryouts_backups:
+        description: 'Tryouts only: comma-separated debater slugs for +10 EuroSDC Backup'
+        type: string
+        required: false
+        default: ''
+      tryouts_attendees:
+        description: 'Tryouts only: comma-separated debater slugs for +5 Attendee'
+        type: string
+        required: false
+        default: ''
+      break_bonuses:
+        description: 'EuroSDC/WSDC only: slug=tier pairs, comma-separated (e.g. petr-kosicka=octos)'
+        type: string
+        required: false
+        default: ''
+      switch_active_split:
+        description: 'Optional: switch active split after resolving'
+        type: choice
+        required: false
+        default: keep
+        options:
+          - keep
+          - winter
+          - summer
+      dry_run:
+        description: 'Dry run (uncheck to commit & publish live scores to Firestore)'
+        type: boolean
+        required: false
+        default: true
+
+jobs:
+  resolve_event:
+    name: Resolve, Grade & Compile Tournament
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: data-and-fantasy
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+          cache-dependency-path: |
+            requirements.txt
+            scraper/requirements-fantasy.txt
+
+      - name: Install dependencies
+        run: >-
+          python -m pip install --upgrade pip &&
+          pip install -r requirements.txt -r scraper/requirements-fantasy.txt
+
+      - name: Apply post-tournament updates to scraper/fantasy_season.json
+        env:
+          IN_EVENT_ID: ${{ inputs.event_id }}
+          IN_TOURN_NAME: ${{ inputs.tournament_name }}
+          IN_PICKEMS: ${{ inputs.pickem_answers }}
+          IN_NT: ${{ inputs.tryouts_nt }}
+          IN_BACKUPS: ${{ inputs.tryouts_backups }}
+          IN_ATTENDEES: ${{ inputs.tryouts_attendees }}
+          IN_BREAKS: ${{ inputs.break_bonuses }}
+          IN_SWITCH_SPLIT: ${{ inputs.switch_active_split }}
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from scraper.fantasy_admin import apply_admin_action
+
+          ev_id = os.environ["IN_EVENT_ID"].strip() or "latest"
+          dry = os.environ.get("IN_DRY_RUN", "true") == "true"
+          actions_done = []
+
+          t_name = os.environ.get("IN_TOURN_NAME", "").strip()
+          if t_name:
+              actions_done.append(
+                  apply_admin_action("link-tournament", {"event_id": ev_id, "tournament_name": t_name}, dry_run=dry)
+              )
+
+          pk_raw = os.environ.get("IN_PICKEMS", "").strip()
+          if pk_raw:
+              answers = {}
+              for part in pk_raw.split("|"):
+                  part = part.strip()
+                  if not part:
+                      continue
+                  if "=" not in part:
+                      raise SystemExit(f"ERROR: Invalid pickem_answers chunk {part!r}; expected q1=Option")
+                  k, v = part.split("=", 1)
+                  answers[k.strip()] = v.strip()
+              if answers:
+                  actions_done.append(
+                      apply_admin_action("grade-pickems", {"event_id": ev_id, "answers": answers}, dry_run=dry)
+                  )
+
+          nt = [s.strip() for s in os.environ.get("IN_NT", "").split(",") if s.strip()]
+          bk = [s.strip() for s in os.environ.get("IN_BACKUPS", "").split(",") if s.strip()]
+          att = [s.strip() for s in os.environ.get("IN_ATTENDEES", "").split(",") if s.strip()]
+          if nt or bk or att:
+              tr_payload = {"event_id": ev_id}
+              if nt:
+                  tr_payload["nt_selected"] = nt
+              if bk:
+                  tr_payload["eurosdc_backups"] = bk
+              if att:
+                  tr_payload["attendees"] = att
+              actions_done.append(apply_admin_action("set-tryouts", tr_payload, dry_run=dry))
+
+          br_raw = os.environ.get("IN_BREAKS", "").strip()
+          if br_raw:
+              breaks = {}
+              for item in br_raw.split(","):
+                  item = item.strip()
+                  if not item:
+                      continue
+                  if "=" not in item:
+                      raise SystemExit(f"ERROR: Invalid break_bonuses item {item!r}; expected slug=tier")
+                  slug, tier = item.split("=", 1)
+                  breaks[slug.strip()] = tier.strip()
+              if breaks:
+                  actions_done.append(
+                      apply_admin_action("set-break-bonuses", {"event_id": ev_id, "break_bonuses": breaks}, dry_run=dry)
+                  )
+
+          sw = os.environ.get("IN_SWITCH_SPLIT", "keep").strip()
+          if sw in ("winter", "summer"):
+              actions_done.append(apply_admin_action("set-active-split", {"split": sw}, dry_run=dry))
+
+          Path("/tmp/resolve_actions.json").write_text(
+              json.dumps(actions_done, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(actions_done, indent=2, ensure_ascii=False))
+          PY
+
+      - name: Persist unambiguous weekend auto-matches before commit
+        env:
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from scraper.fantasy_sync import resolve_event_tournament_matches
+
+          season_path = Path("scraper/fantasy_season.json")
+          season_cfg = json.loads(season_path.read_text(encoding="utf-8"))
+          speeches_data = json.loads(Path("data/speeches.json").read_text(encoding="utf-8"))
+          splits_cfg = season_cfg.get("splits") or {}
+          active = [sid for sid, cfg in splits_cfg.items() if cfg.get("active")]
+          selected = active if active else sorted(splits_cfg.keys())
+
+          resolved, auto_matched, _ = resolve_event_tournament_matches(
+              season_cfg, speeches_data, selected_splits=selected
+          )
+          dry = os.environ.get("IN_DRY_RUN", "true") == "true"
+          if not dry and auto_matched:
+              tmp = season_path.with_suffix(".json.tmp")
+              tmp.write_text(json.dumps(resolved, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+              tmp.replace(season_path)
+          print(json.dumps({"auto_matched": auto_matched}, indent=2, ensure_ascii=False))
+          PY
+
+      - name: Verify CNAME & run Fantasy tests
+        run: |
+          set -euo pipefail
+          git diff --exit-code -- CNAME
+          pytest scraper/tests/test_fantasy_mechanics.py scraper/tests/test_fantasy_admin_sync.py -q
+
+      - name: Commit updated fantasy_season.json (before Firestore sync)
+        env:
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ "${IN_DRY_RUN}" = "true" ]; then
+            echo "Dry run: skipping commit."
+            exit 0
+          fi
+          git add scraper/fantasy_season.json
+          STAGED=$(git diff --staged --name-only)
+          if [ -z "$STAGED" ]; then
+            echo "No changes to scraper/fantasy_season.json."
+            exit 0
+          fi
+          if [ "$STAGED" != "scraper/fantasy_season.json" ]; then
+            echo "::error::Unexpected staged files: $STAGED"
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(fantasy): resolve & grade tournament"
+          git push
+
+      - name: Sync & compile standings to Firestore
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT_JSON:-}" ]; then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT_JSON secret is missing."
+            exit 1
+          fi
+          ARGS=(--persist-auto-matches --summary-json /tmp/sync_summary.json)
+          if [ "${IN_DRY_RUN}" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          python -m scraper.fantasy_sync "${ARGS[@]}"
+
+      - name: Write job summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          lines = ["## Fantasy Resolve & Compile Summary", ""]
+          sp = Path("/tmp/sync_summary.json")
+          if sp.is_file():
+              res = json.loads(sp.read_text(encoding="utf-8"))
+              lines.append(f"- **Dry run:** `{res.get('dry_run')}`")
+              lines.append(f"- **Synced events:** `{res.get('synced_events')}`")
+              lines.append(f"- **Compiled splits:** `{res.get('compiled')}`")
+              if res.get("auto_matched"):
+                  lines.append("")
+                  lines.append("### Auto-Matched Weekend Tournaments")
+                  for m in res["auto_matched"]:
+                      lines.append(f"- `{m['event_id']}` → **{m['matched_name']}** ({m['format']}, window `{m['window']}`)")
+              if res.get("unmatched_warnings"):
+                  lines.append("")
+                  lines.append("### ⚠️ Unmatched Locked Events (Copy-Paste Name into `tournament_name`)")
+                  for w in res["unmatched_warnings"]:
+                      lines.append(f"- **`{w['event_id']}`** ({w['format']}, locked `{w['lock_at_prague']}`): configured `{w['configured_tournament_name']}`")
+                      if w.get("weekend_candidates"):
+                          lines.append(f"  - Weekend candidates: {w['weekend_candidates']}")
+                      lines.append(f"  - Recent scraped {w['format']} names: {w['recent_scraped_tournaments']}")
+          gh = os.environ.get("GITHUB_STEP_SUMMARY")
+          if gh:
+              with open(gh, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(lines) + "\n")
+          PY

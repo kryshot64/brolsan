@@ -1,18 +1,17 @@
-"""Pure-Python Fantasy Debate v4.0 scoring, Pick'ems, Prize Tokens, and COI engine.
+"""Pure-Python Fantasy Debate v4.0 scoring, Pick'ems, and Prize Tokens engine.
 
 Zero live network calls. Operates strictly on static JSON datasets (`data/debaters.json`,
-`data/speeches.json`, optional `scraper/archive_snapshot.json.gz`), `fantasy_season.json`,
-and Firestore entry/league/manager records.
+`data/speeches.json`), `fantasy_season.json`, and Firestore entry/league/manager records.
 """
 
 from __future__ import annotations
 
-import itertools
 import math
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any, Collection, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
+from scraper.fantasy_net import parse_utc_timestamp
 from scraper.fantasy_pricing import (
     DEFAULT_BUDGET,
     EXTRA_TRANSFER_COST,
@@ -44,24 +43,16 @@ SP_IS_REPLY: int = 13
 
 APPEARANCE_MIN_ROUNDS: int = 2
 APPEARANCE_POINTS: int = 2
-IMBALANCED_WIN_P_THRESHOLD: float = 0.05
 BP_FIRST_POINTS: float = 1.5
 BP_SECOND_POINTS: float = 0.75
 WSDC_REPLY_WEIGHT: float = 0.5
-GIANT_KILLER_TOP_N: int = 4
 
-# Prize Tokens won via Pick'ems:
-# - ASSOCIATED_EVENT_TOKENS apply automatically to the tournament in which they were earned.
-# - "free_transfer" increments the manager's banked free_transfers counter by +1 (use whenever).
-ASSOCIATED_EVENT_TOKENS: Tuple[str, ...] = (
-    "triple_captain",
-    "autopilot",
-    "bench_boost",
-    "double_bonus",
-    "star_captain",
-)
+# Pick'em Prize Token:
+# - "free_transfer" is the sole Prize Token reward for winning Pick'ems
+#   (increments the manager's banked free_transfers counter by +1, plus bragging rights).
+ASSOCIATED_EVENT_TOKENS: Tuple[str, ...] = ()
 BANKABLE_TOKENS: Tuple[str, ...] = ("free_transfer",)
-VALID_PRIZE_TOKENS: Tuple[str, ...] = ASSOCIATED_EVENT_TOKENS + BANKABLE_TOKENS
+VALID_PRIZE_TOKENS: Tuple[str, ...] = BANKABLE_TOKENS
 
 DEFAULT_TRYOUTS_BONUSES: Dict[str, int] = {
     "nt_selected": 20,
@@ -294,258 +285,8 @@ def compute_event_tournament_metrics(
     return metrics
 
 
-def _compute_per_round_z_lookup(
-    event_speeches_by_debater: Mapping[str, Sequence[Sequence[Any]]],
-) -> Dict[str, Dict[Tuple[Optional[str], Optional[str]], float]]:
-    """Compute per-speech tournament-normalized z-scores for COI round-level neutralization."""
-    sub_scores: List[float] = []
-    rep_scores: List[float] = []
-    for rows in event_speeches_by_debater.values():
-        for r in rows:
-            if r[SP_SCORE] is None:
-                continue
-            if r[SP_IS_REPLY]:
-                rep_scores.append(float(r[SP_SCORE]))
-            else:
-                sub_scores.append(float(r[SP_SCORE]))
-
-    sub_mean, sub_std = _compute_mean_std(sub_scores)
-    rep_mean, rep_std = _compute_mean_std(rep_scores)
-
-    out: Dict[str, Dict[Tuple[Optional[str], Optional[str]], float]] = {}
-    for slug, rows in event_speeches_by_debater.items():
-        by_key: Dict[Tuple[Optional[str], Optional[str]], List[Tuple[float, float]]] = defaultdict(list)
-        for r in rows:
-            if r[SP_SCORE] is None:
-                continue
-            is_rep = bool(r[SP_IS_REPLY])
-            if is_rep:
-                z = (float(r[SP_SCORE]) - rep_mean) / rep_std if rep_std > 0.0 else 0.0
-                w = WSDC_REPLY_WEIGHT
-            else:
-                z = (float(r[SP_SCORE]) - sub_mean) / sub_std if sub_std > 0.0 else 0.0
-                w = 1.0
-            rk = (
-                str(r[SP_ROUND_LABEL]) if r[SP_ROUND_LABEL] is not None else None,
-                str(r[SP_ROOM_ID]) if r[SP_ROOM_ID] else None,
-            )
-            by_key[rk].append((z, w))
-        out[slug] = {
-            rk: sum(z * w for z, w in items) / sum(w for _, w in items)
-            for rk, items in by_key.items()
-            if items
-        }
-    return out
-
-
-# ---------------------------------------------------------------------------
-# Top-4 Team Reconstruction for Giant Killer (+1 / defeating a Top 4 team)
-# ---------------------------------------------------------------------------
-
-
-def build_top4_teams_index(
-    rounds_by_debater: Mapping[str, Sequence[EventRound]],
-    *,
-    event_format: str,
-    archive_tournament: Optional[Mapping[str, Any]] = None,
-    top_n: int = GIANT_KILLER_TOP_N,
-) -> Dict[str, Any]:
-    """Reconstruct tournament teams and identify the Top 4 finishing teams for Giant Killer.
-
-    Uses full-field `archive_tournament` when available (preventing greybox_only pruning from
-    hiding international Top 4 teams), falling back cleanly to `rounds_by_debater` connected
-    `(room_id, side)` teammate clusters.
-    Returns:
-      - `top4_teams`: set of team_ids in the Top 4
-      - `room_side_team`: {(room_id, side_lower): team_id}
-      - `top4_rooms_by_side`: {room_id: {side_lower: bool_is_top4}}
-    """
-    # Build unified observation rows: (speaker_key, room_id, side_lower, result, score, explicit_team)
-    obs: List[Tuple[str, str, str, Optional[float], float, Optional[str]]] = []
-
-    if archive_tournament and isinstance(archive_tournament, Mapping):
-        sp_team_map: Dict[str, str] = {}
-        for r in archive_tournament.get("results") or ():
-            name = str(r.get("n") or "")
-            sid = str(r.get("sid") or name)
-            cl = str(r.get("cl") or "").strip()
-            if cl:
-                sp_team_map[sid] = cl
-                if name:
-                    sp_team_map[name] = cl
-
-        for sp in archive_tournament.get("speeches") or ():
-            rm = str(sp.get("rm") or "")
-            sd = str(sp.get("sd") or "").lower()
-            if not rm or not sd or sp.get("rep"):
-                continue
-            sid = str(sp.get("sid") or sp.get("n") or "")
-            res = float(sp["res"]) if sp.get("res") is not None else None
-            sc = float(sp.get("sc") or 0.0)
-            # Only use explicit club/team for Tabbycat (on Greybox multiple teams share a club name)
-            explicit_team = sp_team_map.get(sid) if not rm.startswith("gb:") else None
-            obs.append((sid, rm, sd, res, sc, explicit_team))
-
-    if not obs:
-        for slug, rnds in rounds_by_debater.items():
-            for rnd in rnds:
-                if not rnd.room_id or not rnd.side:
-                    continue
-                obs.append(
-                    (
-                        slug,
-                        rnd.room_id,
-                        rnd.side.lower(),
-                        rnd.result,
-                        float(rnd.score or 0.0),
-                        None,
-                    )
-                )
-
-    if not obs:
-        return {"top4_teams": set(), "room_side_team": {}, "top4_rooms_by_side": {}}
-
-    # Union-Find to cluster teammates sharing (room_id, side) or identical Tabbycat team names
-    parent: Dict[str, str] = {}
-
-    def find(x: str) -> str:
-        while parent.get(x, x) != x:
-            parent[x] = parent.get(parent[x], parent[x])
-            x = parent[x]
-        return x
-
-    def union(a: str, b: str) -> None:
-        ra, rb = find(a), find(b)
-        if ra != rb:
-            if ra < rb:
-                parent[rb] = ra
-            else:
-                parent[ra] = rb
-
-    room_side_speakers: Dict[Tuple[str, str], List[str]] = defaultdict(list)
-    explicit_team_speakers: Dict[str, List[str]] = defaultdict(list)
-
-    for sp_key, rm, sd, _res, _sc, exp_team in obs:
-        parent.setdefault(sp_key, sp_key)
-        room_side_speakers[(rm, sd)].append(sp_key)
-        if exp_team:
-            explicit_team_speakers[exp_team].append(sp_key)
-
-    for members in room_side_speakers.values():
-        for m in members[1:]:
-            union(members[0], m)
-    for members in explicit_team_speakers.values():
-        for m in members[1:]:
-            union(members[0], m)
-
-    # Aggregate team points (wins or BP points) and total speaker scores per unique (team, room_id)
-    team_room_result: Dict[Tuple[str, str], float] = {}
-    team_speaker_sum: Dict[str, float] = defaultdict(float)
-    room_side_team: Dict[Tuple[str, str], str] = {}
-
-    for sp_key, rm, sd, res, sc, _exp in obs:
-        tid = find(sp_key)
-        room_side_team[(rm, sd)] = tid
-        team_speaker_sum[tid] += sc
-        if res is not None:
-            pts = (3.0 * res) if event_format.upper() == "BP" else res
-            prev = team_room_result.get((tid, rm))
-            if prev is None or pts > prev:
-                team_room_result[(tid, rm)] = pts
-
-    team_wins: Dict[str, float] = defaultdict(float)
-    for (tid, _rm), pts in team_room_result.items():
-        team_wins[tid] += pts
-
-    all_teams = sorted(
-        set(room_side_team.values()),
-        key=lambda t: (-round(team_wins.get(t, 0.0), 4), -round(team_speaker_sum.get(t, 0.0), 4), t),
-    )
-    top4 = set(all_teams[:top_n])
-
-    top4_rooms_by_side: Dict[str, Dict[str, bool]] = defaultdict(dict)
-    for (rm, sd), tid in room_side_team.items():
-        top4_rooms_by_side[rm][sd] = tid in top4
-
-    return {
-        "top4_teams": top4,
-        "room_side_team": room_side_team,
-        "top4_rooms_by_side": dict(top4_rooms_by_side),
-    }
-
-
-def is_giant_killer_round(
-    rnd: EventRound,
-    top4_index: Mapping[str, Any],
-) -> bool:
-    """Return True iff the debater WON this round defeating a Top 4 team at the tournament."""
-    if rnd.room_id is None or rnd.side is None or rnd.result is None:
-        return False
-    if rnd.result < 0.99:
-        return False
-
-    sides_map = (top4_index.get("top4_rooms_by_side") or {}).get(rnd.room_id)
-    if not isinstance(sides_map, Mapping):
-        return False
-
-    own_side = rnd.side.lower()
-    return any(
-        is_top4 for side, is_top4 in sides_map.items() if side != own_side and is_top4
-    )
-
-
-def is_imbalanced_win_round(
-    rnd: EventRound,
-    motion_balance: Mapping[str, Mapping[str, Any]],
-    event_format: str,
-) -> bool:
-    """Return True iff the round is a win on a statistically disadvantaged side (p < 0.05)."""
-    if rnd.m_idx is None or rnd.side is None or rnd.result is None:
-        return False
-    if rnd.result < 0.99:
-        return False
-
-    entry = motion_balance.get(str(rnd.m_idx))
-    if not isinstance(entry, Mapping):
-        return False
-
-    p_val = entry.get("p")
-    if not isinstance(p_val, (int, float)) or float(p_val) >= IMBALANCED_WIN_P_THRESHOLD:
-        return False
-
-    fmt_u = event_format.upper()
-    entry_fmt = str(entry.get("fmt") or entry.get("format") or fmt_u).upper()
-    if entry_fmt != fmt_u:
-        return False
-
-    if fmt_u == "BP":
-        seat = rnd.side.upper()
-        es = entry.get("es") or entry.get("expected_seats") or {}
-        if isinstance(es, Mapping) and seat in es and isinstance(es[seat], (int, float)):
-            return float(es[seat]) < 0.5
-        seats = entry.get("seats") or {}
-        if isinstance(seats, Mapping) and seat in seats:
-            pair = seats[seat]
-            if isinstance(pair, (list, tuple)) and len(pair) >= 2 and float(pair[1]) > 0.0:
-                return (float(pair[0]) / float(pair[1])) < 1.5
-        return False
-
-    side_l = rnd.side.lower()
-    if side_l not in ("prop", "opp"):
-        return False
-    ep = entry.get("ep") if "ep" in entry else entry.get("expected_prop")
-    if isinstance(ep, (int, float)):
-        return (float(ep) < 0.5) if side_l == "prop" else (float(ep) > 0.5)
-
-    pw = entry.get("pw") if "pw" in entry else entry.get("prop_wins")
-    ow = entry.get("ow") if "ow" in entry else entry.get("opp_wins")
-    if isinstance(pw, (int, float)) and isinstance(ow, (int, float)):
-        return (float(pw) < float(ow)) if side_l == "prop" else (float(ow) < float(pw))
-    return False
-
-
 def speaker_perf_points(tournament_z: Optional[float]) -> int:
-    """Map tournament_z to speaker performance points (+0 / +1 / +2 / +3 / +5)."""
+    """Map tournament_z to speaker performance points (+0 / +1 / +2 / +3 / +5 / +7 / +9)."""
     if tournament_z is None or not math.isfinite(float(tournament_z)):
         return 0
     z = float(tournament_z)
@@ -557,7 +298,11 @@ def speaker_perf_points(tournament_z: Optional[float]) -> int:
         return 2
     if z < 1.5:
         return 3
-    return 5
+    if z < 2.0:
+        return 5
+    if z < 2.5:
+        return 7
+    return 9
 
 
 def score_round_wins(rounds: Sequence[EventRound], event_format: str) -> Tuple[int, float]:
@@ -675,59 +420,6 @@ def _extract_break_bonus(
     return int(table.get(tier_str, 0)), tier_str if tier_str in table else None
 
 
-def _apply_judge_coi_to_debater_rounds(
-    deb_id: str,
-    deb_rounds: Sequence[EventRound],
-    coi_round_labels: Optional[Set[Optional[str]]],
-    base_tournament_z: Optional[float],
-    per_round_z: Mapping[Tuple[Optional[str], Optional[str]], float],
-) -> Tuple[List[EventRound], Optional[float], List[str]]:
-    """Neutralize judged rounds for a manager's receipt: draw (0.5) + average speaker z (0.0)."""
-    if not coi_round_labels or not deb_rounds:
-        return list(deb_rounds), base_tournament_z, []
-
-    neutralize_all = None in coi_round_labels
-    new_rounds: List[EventRound] = []
-    neutralized_labels: List[str] = []
-    round_z_terms: List[float] = []
-
-    for rnd in deb_rounds:
-        is_neut = neutralize_all or (rnd.round_label in coi_round_labels) or (rnd.room_id in coi_round_labels)
-        rk = (rnd.round_label, rnd.room_id)
-        if is_neut:
-            neutralized_labels.append(str(rnd.round_label or rnd.room_id or "all"))
-            new_rounds.append(
-                EventRound(
-                    t_idx=rnd.t_idx,
-                    m_idx=rnd.m_idx,
-                    fmt=rnd.fmt,
-                    round_label=rnd.round_label,
-                    side=rnd.side,
-                    result=0.5,  # Neutralized to draw -> 0 wins, 0 Imbalanced, 0 Giant Killer
-                    result_label="COI Neutralized (Draw)",
-                    score=rnd.score,
-                    room_id=rnd.room_id,
-                    raw_speech_count=rnd.raw_speech_count,
-                    has_reply=rnd.has_reply,
-                )
-            )
-            round_z_terms.append(0.0)
-        else:
-            new_rounds.append(rnd)
-            if rk in per_round_z:
-                round_z_terms.append(float(per_round_z[rk]))
-            elif base_tournament_z is not None:
-                round_z_terms.append(float(base_tournament_z))
-            else:
-                round_z_terms.append(0.0)
-
-    if not neutralized_labels:
-        return list(deb_rounds), base_tournament_z, []
-
-    eff_z = sum(round_z_terms) / float(len(round_z_terms)) if round_z_terms else 0.0
-    return new_rounds, round(eff_z, 4), neutralized_labels
-
-
 def _score_active_lineup(
     *,
     resolved_slots: Sequence[Mapping[str, Any]],
@@ -736,15 +428,11 @@ def _score_active_lineup(
     debaters_by_id: Mapping[str, Mapping[str, Any]],
     rounds_by_debater: Mapping[str, Sequence[EventRound]],
     tournament_metrics: Mapping[str, Mapping[str, Optional[float]]],
-    per_round_z_by_debater: Mapping[str, Mapping[Tuple[Optional[str], Optional[str]], float]],
-    motion_balance: Mapping[str, Mapping[str, Any]],
-    top4_index: Mapping[str, Any],
-    coi_by_debater: Mapping[str, Set[Optional[str]]],
     tryouts_bonuses: Mapping[str, int],
     break_bonus_tables: Mapping[str, Mapping[str, int]],
     gold_star_ids: Collection[str] = (),
     active_token: Optional[str] = None,
-) -> Tuple[List[Dict[str, Any]], float, bool]:
+) -> Tuple[List[Dict[str, Any]], float, bool, bool]:
     """Score a resolved list of active slots with itemized receipts and optional instant token."""
     event_format = str(event.get("format") or "KP").upper()
     active_ids = [str(s["debater_id"]) for s in resolved_slots if s["did_play"] and s["debater_id"]]
@@ -773,41 +461,25 @@ def _score_active_lineup(
                     "speaker_perf": 0,
                     "round_wins": 0,
                     "round_wins_raw": 0.0,
-                    "imbalanced_win": 0,
-                    "giant_killer": 0,
-                    "double_bonus_extra": 0,
                     "same_event_synergy": 0,
                     "synergy_partners": [],
                     "tryouts_bonus": 0,
                     "tryouts_tier": None,
                     "break_bonus": 0,
                     "break_tier": None,
-                    "coi_neutralized_rounds": [],
                     "base_points": 0,
                 }
             )
             continue
 
-        raw_rounds = rounds_by_debater.get(deb_id, ())
-        base_z = (tournament_metrics.get(deb_id) or {}).get("z_score")
-        eff_rounds, eff_z, coi_labels = _apply_judge_coi_to_debater_rounds(
-            deb_id,
-            raw_rounds,
-            coi_by_debater.get(deb_id),
-            base_z,
-            per_round_z_by_debater.get(deb_id, {}),
-        )
+        eff_rounds = list(rounds_by_debater.get(deb_id, ()))
+        eff_z = (tournament_metrics.get(deb_id) or {}).get("z_score")
 
         raw_speeches = sum(r.raw_speech_count for r in eff_rounds)
         rounds_count = len(eff_rounds)
         attendance = APPEARANCE_POINTS if rounds_count >= APPEARANCE_MIN_ROUNDS else 0
         perf = speaker_perf_points(eff_z) if rounds_count > 0 else 0
         wins_pts, wins_raw = score_round_wins(eff_rounds, event_format)
-        imb_pts = sum(1 for r in eff_rounds if is_imbalanced_win_round(r, motion_balance, event_format))
-        gk_pts = sum(1 for r in eff_rounds if is_giant_killer_round(r, top4_index))
-
-        # double_bonus doubles Imbalanced Win + Giant Killer ONLY (never Same-Event Synergy!)
-        double_extra = (imb_pts + gk_pts) if active_token == "double_bonus" else 0
 
         syn_partners = synergy_map.get(deb_id, [])
         syn_pts = 1 if syn_partners else 0
@@ -819,9 +491,6 @@ def _score_active_lineup(
             attendance
             + perf
             + wins_pts
-            + imb_pts
-            + gk_pts
-            + double_extra
             + syn_pts
             + tryouts_pts
             + break_pts
@@ -840,36 +509,42 @@ def _score_active_lineup(
                 "speaker_perf": perf,
                 "round_wins": wins_pts,
                 "round_wins_raw": wins_raw,
-                "imbalanced_win": imb_pts,
-                "giant_killer": gk_pts,
-                "double_bonus_extra": double_extra,
                 "same_event_synergy": syn_pts,
                 "synergy_partners": syn_partners,
                 "tryouts_bonus": tryouts_pts,
                 "tryouts_tier": tryouts_tier,
                 "break_bonus": break_pts,
                 "break_tier": break_tier,
-                "coi_neutralized_rounds": coi_labels,
                 "base_points": base_points,
             }
         )
 
     # Resolve effective captain:
-    # Normally WSDC gold-star debaters cannot captain; winning "star_captain" unlocks them
-    # and upgrades the highest-scoring active gold-star starter to 2x Captain (when it helps).
+    # 1. WSDC gold-star debaters cannot captain.
+    # 2. If the designated captain missed the event (DNP), pass the 2x armband automatically
+    #    to the sub who replaced them (if non-gold-star) or the first eligible active starter.
     gold_set = set(gold_star_ids)
     effective_captain_id = captain_id if captain_id not in gold_set else ""
-    if active_token == "star_captain":
-        orig_item = next(
-            (p for p in prelim if p["did_play"] and p["debater_id"] == effective_captain_id),
+    captain_fallback = False
+
+    orig_played = any(p["did_play"] and p["debater_id"] == effective_captain_id for p in prelim)
+    if not orig_played and effective_captain_id:
+        sub_for_cap = next(
+            (
+                p for p in prelim
+                if p["did_play"]
+                and p.get("subbed_in_for") == captain_id
+                and p["debater_id"] not in gold_set
+            ),
             None,
         )
-        orig_pts = orig_item["base_points"] if orig_item is not None else 0
-        star_candidates = [p for p in prelim if p["did_play"] and p["debater_id"] in gold_set]
-        if star_candidates:
-            best_star = max(star_candidates, key=lambda p: (p["base_points"], p["debater_id"]))
-            if best_star["base_points"] > orig_pts:
-                effective_captain_id = str(best_star["debater_id"])
+        fallback_cand = sub_for_cap or next(
+            (p for p in prelim if p["did_play"] and p["debater_id"] not in gold_set),
+            None,
+        )
+        if fallback_cand is not None:
+            effective_captain_id = str(fallback_cand["debater_id"])
+            captain_fallback = True
 
     captain_dnp = not any(p["did_play"] and p["debater_id"] == effective_captain_id for p in prelim)
     raw_squad_total = 0.0
@@ -877,19 +552,30 @@ def _score_active_lineup(
 
     for item in prelim:
         is_cap = bool(item["did_play"] and item["debater_id"] == effective_captain_id)
-        mult = (3 if active_token == "triple_captain" else 2) if is_cap else 1
+        mult = 2 if is_cap else 1
         final_pts = item["base_points"] * mult
         raw_squad_total += float(final_pts)
         receipts.append(
             {
                 **item,
                 "is_captain": is_cap,
+                "captain_fallback": bool(is_cap and captain_fallback),
                 "multiplier": mult,
                 "final_points": final_pts,
             }
         )
 
-    return receipts, round(raw_squad_total, 2), captain_dnp
+    return receipts, round(raw_squad_total, 2), captain_dnp, captain_fallback
+
+
+def _parse_numeric_guess(raw: Any) -> Optional[float]:
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        val = float(str(raw).strip().replace(",", "."))
+        return val if math.isfinite(val) else None
+    except ValueError:
+        return None
 
 
 def grade_event_pickems(
@@ -901,8 +587,10 @@ def grade_event_pickems(
 ) -> Dict[str, Any]:
     """Grade manual Pick'ems for a league on one event (ZERO direct Fantasy points).
 
-    Returns per-uid scores and the list of #1 Pick'em winner UIDs receiving `event.prize_token`
-    (all tied #1 managers with >= 1 correct pick win the token; CA-banned UIDs excluded).
+    Returns per-uid scores and the list of #1 Pick'em winner UIDs receiving `event.prize_token`:
+      - Optional numeric `event.pickem_tiebreaker` breaks #1 ties by closest prediction.
+      - Anti-collusion guard: in leagues with >= 3 active non-banned entrants who submitted
+        picks, if EVERY active entrant tied #1 with 100% identical ballots, the token is voided.
     """
     questions = [
         q for q in (event.get("pickems") or ())
@@ -912,8 +600,16 @@ def grade_event_pickems(
     if prize_token not in VALID_PRIZE_TOKENS:
         prize_token = None
 
+    raw_tb = event.get("pickem_tiebreaker")
+    tb_id: Optional[str] = None
+    tb_actual: Optional[float] = None
+    if isinstance(raw_tb, Mapping) and raw_tb.get("id"):
+        tb_id = str(raw_tb["id"]).strip() or None
+        tb_actual = _parse_numeric_guess(raw_tb.get("actual_value"))
+
     banned = set(ca_banned_uids)
     results_by_uid: Dict[str, Dict[str, Any]] = {}
+    ballots_by_uid: Dict[str, Tuple[Any, ...]] = {}
     best_correct = 0
 
     for uid in sorted(set(member_uids)):
@@ -922,11 +618,16 @@ def grade_event_pickems(
         answers = payload.get("pickem_answers") if isinstance(payload.get("pickem_answers"), Mapping) else {}
 
         correct = 0
+        answered_any = False
         graded_items: List[Dict[str, Any]] = []
+        ballot_parts: List[Any] = []
         for q in questions:
             qid = str(q["id"])
             expected = str(q["correct_option"]).strip()
             picked = str(answers.get(qid) or "").strip()
+            if picked:
+                answered_any = True
+            ballot_parts.append((qid, picked))
             hit = bool(picked) and picked == expected and (uid not in banned)
             if hit:
                 correct += 1
@@ -940,6 +641,17 @@ def grade_event_pickems(
                 }
             )
 
+        tb_pick: Optional[float] = None
+        tb_diff: Optional[float] = None
+        if tb_id:
+            tb_pick = _parse_numeric_guess(answers.get(tb_id))
+            if tb_pick is not None and tb_actual is not None:
+                tb_diff = round(abs(tb_pick - tb_actual), 4)
+            ballot_parts.append((tb_id, tb_pick))
+
+        if uid not in banned and answered_any:
+            ballots_by_uid[uid] = tuple(ballot_parts)
+
         if uid not in banned and correct > best_correct:
             best_correct = correct
 
@@ -948,16 +660,48 @@ def grade_event_pickems(
             "total": len(questions),
             "ca_excluded": uid in banned,
             "items": graded_items,
+            "tiebreaker_pick": tb_pick,
+            "tiebreaker_diff": tb_diff,
             "won_token": None,
         }
 
     winners: List[str] = []
+    tiebreaker_applied = False
+    collusion_voided = False
+
     if questions and prize_token and best_correct >= 1:
-        winners = [
+        top_uids = [
             uid
             for uid, res in sorted(results_by_uid.items())
             if not res["ca_excluded"] and res["correct"] == best_correct
         ]
+
+        # 1. Numeric tiebreaker (closest guess to actual_value breaks #1 ties)
+        if len(top_uids) > 1 and tb_id and tb_actual is not None:
+            scored_tb = [
+                (results_by_uid[uid]["tiebreaker_diff"], uid)
+                for uid in top_uids
+                if results_by_uid[uid]["tiebreaker_diff"] is not None
+            ]
+            if scored_tb:
+                best_diff = min(d for d, _ in scored_tb)
+                winners = [uid for d, uid in scored_tb if abs(d - best_diff) <= 1e-9]
+                tiebreaker_applied = len(winners) < len(top_uids)
+            else:
+                winners = top_uids
+        else:
+            winners = top_uids
+
+        # 2. Anti-collusion guard: >=3 active entrants ALL submitting byte-identical winning ballots
+        active_uids = sorted(ballots_by_uid.keys())
+        if (
+            len(active_uids) >= 3
+            and len(winners) == len(active_uids)
+            and len({ballots_by_uid[u] for u in active_uids}) == 1
+        ):
+            winners = []
+            collusion_voided = True
+
         for uid in winners:
             results_by_uid[uid]["won_token"] = prize_token
 
@@ -965,6 +709,8 @@ def grade_event_pickems(
         "graded_questions": len(questions),
         "prize_token": prize_token,
         "best_correct": best_correct,
+        "tiebreaker_applied": tiebreaker_applied,
+        "collusion_voided": collusion_voided,
         "winners": winners,
         "by_uid": results_by_uid,
     }
@@ -1046,7 +792,6 @@ def score_manager_event(
             "weighted_points": 0.0,
             "transfer_penalty": 0.0,
             "final_points": 0.0,
-            "coi_applied": False,
         }
 
     # Transfer accounting (buy/sell diffs vs previous event roster; reshuffling is 0 transfers)
@@ -1077,15 +822,9 @@ def score_manager_event(
         tournament_name=tournament_name,
         event_format=event_format,
     )
-    per_round_z = _compute_per_round_z_lookup(event_speeches)
-    motion_balance = speeches_data.get("motion_balance") or {}
-    top4_index = build_top4_teams_index(
-        rounds_by_debater,
-        event_format=event_format,
-        archive_tournament=archive_tournament,
-    )
 
-    # Attending set = anyone with >=1 speech OR listed in manual Tryouts bonuses / break bonuses
+    # Attending set = anyone with >= APPEARANCE_MIN_ROUNDS (2) rounds OR listed in manual Tryouts/break bonuses.
+    # Treating 1-round swing/drop appearances as DNP prevents trapping a bench auto-sub behind a 0-attendance starter.
     manual = event.get("manual_bonuses") or {}
     manual_attending: Set[str] = (
         set(manual.get("nt_selected") or ())
@@ -1093,98 +832,29 @@ def score_manager_event(
         | set(manual.get("attendees") or ())
         | set((event.get("break_bonuses") or {}).keys())
     )
-    attending_ids = set(rounds_by_debater.keys()) | manual_attending
-
-    # Build Judge COI map for THIS manager on THIS event
-    coi_by_debater: Dict[str, Set[Optional[str]]] = defaultdict(set)
-    for item in event.get("coi_judged_rounds") or ():
-        if not isinstance(item, Mapping):
-            continue
-        if str(item.get("uid") or "") == uid and item.get("debater_id"):
-            rl = item.get("round_label")
-            coi_by_debater[str(item["debater_id"])].add(str(rl) if rl else None)
+    speech_attending = {
+        slug for slug, rnds in rounds_by_debater.items() if len(rnds) >= APPEARANCE_MIN_ROUNDS
+    }
+    attending_ids = speech_attending | manual_attending
 
     active_token = awarded_associated_token if awarded_associated_token in ASSOCIATED_EVENT_TOKENS else None
+    captain_fallback = False
 
-    if active_token == "bench_boost":
-        # All 5 roster members score!
-        resolved_slots = [
-            {"debater_id": d, "subbed_in_for": None, "did_play": d in attending_ids}
-            for d in curr_roster
-        ]
-        sub_receipt = [
-            {"debater_id": d, "status": "bench_boost" if d in attending_ids else "dnp"}
-            for d in subs
-        ]
-        starter_receipts, raw_squad_pts, captain_dnp = _score_active_lineup(
-            resolved_slots=resolved_slots,
-            captain_id=captain_id,
-            event=event,
-            debaters_by_id=debaters_by_id,
-            rounds_by_debater=rounds_by_debater,
-            tournament_metrics=tournament_metrics,
-            per_round_z_by_debater=per_round_z,
-            motion_balance=motion_balance,
-            top4_index=top4_index,
-            coi_by_debater=coi_by_debater,
-            tryouts_bonuses=t_bonuses,
-            break_bonus_tables=b_tables,
-            gold_star_ids=gold_stars,
-            active_token="bench_boost",
-        )
-        effective_captain = captain_id
-    elif active_token == "autopilot":
-        # Evaluate all valid (3 starters, 1 non-gold-star captain) combinations and take the optimal one!
-        best_result = None
-        for comb in itertools.combinations(curr_roster, 3):
-            comb_list = list(comb)
-            rem_subs = [d for d in curr_roster if d not in comb]
-            slots_try, subs_try = resolve_auto_subs(comb_list, rem_subs, attending_ids)
-            eligible_caps = [d for d in comb_list if d not in gold_stars]
-            if not eligible_caps:
-                continue
-            for cap_try in eligible_caps:
-                recs_try, raw_try, cap_dnp_try = _score_active_lineup(
-                    resolved_slots=slots_try,
-                    captain_id=cap_try,
-                    event=event,
-                    debaters_by_id=debaters_by_id,
-                    rounds_by_debater=rounds_by_debater,
-                    tournament_metrics=tournament_metrics,
-                    per_round_z_by_debater=per_round_z,
-                    motion_balance=motion_balance,
-                    top4_index=top4_index,
-                    coi_by_debater=coi_by_debater,
-                    tryouts_bonuses=t_bonuses,
-                    break_bonus_tables=b_tables,
-                    gold_star_ids=gold_stars,
-                    active_token=None,
-                )
-                sort_key = (raw_try, tuple(comb_list), cap_try)
-                if best_result is None or sort_key > best_result[0]:
-                    best_result = (sort_key, recs_try, raw_try, cap_dnp_try, subs_try, cap_try)
-        assert best_result is not None
-        _, starter_receipts, raw_squad_pts, captain_dnp, sub_receipt, effective_captain = best_result
-    else:
-        resolved_slots, sub_receipt = resolve_auto_subs(starters, subs, attending_ids)
-        starter_receipts, raw_squad_pts, captain_dnp = _score_active_lineup(
-            resolved_slots=resolved_slots,
-            captain_id=captain_id,
-            event=event,
-            debaters_by_id=debaters_by_id,
-            rounds_by_debater=rounds_by_debater,
-            tournament_metrics=tournament_metrics,
-            per_round_z_by_debater=per_round_z,
-            motion_balance=motion_balance,
-            top4_index=top4_index,
-            coi_by_debater=coi_by_debater,
-            tryouts_bonuses=t_bonuses,
-            break_bonus_tables=b_tables,
-            gold_star_ids=gold_stars,
-            active_token=active_token,
-        )
-        cap_row = next((r for r in starter_receipts if r["is_captain"]), None)
-        effective_captain = cap_row["debater_id"] if cap_row else captain_id
+    resolved_slots, sub_receipt = resolve_auto_subs(starters, subs, attending_ids)
+    starter_receipts, raw_squad_pts, captain_dnp, captain_fallback = _score_active_lineup(
+        resolved_slots=resolved_slots,
+        captain_id=captain_id,
+        event=event,
+        debaters_by_id=debaters_by_id,
+        rounds_by_debater=rounds_by_debater,
+        tournament_metrics=tournament_metrics,
+        tryouts_bonuses=t_bonuses,
+        break_bonus_tables=b_tables,
+        gold_star_ids=gold_stars,
+        active_token=active_token,
+    )
+    cap_row = next((r for r in starter_receipts if r["is_captain"]), None)
+    effective_captain = cap_row["debater_id"] if cap_row else captain_id
 
     enriched_subs = [
         {
@@ -1198,7 +868,6 @@ def score_manager_event(
     weighted_points = round(raw_squad_pts * event_weight, 2)
     transfer_penalty = float(transfer_summary["penalty_points"])
     final_points = round(weighted_points - transfer_penalty, 2)
-    coi_applied = any(bool(s["coi_neutralized_rounds"]) for s in starter_receipts)
 
     return {
         "uid": uid,
@@ -1214,6 +883,7 @@ def score_manager_event(
         "captain_id": effective_captain,
         "original_captain_id": captain_id,
         "captain_dnp": captain_dnp,
+        "captain_fallback": captain_fallback,
         "starters": starter_receipts,
         "subs": enriched_subs,
         "raw_squad_points": raw_squad_pts,
@@ -1221,30 +891,22 @@ def score_manager_event(
         "weighted_points": weighted_points,
         "transfer_penalty": transfer_penalty,
         "final_points": final_points,
-        "coi_applied": coi_applied,
     }
 
 
-def _find_archive_tournament(
-    archive_data: Optional[Mapping[str, Any]],
-    tournament_name: str,
-    event_format: str,
-) -> Optional[Mapping[str, Any]]:
-    if not archive_data or not isinstance(archive_data, Mapping):
-        return None
-    fmt_u = event_format.upper()
-    for bucket_key in ("greybox_tournaments", "tabbycat_tournaments"):
-        bucket = archive_data.get(bucket_key)
-        if not isinstance(bucket, Mapping):
-            continue
-        for t_obj in bucket.values():
-            if (
-                isinstance(t_obj, Mapping)
-                and t_obj.get("name") == tournament_name
-                and str(t_obj.get("format") or "").upper() == fmt_u
-            ):
-                return t_obj
-    return None
+def _member_joined_before_event(joined_raw: Any, lock_at_raw: Any) -> bool:
+    """Return True iff the member joined before event lock (preventing retroactive mid-split re-scoring).
+
+    Missing timestamps (legacy league docs or unscheduled TBA events) default to eligible.
+    """
+    if joined_raw is None or lock_at_raw is None:
+        return True
+    try:
+        joined_dt = parse_utc_timestamp(joined_raw)
+        lock_dt = parse_utc_timestamp(lock_at_raw)
+    except (ValueError, TypeError):
+        return True
+    return joined_dt <= lock_dt
 
 
 def compile_split(
@@ -1280,7 +942,12 @@ def compile_split(
         str(d["id"]): d for d in debaters_list if isinstance(d, Mapping) and d.get("id")
     }
     price_table = build_price_table(debaters_list)
-    eligible_ids = build_eligible_set(debaters_list, min_tournaments=min_tourns)
+    reference_iso = debaters_data.get("generated_at")
+    eligible_ids = build_eligible_set(
+        debaters_list,
+        min_tournaments=min_tourns,
+        reference_iso=str(reference_iso) if reference_iso else None,
+    )
 
     # Sort events chronologically (unscheduled lock_at=None events placed at the end)
     ordered_events = sorted(
@@ -1304,6 +971,7 @@ def compile_split(
 
     for invite_code, league in sorted(leagues.items()):
         member_uids = sorted(set(str(u) for u in (league.get("member_uids") or ()) if u))
+        member_joined_at = league.get("member_joined_at") if isinstance(league.get("member_joined_at"), Mapping) else {}
         free_balance: Dict[str, int] = {uid: free_init for uid in member_uids}
         prev_roster: Dict[str, Optional[List[str]]] = {uid: None for uid in member_uids}
         pickem_totals: Dict[str, Dict[str, int]] = {
@@ -1317,17 +985,16 @@ def compile_split(
             ev_id = str(ev["event_id"])
             ev_entries = entries_by_event.get(ev_id, {})
             ev_ca_bans = global_ca_bans | set(ev.get("ca_banned_uids") or ())
-            arc_t = _find_archive_tournament(
-                archive_data,
-                str(ev.get("tournament_name") or ""),
-                str(ev.get("format") or "KP"),
-            )
+            ev_member_uids = [
+                uid for uid in member_uids
+                if _member_joined_before_event(member_joined_at.get(uid), ev.get("lock_at"))
+            ]
 
             # 1. Grade Pick'ems first -> determine league Prize Token winner(s) for THIS event
             pickem_summary = grade_event_pickems(
                 ev,
                 ev_entries,
-                member_uids=member_uids,
+                member_uids=ev_member_uids,
                 ca_banned_uids=ev_ca_bans,
             )
             pickems_by_event[ev_id] = pickem_summary
@@ -1342,9 +1009,9 @@ def compile_split(
                     pickem_totals[uid]["tokens_won"] += 1
                     tokens_history[uid].append({"event_id": ev_id, "token": prize_token})
 
-            # 2. Score each league member's entry on THIS event
+            # 2. Score each league member's entry on THIS event (only members joined before lock)
             ev_receipts: Dict[str, Dict[str, Any]] = {}
-            for uid in member_uids:
+            for uid in ev_member_uids:
                 ent = ev_entries.get(uid)
                 if ent is None:
                     continue
@@ -1363,7 +1030,6 @@ def compile_split(
                     speeches_data=speeches_data,
                     price_table=price_table,
                     eligible_ids=eligible_ids,
-                    archive_tournament=arc_t,
                     prev_roster_ids=prev_roster[uid],
                     available_free_transfers=free_balance[uid],
                     awarded_associated_token=inst_token,

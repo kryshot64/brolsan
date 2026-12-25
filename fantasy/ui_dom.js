@@ -41,42 +41,7 @@ export const TOKEN_UI = {
     badge: "BANKS +1 TRANSFER",
     tone: "lime",
     shortEffect:
-      "Banks +1 Free Transfer on your account so you can buy/sell a debater anytime in the split without paying −8 pts.",
-  },
-  triple_captain: {
-    icon: "crown",
-    badge: "AUTO-APPLIES THIS EVENT",
-    tone: "blue",
-    shortEffect:
-      "Upgrades your active Captain from 2× to 3× points on this tournament.",
-  },
-  autopilot: {
-    icon: "bolt",
-    badge: "AUTO-APPLIES THIS EVENT",
-    tone: "blue",
-    shortEffect:
-      "After the tournament, calculates the most optimal lineup from your 5 debaters and gives you points as if you had played it.",
-  },
-  bench_boost: {
-    icon: "users",
-    badge: "AUTO-APPLIES THIS EVENT",
-    tone: "blue",
-    shortEffect:
-      "All 5 debaters on your squad score points on this tournament, instead of the normal 3 starters.",
-  },
-  double_bonus: {
-    icon: "star",
-    badge: "AUTO-APPLIES THIS EVENT",
-    tone: "orange",
-    shortEffect:
-      "Doubles bonus points for winning imbalanced motions and defeating Top-4 teams.",
-  },
-  star_captain: {
-    icon: "crown",
-    badge: "AUTO-APPLIES THIS EVENT",
-    tone: "lime",
-    shortEffect:
-      "Unlocks WSDC-starred debaters for Captaincy on this tournament — upgrades your highest-scoring starred starter to 2× Captain only if they score more points than your current Captain.",
+      "Banks +1 Free Transfer on your account so you can swap a debater anytime in the split without paying −8 pts.",
   },
 };
 
@@ -469,6 +434,27 @@ export function parseEventLockDate(ev) {
   return Number.isFinite(ms) ? new Date(ms) : null;
 }
 
+export function parseEventUnlockDate(ev) {
+  if (!ev || !ev.unlock_at) return null;
+  if (typeof ev.unlock_at.toDate === "function") return ev.unlock_at.toDate();
+  const ms = Date.parse(String(ev.unlock_at));
+  return Number.isFinite(ms) ? new Date(ms) : null;
+}
+
+export function buildInviteLink(inviteCode) {
+  const code = String(inviteCode || "").trim().toUpperCase();
+  if (!code) return "";
+  try {
+    const url = new URL(window.location.href);
+    url.search = "";
+    url.hash = "";
+    url.searchParams.set("join", code);
+    return url.toString();
+  } catch (_err) {
+    return `https://buzernat.cz/fantasy.html?join=${encodeURIComponent(code)}`;
+  }
+}
+
 export function formatCountdown(lockDate, nowMs = Date.now()) {
   if (!lockDate) return "Date TBA";
   const diffMs = lockDate.getTime() - nowMs;
@@ -486,13 +472,16 @@ export function formatCountdown(lockDate, nowMs = Date.now()) {
 export function formatShortDate(dt) {
   if (!dt) return "TBA";
   try {
-    return dt.toLocaleString(undefined, {
+    const formatted = dt.toLocaleString("en-GB", {
+      timeZone: "Europe/Prague",
       weekday: "short",
       month: "short",
       day: "numeric",
       hour: "2-digit",
       minute: "2-digit",
+      hour12: false,
     });
+    return `${formatted} Prague`;
   } catch (_err) {
     return dt.toISOString();
   }

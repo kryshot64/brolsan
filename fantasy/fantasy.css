@@ -724,6 +724,11 @@
   gap: 10px;
 }
 
+.f-onb-choice.is-invited {
+  border-color: var(--brand-lime);
+  background: rgba(209, 214, 38, 0.05);
+}
+
 .f-onb-choice-title {
   margin: 0;
   font-family: var(--font-crest);
@@ -1091,6 +1096,19 @@
   flex-wrap: wrap;
 }
 
+.f-event-hero-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.f-hero-ev-select {
+  padding: 6px 10px;
+  font-size: 12px;
+  max-width: 100%;
+}
+
 .f-event-hero-title {
   margin: 0;
   font-family: var(--font-crest);
@@ -1102,7 +1120,20 @@
 }
 
 @media (max-width: 600px) {
-  .f-event-hero-title {
+  .f-event-hero-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.f-hero-ev-select {
+  padding: 6px 10px;
+  font-size: 12px;
+  max-width: 100%;
+}
+
+.f-event-hero-title {
     font-size: 21px;
   }
 }
@@ -1398,10 +1429,192 @@
   gap: 12px;
 }
 
-@media (max-width: 560px) {
+/* Mobile 1-2-2 FIFA Pitch Grid & Compact Chrome (<= 640px) */
+@media (max-width: 640px) {
+  .f-shell {
+    padding: 12px 12px 92px;
+    gap: 12px;
+  }
+  .f-top-actions {
+    gap: 6px;
+  }
+  .f-tabs {
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding-bottom: 8px;
+  }
+  .f-tab-btn {
+    flex: 1 1 0;
+    justify-content: center;
+    padding: 7px 6px;
+    font-size: 12.5px;
+    gap: 4px;
+    min-width: 0;
+  }
+  .f-tab-pill {
+    font-size: 9.5px;
+    padding: 1px 4px;
+  }
+  .f-event-hero {
+    padding: 13px 14px;
+    gap: 10px;
+  }
+  .f-pitch-board {
+    padding: 12px 10px;
+    gap: 12px;
+  }
+  .f-formation-captain-row .f-socket-card {
+    max-width: 220px;
+  }
   .f-formation-starters-row,
   .f-bench-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .f-bench-tray {
+    padding: 10px 8px;
+    gap: 8px;
+  }
+  .f-socket-card {
+    padding: 9px 7px 10px;
+    gap: 6px;
+  }
+  .f-shield-well {
+    width: 66px;
+    height: 76px;
+  }
+  .f-shield-well.is-featured {
+    width: 76px;
+    height: 88px;
+  }
+  .f-shield-token.size-lg {
+    width: 74px;
+    height: 86px;
+  }
+  .f-shield-token.size-md {
+    width: 64px;
+    height: 74px;
+  }
+  .f-shield-token.size-lg .f-shield-ovr { font-size: 25px; }
+  .f-shield-token.size-lg .f-shield-ovr.is-triple { font-size: 21px; }
+  .f-shield-token.size-md .f-shield-ovr { font-size: 22px; }
+  .f-shield-token.size-md .f-shield-ovr.is-triple { font-size: 18px; }
+  .f-socket-name {
+    font-size: 13px;
+  }
+  .f-role-pill {
+    font-size: 9px;
+    gap: 3px;
+  }
+  .f-socket-price {
+    font-size: 10.5px;
+  }
+  .f-telemetry-strip-v2 {
+    grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+  .f-tel-budget-wide,
+  .f-tel-ft {
+    grid-column: span 1;
+    padding: 9px 10px;
+  }
+  .f-tel-val-lg {
+    font-size: 18px;
+  }
+  .f-tel-val {
+    font-size: 14px;
+  }
+}
+
+/* Left-Side Pop-Out Action Rail on Tapped Roster Shield */
+.f-socket-card.has-action-rail {
+  border-color: var(--brand-blue);
+  background: #161d29;
+}
+
+.f-socket-card.has-action-rail .f-shield-well,
+.f-socket-card.has-action-rail .f-socket-name {
+  opacity: 0.32;
+  transition: opacity 140ms ease;
+}
+
+.f-slot-action-rail {
+  position: absolute;
+  left: 6px;
+  top: 30px;
+  bottom: 8px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  width: min(124px, calc(100% - 12px));
+  animation: fRailPopLeft 160ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes fRailPopLeft {
+  0% {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.f-rail-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--radius-tag);
+  border: 1px solid var(--hairline-strong);
+  background: rgba(12, 15, 20, 0.94);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.f-rail-btn:hover:not(:disabled) {
+  background: var(--bg-elevated);
+}
+
+.f-rail-btn.is-swap {
+  border-color: rgba(35, 163, 221, 0.65);
+  color: var(--brand-blue);
+}
+
+.f-rail-btn.is-remove {
+  border-color: rgba(216, 130, 48, 0.65);
+  color: var(--brand-orange);
+}
+
+.f-rail-btn.is-captain,
+.f-rail-btn.is-promote {
+  border-color: rgba(209, 214, 38, 0.65);
+  color: var(--brand-lime);
+}
+
+.f-rail-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  border-color: var(--hairline);
+  color: var(--text-muted);
+}
+
+/* Native touch scrolling over shields on mobile / touchscreens */
+@media (pointer: coarse), (max-width: 1039px) {
+  .f-shield-token {
+    touch-action: pan-y;
+    cursor: pointer;
   }
 }
 
@@ -2435,7 +2648,7 @@
   right: 0;
   bottom: 0;
   z-index: 45;
-  padding: 14px 20px;
+  padding: 10px 16px;
   background: #111714;
   border-top: 2px solid #22c55e;
 }
@@ -2456,21 +2669,25 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
+  gap: 10px;
+  flex-wrap: nowrap;
 }
 
 .f-savebar-info {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 9px;
   flex: 1;
-  min-width: 220px;
+  min-width: 0;
+}
+
+.f-savebar-copy {
+  min-width: 0;
 }
 
 .f-savebar-dot {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   background: #22c55e;
   flex-shrink: 0;
@@ -2486,15 +2703,18 @@
 
 .f-savebar-title {
   font-family: var(--font-crest);
-  font-size: 15.5px;
+  font-size: 14px;
   font-weight: 800;
   color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .f-savebar-sub {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--text-secondary);
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
 .f-savebar-sub.tone-warn {
@@ -2504,7 +2724,8 @@
 .f-savebar-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .f-btn-save-green {
@@ -2512,10 +2733,24 @@
   border-color: #22c55e;
   color: #07130b;
   font-family: var(--font-crest);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 900;
-  letter-spacing: 0.08em;
-  padding: 10px 26px;
+  letter-spacing: 0.06em;
+  padding: 8px 18px;
+}
+
+@media (max-width: 560px) {
+  .f-savebar {
+    padding: 8px 12px;
+  }
+  .f-savebar-discard {
+    padding: 7px 10px;
+    font-size: 11px;
+  }
+  .f-btn-save-green {
+    padding: 8px 14px;
+    font-size: 13px;
+  }
 }
 
 .f-btn-save-green:hover:not(:disabled) {
@@ -2741,6 +2976,12 @@
   border-color: var(--brand-lime);
 }
 
+.f-pickem-opt-btn.is-wrong {
+  border-color: #e5395e;
+  background: rgba(229, 57, 94, 0.12);
+  color: var(--text);
+}
+
 .f-opt-dot {
   width: 17px;
   height: 17px;
@@ -2760,6 +3001,12 @@
 .f-pickem-opt-btn.is-correct .f-opt-dot {
   background: var(--brand-lime);
   border-color: var(--brand-lime);
+}
+
+.f-pickem-opt-btn.is-wrong .f-opt-dot {
+  background: #e5395e;
+  border-color: #e5395e;
+  color: #fff;
 }
 
 /* Pick'em Leaderboard */
@@ -3049,15 +3296,66 @@
   letter-spacing: 0.08em;
 }
 
-/* Right Column: Visual Matchday Scorecard */
+/* Right Column: Visual Matchday Scorecard (Desktop sticky / Mobile slide-up bottom sheet) */
 .f-scorecard-col {
   position: sticky;
   top: 72px;
 }
 
-@media (max-width: 960px) {
-  .f-scorecard-col {
-    position: static;
+.f-scorecard-col.is-sheet-mode {
+  display: none;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: auto;
+  z-index: 60;
+  max-height: 84vh;
+  overflow-y: auto;
+  border-bottom: none;
+  border-radius: 14px 14px 0 0;
+  padding: 16px;
+}
+
+.f-scorecard-col.is-sheet-mode.is-sheet-open {
+  display: flex;
+}
+
+.f-sc-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.f-sc-ev-select {
+  font-size: 12px;
+  padding: 5px 8px;
+}
+
+@media (max-width: 560px) {
+  .f-mkt-row {
+    gap: 8px;
+    padding: 9px 8px 7px;
+  }
+  .f-mkt-left {
+    gap: 8px;
+  }
+  .f-mkt-right {
+    gap: 7px;
+  }
+  .f-mkt-name {
+    font-size: 13.5px;
+  }
+  .f-shield-token.size-sm {
+    width: 38px;
+    height: 44px;
+  }
+  .f-shield-token.size-sm .f-shield-ovr { font-size: 14.5px; }
+  .f-shield-token.size-sm .f-shield-ovr.is-triple { font-size: 12px; }
+  .f-pts-pill {
+    font-size: 10.5px;
+    padding: 2px 6px;
   }
 }
 

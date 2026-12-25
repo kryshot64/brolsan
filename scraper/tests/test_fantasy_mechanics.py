@@ -18,6 +18,7 @@ from scraper.fantasy_pricing import (
     has_gold_star,
     is_captain_eligible,
     is_draft_eligible,
+    is_legacy_debater,
     price_from_ovr,
     settle_transfers,
     validate_roster,
@@ -77,24 +78,34 @@ def test_calibrated_100m_pricing_and_three_target_archetypes():
     assert price_from_ovr(75) == 10.0
     assert price_from_ovr(85) == 17.0
     assert price_from_ovr(95) == 28.0
-    assert price_from_ovr(100) == 41.0
-    assert price_from_ovr(104) == 51.5
+    assert price_from_ovr(100) == 34.0
+    assert price_from_ovr(104) == 39.0
 
-    # Archetype A: 1 Petr Kosička (104) + 4 low/mid silvers (76, 77, 78, 79) <= 100.0M
-    cost_a = price_from_ovr(104) + price_from_ovr(76) + price_from_ovr(77) + price_from_ovr(78) + price_from_ovr(79)
+    # Archetype A: 1 Petr Kosička (104, 39.0M) + 4 solid silvers (80, 81, 82, 82) <= 100.0M
+    cost_a = price_from_ovr(104) + price_from_ovr(80) + price_from_ovr(81) + price_from_ovr(82) + price_from_ovr(82)
     assert 95.0 <= cost_a <= DEFAULT_BUDGET
 
-    # Archetype B: 2 WSDC attendees (96, 95) + 3 mid silvers (79, 80, 81) <= 100.0M
-    cost_b = price_from_ovr(96) + price_from_ovr(95) + price_from_ovr(79) + price_from_ovr(80) + price_from_ovr(81)
+    # Archetype B: 2 WSDC icons (104, 100 = 73.0M) + 3 bronzes (70, 72, 73) <= 100.0M
+    cost_b = price_from_ovr(104) + price_from_ovr(100) + price_from_ovr(70) + price_from_ovr(72) + price_from_ovr(73)
     assert 95.0 <= cost_b <= DEFAULT_BUDGET
 
     # Archetype C: 3 Golds (91, 90, 89) + 2 high silvers (83, 83) <= 100.0M
     cost_c = price_from_ovr(91) + price_from_ovr(90) + price_from_ovr(89) + price_from_ovr(83) + price_from_ovr(83)
     assert 95.0 <= cost_c <= DEFAULT_BUDGET
 
-    # Anti-stack: Petr (104) + Kryštof (100) + 3 min (5.0M) > 100.0M
-    cost_stack = price_from_ovr(104) + price_from_ovr(100) + 3 * price_from_ovr(60)
+    # Anti-3-icon stack: Petr (104) + Kryštof (100) + Marie (98) + 2 min (5.0M) > 100.0M
+    cost_stack = price_from_ovr(104) + price_from_ovr(100) + price_from_ovr(98) + 2 * price_from_ovr(60)
     assert cost_stack > DEFAULT_BUDGET
+
+    # Extended speaker z-score brackets above 1.5
+    assert speaker_perf_points(-0.1) == 0
+    assert speaker_perf_points(0.0) == 1
+    assert speaker_perf_points(0.5) == 2
+    assert speaker_perf_points(1.0) == 3
+    assert speaker_perf_points(1.5) == 5
+    assert speaker_perf_points(2.0) == 7
+    assert speaker_perf_points(2.5) == 9
+    assert speaker_perf_points(3.2) == 9
 
 
 def test_draft_eligibility_floor_rejects_novices_under_2_tournaments():
@@ -140,14 +151,12 @@ def test_transfer_diff_free_reshuffle_vs_paid_swaps():
 
 
 # ---------------------------------------------------------------------------
-# 2. Itemized Scoring, Top-4 Giant Killer, Imbalanced Win, Synergy, Double Bonus
+# 2. Itemized Scoring, Attendance, Speaker Z-Score, Wins, Synergy & Auto-Sub
 # ---------------------------------------------------------------------------
 
 
-def test_full_itemized_receipt_top4_giant_killer_and_double_bonus_excludes_synergy():
+def test_full_itemized_receipt_synergy_and_auto_sub():
     t_name = "DL Weekend 2026"
-    # Build 6 teams so Top 4 is strictly well-defined:
-    # Teams T1..T4 win 2 rounds each (Top 4); T5 (alice+bob) wins 1 round (beats T1 in R1!) & loses 1 round; T6 loses 2.
     debs = {
         "alice": _deb("alice", 86, recent_tournaments=[
             {"name": "Past", "format": "KP", "date": "2025-10-01", "z_score": 0.0},
@@ -167,41 +176,17 @@ def test_full_itemized_receipt_top4_giant_killer_and_double_bonus_excludes_syner
 
     speeches_data = {
         "tournaments": [t_name],
-        "motions": ["m_skewed", "m_even"],
-        "motion_balance": {
-            "0": {"fmt": "KP", "n": 20, "pw": 16.0, "ow": 4.0, "chi2": 7.2, "p": 0.0118, "ep": 0.695},
-            "1": {"fmt": "KP", "n": 20, "pw": 10.0, "ow": 10.0, "chi2": 0.0, "p": 1.0, "ep": 0.5},
-        },
+        "motions": ["m0", "m1"],
         "by_debater": {
-            # Alice & Bob (team T5) beat T1 on Friday (disadvantaged opp on p=0.0118 AND T1 is Top 4!), lose Saturday
             "alice": [
                 _sp(0, 0, "2026-11-06", "KP", "R1", "opp", 1.0, "W 3:0", 85.0, "gb:r1_a"),
                 _sp(1, 0, "2026-11-07", "KP", "R2", "prop", 0.0, "L 2:1", 82.0, "gb:r2_a"),
+                _sp(1, 0, "2026-11-08", "KP", "R3", "opp", 1.0, "W 3:0", 86.0, "gb:r3_a"),
             ],
             "bob": [
                 _sp(0, 0, "2026-11-06", "KP", "R1", "opp", 1.0, "W 3:0", 80.0, "gb:r1_a"),
                 _sp(1, 0, "2026-11-07", "KP", "R2", "prop", 0.0, "L 2:1", 79.0, "gb:r2_a"),
             ],
-            # T1 (Top 4: 2 wins in R2+R3, lost to Alice+Bob in R1)
-            "t1_s": [
-                _sp(0, 0, "2026-11-06", "KP", "R1", "prop", 0.0, "L 3:0", 84.0, "gb:r1_a"),
-                _sp(1, 0, "2026-11-07", "KP", "R2", "opp", 1.0, "W 3:0", 86.0, "gb:r2_b"),
-                _sp(1, 0, "2026-11-08", "KP", "R3", "prop", 1.0, "W 3:0", 86.0, "gb:r3_b"),
-            ],
-            # T2, T3, T4 (Top 4: 2 wins each)
-            "t2_s": [
-                _sp(1, 0, "2026-11-06", "KP", "R1", "prop", 1.0, "W", 85.0, "gb:r1_c"),
-                _sp(1, 0, "2026-11-07", "KP", "R2", "opp", 1.0, "W", 85.0, "gb:r2_a"),
-            ],
-            "t3_s": [
-                _sp(1, 0, "2026-11-06", "KP", "R1", "prop", 1.0, "W", 84.0, "gb:r1_d"),
-                _sp(1, 0, "2026-11-07", "KP", "R2", "opp", 1.0, "W", 84.0, "gb:r2_d"),
-            ],
-            "t4_s": [
-                _sp(1, 0, "2026-11-06", "KP", "R1", "prop", 1.0, "W", 83.0, "gb:r1_e"),
-                _sp(1, 0, "2026-11-07", "KP", "R2", "opp", 1.0, "W", 83.0, "gb:r2_e"),
-            ],
-            # sub-live plays on bottom team T6 (0 wins)
             "sub-live": [
                 _sp(1, 0, "2026-11-06", "KP", "R1", "opp", 0.0, "L", 72.0, "gb:r1_c"),
                 _sp(1, 0, "2026-11-07", "KP", "R2", "prop", 0.0, "L", 72.0, "gb:r2_b"),
@@ -211,7 +196,7 @@ def test_full_itemized_receipt_top4_giant_killer_and_double_bonus_excludes_syner
 
     # Verify multi-day extraction captures Fri + Sat + Sun
     ev_sp = extract_event_speeches(speeches_data, tournament_name=t_name, event_format="KP")
-    assert len(ev_sp["t1_s"]) == 3
+    assert len(ev_sp["alice"]) == 3
 
     event = {"event_id": "dl1", "tournament_name": t_name, "format": "KP", "weight": 1.0}
     entry = {
@@ -228,118 +213,61 @@ def test_full_itemized_receipt_top4_giant_killer_and_double_bonus_excludes_syner
     # Normal scoring (no token)
     rec = score_manager_event(entry, event, debaters_by_id=debs, speeches_data=speeches_data)
     s_alice = rec["starters"][0]
-    # Alice: attendance(2) + perf(5) + win(1) + imbalanced(1) + giant_killer(1) + synergy(1) = 11 -> 2x = 22
+    # Alice: attendance(2) + perf(5) + wins(2) + synergy(1) = 10 -> 2x = 20
     assert s_alice["attendance"] == 2
     assert s_alice["speaker_perf"] == 5
-    assert s_alice["round_wins"] == 1
-    assert s_alice["imbalanced_win"] == 1
-    assert s_alice["giant_killer"] == 1
+    assert s_alice["round_wins"] == 2
     assert s_alice["same_event_synergy"] == 1
-    assert s_alice["double_bonus_extra"] == 0
-    assert s_alice["base_points"] == 11
-    assert s_alice["final_points"] == 22
+    assert s_alice["base_points"] == 10
+    assert s_alice["final_points"] == 20
 
     # sub-live replaced charlie-dnp (skipping sub-dnp)
     assert rec["starters"][2]["debater_id"] == "sub-live"
     assert rec["starters"][2]["subbed_in_for"] == "charlie-dnp"
-
-    # Now with double_bonus token -> doubles Imbalanced(1) + Giant Killer(1) = +2 extra,
-    # MUST NOT double Same-Event Synergy(1)!
-    rec_db = score_manager_event(
+    # Removed tokens (triple_captain, bench_boost) are ignored and never multiply Captain to 3x
+    rec_ign = score_manager_event(
         entry,
         event,
         debaters_by_id=debs,
         speeches_data=speeches_data,
-        awarded_associated_token="double_bonus",
+        awarded_associated_token="triple_captain",
     )
-    a_db = rec_db["starters"][0]
-    assert a_db["imbalanced_win"] == 1
-    assert a_db["giant_killer"] == 1
-    assert a_db["same_event_synergy"] == 1
-    assert a_db["double_bonus_extra"] == 2  # NOT 3! Synergy was NOT doubled!
-    assert a_db["base_points"] == 13
-    assert a_db["final_points"] == 26
+    assert rec_ign["applied_token"] is None
+    assert rec_ign["starters"][0]["multiplier"] == 2
+    assert rec_ign["starters"][0]["final_points"] == 20
 
 
 # ---------------------------------------------------------------------------
-# 3. Round-Level Judge COI Neutralizer (Draw + Average z=0.0)
+# 3. Server-Side 365-Day Legacy Parity (KP/WSDC only; BP-only stays hidden)
 # ---------------------------------------------------------------------------
 
 
-def test_judge_coi_round_neutralized_to_draw_and_average_z():
-    t_name = "Judge Test Open"
-    debs = {
-        "target": _deb("target", 84, recent_tournaments=[
-            {"name": "Past", "format": "KP", "date": "2025-10-01", "z_score": 0.0},
-            {"name": t_name, "format": "KP", "date": "2026-10-01", "z_score": 1.8},
-        ]),
-        "p2": _deb("p2", 75, tourns=3),
-        "p3": _deb("p3", 75, tourns=3),
-        "s1": _deb("s1", 70, tourns=3),
-        "s2": _deb("s2", 70, tourns=3),
-    }
-    # Target won R1 (skewed motion p=0.01) & R2 with high scores (90 vs field 75 -> huge positive z)
-    speeches_data = {
-        "tournaments": [t_name],
-        "motions": ["m_skewed"],
-        "motion_balance": {
-            "0": {"fmt": "KP", "n": 20, "pw": 16.0, "ow": 4.0, "chi2": 7.2, "p": 0.0118, "ep": 0.695},
-        },
-        "by_debater": {
-            "target": [
-                _sp(0, 0, "2026-10-01", "KP", "R1", "opp", 1.0, "W 3:0", 90.0, "gb:1"),
-                _sp(0, 0, "2026-10-01", "KP", "R2", "opp", 1.0, "W 3:0", 90.0, "gb:2"),
-            ],
-            "opp1": [
-                _sp(0, 0, "2026-10-01", "KP", "R1", "prop", 0.0, "L 3:0", 72.0, "gb:1"),
-                _sp(0, 0, "2026-10-01", "KP", "R2", "prop", 0.0, "L 3:0", 72.0, "gb:2"),
-            ],
-        },
-    }
-    entry = {
-        "uid": "judge-mgr",
-        "event_id": "ev_j",
-        "payload": {
-            "starters": ["target", "p2", "p3"],
-            "subs": ["s1", "s2"],
-            "captain_id": "target",
-            "non_ca_attested": True,
-        },
-    }
+def test_server_side_legacy_filter_matches_analytics_and_hides_bp_only():
+    ref_iso = "2026-12-24T21:27:18Z"
+    active_kp = _deb("active-kp", 82, recent_tournaments=[
+        {"name": "Old", "format": "KP", "date": "2025-02-01", "z_score": 0.0},
+        {"name": "DL1", "format": "KP", "date": "2026-11-06", "z_score": 0.5},
+    ])
+    active_wsdc = _deb("active-wsdc", 84, recent_tournaments=[
+        {"name": "Old", "format": "WSDC", "date": "2025-02-01", "z_score": 0.0},
+        {"name": "EurOpen", "format": "WSDC", "date": "2026", "z_score": 0.6},
+    ])
+    bp_only = _deb("bp-only", 91, recent_tournaments=[
+        {"name": "Old KP", "format": "KP", "date": "2024-03-01", "z_score": 0.0},
+        {"name": "Prague Open", "format": "BP", "date": "2026", "z_score": 1.2},
+    ])
+    old_legacy = _deb("old-legacy", 88, recent_tournaments=[
+        {"name": "Old KP 1", "format": "KP", "date": "2024-03-01", "z_score": 0.0},
+        {"name": "Old KP 2", "format": "KP", "date": "2025-05-01", "z_score": 0.0},
+    ])
 
-    # Judge-mgr judged BOTH R1 and R2 -> both rounds neutralized to draw + average z=0.0!
-    ev_both = {
-        "event_id": "ev_j",
-        "tournament_name": t_name,
-        "format": "KP",
-        "weight": 1.0,
-        "coi_judged_rounds": [
-            {"uid": "judge-mgr", "debater_id": "target", "round_label": "R1"},
-            {"uid": "judge-mgr", "debater_id": "target", "round_label": "R2"},
-        ],
-    }
-    rec_both = score_manager_event(entry, ev_both, debaters_by_id=debs, speeches_data=speeches_data)
-    st = rec_both["starters"][0]
-    assert rec_both["coi_applied"] is True
-    assert st["coi_neutralized_rounds"] == ["R1", "R2"]
-    assert st["attendance"] == 2       # still attended 2 rounds
-    assert st["round_wins"] == 0       # neutralized to draws!
-    assert st["imbalanced_win"] == 0   # neutralized!
-    assert st["giant_killer"] == 0     # neutralized!
-    assert st["tournament_z"] == 0.0   # average speaker score!
-    assert st["speaker_perf"] == 1     # z=0.0 -> +1 average bracket
+    assert is_legacy_debater(active_kp, reference_iso=ref_iso) is False
+    assert is_legacy_debater(active_wsdc, reference_iso=ref_iso) is False
+    assert is_legacy_debater(bp_only, reference_iso=ref_iso) is True
+    assert is_legacy_debater(old_legacy, reference_iso=ref_iso) is True
 
-    # Judge-mgr judged ONLY R1 -> R2 win + R2 imbalanced win STILL count!
-    ev_r1 = {
-        **ev_both,
-        "coi_judged_rounds": [{"uid": "judge-mgr", "debater_id": "target", "round_label": "R1"}],
-    }
-    rec_r1 = score_manager_event(entry, ev_r1, debaters_by_id=debs, speeches_data=speeches_data)
-    st1 = rec_r1["starters"][0]
-    assert st1["coi_neutralized_rounds"] == ["R1"]
-    assert st1["round_wins"] == 1
-    assert st1["imbalanced_win"] == 1
-    assert st1["tournament_z"] > 0.0
+    elig = build_eligible_set([active_kp, active_wsdc, bp_only, old_legacy], reference_iso=ref_iso)
+    assert elig == {"active-kp", "active-wsdc"}
 
 
 # ---------------------------------------------------------------------------
@@ -432,11 +360,11 @@ def test_tryouts_captain_2x_and_wsdc_doubled_break_bonuses():
 
 
 # ---------------------------------------------------------------------------
-# 5. Pick'ems (Zero Fantasy Points), Associated Tokens, Autopilot, Bench Boost & Banked Free Transfer
+# 5. Pick'ems (Zero Fantasy Points) & Banked Free Transfer (Sole Reward)
 # ---------------------------------------------------------------------------
 
 
-def test_compile_split_pickems_prize_tokens_autopilot_and_banked_transfer():
+def test_compile_split_pickems_sole_free_transfer_reward():
     debs_list = [
         _deb("d1", 80, recent_tournaments=[
             {"name": "Past", "format": "KP", "date": "2025-10-01", "z_score": 0.0},
@@ -505,7 +433,7 @@ def test_compile_split_pickems_prize_tokens_autopilot_and_banked_transfer():
                         "format": "KP",
                         "lock_at": "2026-10-01T15:00:00Z",
                         "weight": 1.0,
-                        "prize_token": "autopilot",
+                        "prize_token": "free_transfer",
                         "pickems": [
                             {"id": "q1", "prompt": "Winner?", "options": ["A", "B"], "correct_option": "A"},
                             {"id": "q2", "prompt": "Prop > 50%?", "options": ["Yes", "No"], "correct_option": "Yes"},
@@ -528,7 +456,7 @@ def test_compile_split_pickems_prize_tokens_autopilot_and_banked_transfer():
     }
 
     # mgrA & mgrB pick the EXACT SAME starters/subs on e1 (with exploding d4 stuck on bench!).
-    # mgrA wins e1 Pick'ems (2/2 vs 0/2) -> automatically gets AUTOPILOT on e1 (pulls d4 off bench & captains d4!).
+    # mgrA wins e1 Pick'ems (2/2 vs 0/2) -> banks +1 free_transfer (0 direct fantasy points!).
     # mgrB wins e2 Pick'ems (1/1) -> banks +1 free_transfer onto their account!
     # ca-user submits 2/2 on e1 -> blocked by CA ban!
     entries = [
@@ -604,12 +532,13 @@ def test_compile_split_pickems_prize_tokens_autopilot_and_banked_transfer():
     assert r_ca1["ca_excluded"] is True
     assert lg["pickems"]["e1"]["winners"] == ["mgrA"]
 
-    # mgrA got AUTOPILOT automatically on e1 -> promoted d4 from bench to Captain!
-    assert r_a1["applied_token"] == "autopilot"
-    assert r_a1["captain_id"] == "d4"
-    assert r_a1["final_points"] > r_b1["final_points"]
-    # Zero direct Pick'em points added to mgrB or mgrA
+    # mgrA won e1 Pick'ems -> banked +1 free_transfer (0 direct fantasy points; same score as mgrB!)
+    assert r_a1["applied_token"] is None
+    assert r_a1["banked_free_transfer_won"] is True
+    assert r_a1["final_points"] == r_b1["final_points"]
     assert r_b1["applied_token"] is None
+    alice_standing = next(s for s in lg["standings"] if s["uid"] == "mgrA")
+    assert alice_standing["free_transfers_remaining"] == 2
 
     # mgrB paid -8 on e2 for 2nd swap, then banked +1 free_transfer from winning e2 Pick'ems!
     r_b2 = lg["receipts"]["e2"]["mgrB"]
@@ -625,7 +554,7 @@ def test_compile_split_pickems_prize_tokens_autopilot_and_banked_transfer():
     assert lg["pickem_leaderboard"][0]["correct"] == 2
 
 
-def test_gold_star_debaters_cannot_captain_unless_star_captain_token():
+def test_gold_star_debaters_cannot_captain():
     t_name = "DL Gold Star Rule Test"
     debs = {
         "wsdc-star": {
@@ -677,131 +606,6 @@ def test_gold_star_debaters_cannot_captain_unless_star_captain_token():
     )
     assert ok.valid
 
-    # Autopilot still respects the non-gold-star captain rule (picks silv-hot),
-    # while Star Captain explicitly unlocks wsdc-star to wear the 2x Captain armband!
-    speeches = {
-        "tournaments": [t_name],
-        "motions": ["m0"],
-        "motion_balance": {},
-        "by_debater": {
-            "wsdc-star": [
-                _sp(0, 0, "2026-10-01", "KP", "R1", "prop", 1.0, "W", 88.0, "gb:1"),
-                _sp(0, 0, "2026-10-01", "KP", "R2", "opp", 1.0, "W", 88.0, "gb:2"),
-                _sp(0, 0, "2026-10-01", "KP", "R3", "prop", 1.0, "W", 88.0, "gb:3"),
-            ],
-            "eurosdc-only": [
-                _sp(0, 0, "2026-10-01", "KP", "R1", "prop", 0.0, "L", 75.0, "gb:4"),
-                _sp(0, 0, "2026-10-01", "KP", "R2", "opp", 0.0, "L", 75.0, "gb:5"),
-            ],
-            "silv-hot": [
-                _sp(0, 0, "2026-10-01", "KP", "R1", "prop", 1.0, "W", 82.0, "gb:6"),
-                _sp(0, 0, "2026-10-01", "KP", "R2", "opp", 1.0, "W", 82.0, "gb:7"),
-            ],
-        },
-    }
-    ev = {"event_id": "e_gs", "tournament_name": t_name, "format": "KP", "weight": 1.0}
-    entry = {
-        "uid": "u1",
-        "event_id": "e_gs",
-        "payload": {
-            "starters": ["wsdc-star", "eurosdc-only", "silv-hot"],
-            "subs": ["silv-3", "silv-4"],
-            "captain_id": "eurosdc-only",
-            "non_ca_attested": True,
-        },
-    }
-
-    rec_sc = score_manager_event(entry, ev, debaters_by_id=debs, speeches_data=speeches, awarded_associated_token="star_captain")
-    assert rec_sc["captain_id"] == "wsdc-star"  # Star Captain unlocks WSDC star when they outscore current captain!
-
-    # If the WSDC star scores <= the current captain, current captain MUST keep the 2x armband!
-    debs_star_worse = {
-        **debs,
-        "wsdc-star": {
-            **debs["wsdc-star"],
-            "recent_tournaments": [
-                {"name": "Past", "format": "KP", "date": "2025-10-01", "z_score": 0.0},
-                {"name": t_name, "format": "KP", "date": "2026-10-01", "z_score": -0.5},
-            ],
-        },
-        "eurosdc-only": {
-            **debs["eurosdc-only"],
-            "recent_tournaments": [
-                {"name": "Past", "format": "KP", "date": "2025-10-01", "z_score": 0.0},
-                {"name": t_name, "format": "KP", "date": "2026-10-01", "z_score": 1.6},
-            ],
-        },
-    }
-    speeches_star_worse = {
-        "tournaments": [t_name],
-        "motions": ["m0"],
-        "motion_balance": {},
-        "by_debater": {
-            "wsdc-star": [
-                _sp(0, 0, "2026-10-01", "KP", "R1", "prop", 0.0, "L", 70.0, "gb:1"),
-                _sp(0, 0, "2026-10-01", "KP", "R2", "opp", 0.0, "L", 70.0, "gb:2"),
-            ],
-            "eurosdc-only": [
-                _sp(0, 0, "2026-10-01", "KP", "R1", "prop", 1.0, "W", 88.0, "gb:4"),
-                _sp(0, 0, "2026-10-01", "KP", "R2", "opp", 1.0, "W", 88.0, "gb:5"),
-                _sp(0, 0, "2026-10-01", "KP", "R3", "prop", 1.0, "W", 88.0, "gb:8"),
-            ],
-            "silv-hot": [
-                _sp(0, 0, "2026-10-01", "KP", "R1", "prop", 1.0, "W", 82.0, "gb:6"),
-                _sp(0, 0, "2026-10-01", "KP", "R2", "opp", 1.0, "W", 82.0, "gb:7"),
-            ],
-        },
-    }
-    rec_sc_keep = score_manager_event(
-        entry, ev, debaters_by_id=debs_star_worse, speeches_data=speeches_star_worse, awarded_associated_token="star_captain"
-    )
-    assert rec_sc_keep["captain_id"] == "eurosdc-only"  # Never downgrades captain!
-
-    # Exact tie -> original captain still keeps the 2x armband (only switches when starred starter scores strictly MORE)
-    debs_tie = {
-        **debs,
-        "wsdc-star": {
-            **debs["wsdc-star"],
-            "recent_tournaments": [
-                {"name": "Past", "format": "KP", "date": "2025-10-01", "z_score": 0.0},
-                {"name": t_name, "format": "KP", "date": "2026-10-01", "z_score": 0.5},
-            ],
-        },
-        "eurosdc-only": {
-            **debs["eurosdc-only"],
-            "recent_tournaments": [
-                {"name": "Past", "format": "KP", "date": "2025-10-01", "z_score": 0.0},
-                {"name": t_name, "format": "KP", "date": "2026-10-01", "z_score": 0.5},
-            ],
-        },
-    }
-    speeches_tie = {
-        "tournaments": [t_name],
-        "motions": ["m0"],
-        "motion_balance": {},
-        "by_debater": {
-            "wsdc-star": [
-                _sp(0, 0, "2026-10-01", "KP", "R1", "prop", 1.0, "W", 80.0, "gb:1"),
-                _sp(0, 0, "2026-10-01", "KP", "R2", "opp", 0.0, "L", 80.0, "gb:2"),
-            ],
-            "eurosdc-only": [
-                _sp(0, 0, "2026-10-01", "KP", "R1", "prop", 1.0, "W", 80.0, "gb:4"),
-                _sp(0, 0, "2026-10-01", "KP", "R2", "opp", 0.0, "L", 80.0, "gb:5"),
-            ],
-            "silv-hot": [
-                _sp(0, 0, "2026-10-01", "KP", "R1", "prop", 1.0, "W", 82.0, "gb:6"),
-                _sp(0, 0, "2026-10-01", "KP", "R2", "opp", 1.0, "W", 82.0, "gb:7"),
-            ],
-        },
-    }
-    rec_sc_tie = score_manager_event(
-        entry, ev, debaters_by_id=debs_tie, speeches_data=speeches_tie, awarded_associated_token="star_captain"
-    )
-    assert rec_sc_tie["captain_id"] == "eurosdc-only"
-
-    rec_ap = score_manager_event(entry, ev, debaters_by_id=debs, speeches_data=speeches, awarded_associated_token="autopilot")
-    assert rec_ap["captain_id"] == "silv-hot"  # Autopilot still excludes gold-star debaters!
-
 
 def test_real_dataset_pricing_and_season_schema():
     root = Path(__file__).resolve().parents[2]
@@ -815,5 +619,166 @@ def test_real_dataset_pricing_and_season_schema():
     prices = build_price_table(debaters)
     elig = build_eligible_set(debaters, min_tournaments=season["min_draft_tournaments"])
     assert "petr-kosicka" in elig
-    assert prices["petr-kosicka"] == 51.5
+    assert prices["petr-kosicka"] == 39.0
     assert speaker_perf_points(1.5) == 5
+    assert speaker_perf_points(2.0) == 7
+    assert speaker_perf_points(2.5) == 9
+
+
+def test_captain_dnp_fallback_and_one_round_swing_autosub():
+    t_name = "Fallback Open"
+    debs = {
+        "cap-dnp": _deb("cap-dnp", 82, tourns=3),
+        "swing-1rd": _deb("swing-1rd", 80, recent_tournaments=[
+            {"name": "Past", "format": "KP", "date": "2025-10-01", "z_score": 0.0},
+            {"name": t_name, "format": "KP", "date": "2026-10-10", "z_score": 0.5},
+        ]),
+        "wsdc-starter": {
+            **_deb("wsdc-starter", 96, recent_tournaments=[
+                {"name": "Past", "format": "KP", "date": "2025-10-01", "z_score": 0.0},
+                {"name": t_name, "format": "KP", "date": "2026-10-10", "z_score": 1.2},
+            ]),
+            "wsdc_count": 1,
+        },
+        "sub1-active": _deb("sub1-active", 76, recent_tournaments=[
+            {"name": "Past", "format": "KP", "date": "2025-10-01", "z_score": 0.0},
+            {"name": t_name, "format": "KP", "date": "2026-10-10", "z_score": 0.6},
+        ]),
+        "sub2-active": _deb("sub2-active", 74, recent_tournaments=[
+            {"name": "Past", "format": "KP", "date": "2025-10-01", "z_score": 0.0},
+            {"name": t_name, "format": "KP", "date": "2026-10-10", "z_score": 0.1},
+        ]),
+    }
+    speeches_data = {
+        "tournaments": [t_name],
+        "motions": ["m0"],
+        "motion_balance": {},
+        "by_debater": {
+            # swing-1rd only gave 1 round (<2 APPEARANCE_MIN_ROUNDS) -> treated as DNP so sub2 steps in!
+            "swing-1rd": [_sp(0, 0, "2026-10-10", "KP", "R1", "prop", 0.0, "L", 75.0, "gb:1")],
+            "wsdc-starter": [
+                _sp(0, 0, "2026-10-10", "KP", "R1", "prop", 1.0, "W", 85.0, "gb:2"),
+                _sp(0, 0, "2026-10-10", "KP", "R2", "opp", 1.0, "W", 85.0, "gb:3"),
+            ],
+            "sub1-active": [
+                _sp(0, 0, "2026-10-10", "KP", "R1", "prop", 1.0, "W", 80.0, "gb:4"),
+                _sp(0, 0, "2026-10-10", "KP", "R2", "opp", 0.0, "L", 80.0, "gb:5"),
+            ],
+            "sub2-active": [
+                _sp(0, 0, "2026-10-10", "KP", "R1", "prop", 1.0, "W", 77.0, "gb:6"),
+                _sp(0, 0, "2026-10-10", "KP", "R2", "opp", 0.0, "L", 77.0, "gb:7"),
+            ],
+        },
+    }
+    ev = {"event_id": "fb1", "tournament_name": t_name, "format": "KP", "weight": 1.0}
+    entry = {
+        "uid": "u1",
+        "event_id": "fb1",
+        "payload": {
+            "starters": ["cap-dnp", "swing-1rd", "wsdc-starter"],
+            "subs": ["sub1-active", "sub2-active"],
+            "captain_id": "cap-dnp",
+            "non_ca_attested": True,
+        },
+    }
+    rec = score_manager_event(entry, ev, debaters_by_id=debs, speeches_data=speeches_data)
+    # cap-dnp was replaced by sub1-active, who inherits the 2x Captain armband!
+    assert rec["starters"][0]["debater_id"] == "sub1-active"
+    assert rec["starters"][0]["subbed_in_for"] == "cap-dnp"
+    assert rec["starters"][0]["is_captain"] is True
+    assert rec["starters"][0]["captain_fallback"] is True
+    assert rec["starters"][0]["multiplier"] == 2
+    assert rec["captain_id"] == "sub1-active"
+    assert rec["captain_fallback"] is True
+    assert rec["captain_dnp"] is False
+
+    # swing-1rd (<2 rounds) was replaced by sub2-active!
+    assert rec["starters"][1]["debater_id"] == "sub2-active"
+    assert rec["starters"][1]["subbed_in_for"] == "swing-1rd"
+
+
+def test_pickem_numeric_tiebreaker_collusion_void_and_mid_split_join_guard():
+    debs_list = [_deb(f"d{i}", 76, tourns=3) for i in range(1, 6)]
+    speeches_data = {"tournaments": [], "by_debater": {}}
+    season_cfg = {
+        "budget": 100.0,
+        "free_transfers_per_split": 1,
+        "extra_transfer_cost": 8.0,
+        "min_draft_tournaments": 2,
+        "splits": {
+            "winter": {
+                "label": "Winter",
+                "events": [
+                    {
+                        "event_id": "e1_tb",
+                        "tournament_name": "T1",
+                        "format": "KP",
+                        "lock_at": "2026-10-01T14:00:00Z",
+                        "weight": 1.0,
+                        "prize_token": "free_transfer",
+                        "pickems": [
+                            {"id": "q1", "prompt": "Winner?", "options": ["A", "B"], "correct_option": "A"},
+                        ],
+                        "pickem_tiebreaker": {"id": "tb", "prompt": "Top speaks?", "actual_value": 315.0},
+                    },
+                    {
+                        "event_id": "e2_collude",
+                        "tournament_name": "T2",
+                        "format": "KP",
+                        "lock_at": "2026-11-01T14:00:00Z",
+                        "weight": 1.0,
+                        "prize_token": "free_transfer",
+                        "pickems": [
+                            {"id": "q1", "prompt": "Prop > 50%?", "options": ["Yes", "No"], "correct_option": "Yes"},
+                            {"id": "q2", "prompt": "Any 4-0?", "options": ["Yes", "No"], "correct_option": "No"},
+                        ],
+                    },
+                ],
+            }
+        },
+    }
+    base_roster = {"starters": ["d1", "d2", "d3"], "subs": ["d4", "d5"], "captain_id": "d1", "non_ca_attested": True}
+    entries = [
+        # Event 1: u1 & u2 tie 1/1; u2 guesses 314 (diff 1) vs u1 300 (diff 15).
+        # u3 had an exact 315 guess on e1, BUT joined the league AFTER e1 locked -> MUST NOT retroactively steal e1!
+        {"uid": "u1", "event_id": "e1_tb", "payload": {**base_roster, "pickem_answers": {"q1": "A", "tb": "300"}}},
+        {"uid": "u2", "event_id": "e1_tb", "payload": {**base_roster, "pickem_answers": {"q1": "A", "tb": "314"}}},
+        {"uid": "u3", "event_id": "e1_tb", "payload": {**base_roster, "pickem_answers": {"q1": "A", "tb": "315"}}},
+        # Event 2: All 3 members joined before e2 lock and copy 100% identical ballots -> collusion void!
+        {"uid": "u1", "event_id": "e2_collude", "payload": {**base_roster, "pickem_answers": {"q1": "Yes", "q2": "No"}}},
+        {"uid": "u2", "event_id": "e2_collude", "payload": {**base_roster, "pickem_answers": {"q1": "Yes", "q2": "No"}}},
+        {"uid": "u3", "event_id": "e2_collude", "payload": {**base_roster, "pickem_answers": {"q1": "Yes", "q2": "No"}}},
+    ]
+    leagues = {
+        "L1": {
+            "name": "Anti-Exploit League",
+            "member_uids": ["u1", "u2", "u3"],
+            "member_joined_at": {
+                "u1": "2026-09-20T10:00:00Z",
+                "u2": "2026-09-20T10:00:00Z",
+                "u3": "2026-10-15T10:00:00Z",  # Joined mid-split AFTER e1_tb locked!
+            },
+        }
+    }
+    compiled = compile_split(
+        "winter",
+        season_config=season_cfg,
+        entries=entries,
+        leagues=leagues,
+        managers_by_uid={"u1": {"display_name": "U1"}, "u2": {"display_name": "U2"}, "u3": {"display_name": "U3"}},
+        debaters_data={"debaters": debs_list},
+        speeches_data=speeches_data,
+    )
+    lg = compiled["leagues"]["L1"]
+
+    # e1_tb: u3 excluded by member_joined_at; tiebreaker awards free_transfer strictly to u2!
+    pk1 = lg["pickems"]["e1_tb"]
+    assert "u3" not in pk1["by_uid"]
+    assert "u3" not in lg["receipts"]["e1_tb"]
+    assert pk1["tiebreaker_applied"] is True
+    assert pk1["winners"] == ["u2"]
+
+    # e2_collude: all 3 members submitted byte-identical winning ballots -> token voided!
+    pk2 = lg["pickems"]["e2_collude"]
+    assert pk2["collusion_voided"] is True
+    assert pk2["winners"] == []

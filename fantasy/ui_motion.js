@@ -340,8 +340,16 @@ export function attachShieldDrag(handleEl, {
   disabled = false,
 }) {
   if (!handleEl || !debater || disabled) return;
+  if (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches
+  ) {
+    return;
+  }
 
   handleEl.addEventListener("pointerdown", (downEvent) => {
+    if (downEvent.pointerType === "touch") return;
     if (downEvent.button !== 0 && downEvent.pointerType === "mouse") return;
     if (downEvent.target && downEvent.target.closest("button")) return;
 
@@ -440,13 +448,13 @@ export function attachShieldDrag(handleEl, {
       if (showEdgeRails) {
         leftRail = el("div", "f-edge-rail f-edge-sell f-edge-sell-left");
         leftRail.appendChild(svgIcon("close", 24));
-        leftRail.appendChild(el("span", "f-edge-label", "SELL"));
+        leftRail.appendChild(el("span", "f-edge-label", "REMOVE"));
         layer.appendChild(leftRail);
         window.requestAnimationFrame(() => leftRail && leftRail.classList.add("is-visible"));
 
         rightRail = el("div", "f-edge-rail f-edge-sell f-edge-sell-right");
         rightRail.appendChild(svgIcon("close", 24));
-        rightRail.appendChild(el("span", "f-edge-label", "SELL"));
+        rightRail.appendChild(el("span", "f-edge-label", "REMOVE"));
         layer.appendChild(rightRail);
         window.requestAnimationFrame(() => rightRail && rightRail.classList.add("is-visible"));
       }

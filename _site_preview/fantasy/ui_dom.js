@@ -486,13 +486,16 @@ export function formatCountdown(lockDate, nowMs = Date.now()) {
 export function formatShortDate(dt) {
   if (!dt) return "TBA";
   try {
-    return dt.toLocaleString(undefined, {
+    const formatted = dt.toLocaleString("en-GB", {
+      timeZone: "Europe/Prague",
       weekday: "short",
       month: "short",
       day: "numeric",
       hour: "2-digit",
       minute: "2-digit",
+      hour12: false,
     });
+    return `${formatted} Prague`;
   } catch (_err) {
     return dt.toISOString();
   }

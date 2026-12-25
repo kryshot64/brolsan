@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any, Collection, Dict, List, Mapping, Optional, Sequence, Set
 
 DEFAULT_BUDGET: float = 100.0
@@ -29,13 +31,13 @@ def price_from_ovr(overall_rating: float | int) -> float:
       - 65 <= ovr < 75: 5.0 + 0.5 * (ovr - 65)   [5.0M -> 10.0M, Bronze]
       - 75 <= ovr < 85: 10.0 + 0.7 * (ovr - 75)  [10.0M -> 17.0M, Silver]
       - 85 <= ovr < 95: 17.0 + 1.1 * (ovr - 85)  [17.0M -> 28.0M, Gold]
-      - ovr >= 95:      28.0 + 2.6 * (ovr - 95)  [28.0M -> 41.0M @100 -> 51.5M @104]
+      - ovr >= 95:      28.0 + 1.2 * (ovr - 95)  [28.0M -> 34.0M @100 -> 39.0M @104]
 
     Supports all 3 target archetypes cleanly under 100.0M:
-      - 1 Petr Kosička (104) + 4 low/mid silvers (76-79) ~= 98.5M
-      - 2 WSDC attendees (95-96) + 3 mid/high silvers (79-82) ~= 96.5M-100.0M
+      - 1 Petr Kosička (104, 39.0M) + 4 solid silvers (80-82, ~14-15M) ~= 98.0M
+      - 2 WSDC icons (104 + 100 = 73.0M) + 3 bronzes (70-73) ~= 98.5M (high-risk top-heavy)
       - 3 Golds (88-91) + 2 high silvers (83-84) ~= 94.0M-98.5M
-    While preventing Petr (104) + 100-OVR icon stacking (107.5M > 100.0M).
+    While preventing 3-icon stacking (39.0M + 34.0M + 31.5M = 104.5M > 100.0M).
     """
     ovr = float(overall_rating)
     if not math.isfinite(ovr) or ovr < 65.0:
@@ -47,7 +49,7 @@ def price_from_ovr(overall_rating: float | int) -> float:
     elif ovr < 95.0:
         raw = 17.0 + 1.1 * (ovr - 85.0)
     else:
-        raw = 28.0 + 2.6 * (ovr - 95.0)
+        raw = 28.0 + 1.2 * (ovr - 95.0)
     return max(MIN_PRICE, round_to_half(raw))
 
 
@@ -85,13 +87,83 @@ def build_gold_star_set(debaters: Sequence[Mapping[str, Any]]) -> Set[str]:
     }
 
 
+def _parse_reference_ms_year(reference_iso: Optional[str]) -> Optional[tuple[float, int]]:
+    if not reference_iso:
+        return None
+    raw = str(reference_iso).strip()
+    if not raw:
+        return None
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    else:
+        dt = dt.astimezone(timezone.utc)
+    return dt.timestamp() * 1000.0, dt.year
+
+
+def parse_tournament_date_ms(date_str: Any, reference_year: int) -> float:
+    """Mirror fantasy/pricing.js parseTournamentDateMs exactly."""
+    if not date_str:
+        return 0.0
+    s = str(date_str).strip()
+    if re.match(r"^\d{4}-\d{2}-\d{2}", s):
+        try:
+            dt = datetime.fromisoformat(s[:10] + "T00:00:00+00:00")
+            return dt.timestamp() * 1000.0
+        except ValueError:
+            return 0.0
+    ym = re.match(r"^(19\d{2}|20\d{2})", s)
+    if ym:
+        yr = int(ym.group(1))
+        iso = f"{yr}-12-31T00:00:00+00:00" if yr >= reference_year else f"{yr}-07-01T00:00:00+00:00"
+        try:
+            return datetime.fromisoformat(iso).timestamp() * 1000.0
+        except ValueError:
+            return 0.0
+    return 0.0
+
+
+def compute_last_kp_ws_ms(debater: Mapping[str, Any], reference_year: int) -> float:
+    """Return latest KP or WSDC tournament timestamp in ms (BP-only debaters return 0.0)."""
+    best = 0.0
+    for t in debater.get("recent_tournaments") or ():
+        if not isinstance(t, Mapping):
+            continue
+        if str(t.get("format") or "").upper() not in ("KP", "WSDC"):
+            continue
+        ms = parse_tournament_date_ms(t.get("date"), reference_year)
+        if ms > best:
+            best = ms
+    return best
+
+
+def is_legacy_debater(debater: Mapping[str, Any], *, reference_iso: str) -> bool:
+    """Mirror Analytics & fantasy/pricing.js 365-day KP/WSDC legacy rule (BP-only stays legacy)."""
+    parsed = _parse_reference_ms_year(reference_iso)
+    if parsed is None:
+        return False
+    ref_ms, ref_year = parsed
+    cutoff_ms = ref_ms - 365.0 * 24.0 * 60.0 * 60.0 * 1000.0
+    return compute_last_kp_ws_ms(debater, ref_year) < cutoff_ms
+
+
 def is_draft_eligible(
     debater: Mapping[str, Any],
     *,
     min_tournaments: int = MIN_DRAFT_TOURNAMENTS,
+    reference_iso: Optional[str] = None,
 ) -> bool:
-    """Return True iff debater meets the anti-insider-trading draft floor (>=2 prior tournaments)."""
-    return debater_tournament_count(debater) >= int(min_tournaments)
+    """Return True iff debater has >=min_tournaments and is non-legacy (when reference_iso is set)."""
+    if debater_tournament_count(debater) < int(min_tournaments):
+        return False
+    if reference_iso and is_legacy_debater(debater, reference_iso=reference_iso):
+        return False
+    return True
 
 
 def build_price_table(debaters: Sequence[Mapping[str, Any]]) -> Dict[str, float]:
@@ -110,15 +182,16 @@ def build_eligible_set(
     debaters: Sequence[Mapping[str, Any]],
     *,
     min_tournaments: int = MIN_DRAFT_TOURNAMENTS,
+    reference_iso: Optional[str] = None,
 ) -> Set[str]:
-    """Return the set of debater IDs meeting the draft eligibility floor."""
+    """Return the set of debater IDs meeting the draft eligibility floor (and non-legacy check)."""
     return {
         str(d["id"])
         for d in debaters
         if isinstance(d, Mapping)
         and isinstance(d.get("id"), str)
         and d["id"]
-        and is_draft_eligible(d, min_tournaments=min_tournaments)
+        and is_draft_eligible(d, min_tournaments=min_tournaments, reference_iso=reference_iso)
     }
 
 

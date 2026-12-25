@@ -1,0 +1,215 @@
+name: "Fantasy: Schedule Tournament (Form)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      label:
+        description: 'Display title shown to players (e.g. DL1 Weekend · Brno)'
+        type: string
+        required: true
+      lock_at_prague:
+        description: 'Lineup lock deadline in Prague time (e.g. 2026-10-16 16:00)'
+        type: string
+        required: true
+      format:
+        description: 'Debate format'
+        type: choice
+        required: true
+        default: KP
+        options:
+          - KP
+          - WSDC
+          - BP
+      kind:
+        description: 'Event type'
+        type: choice
+        required: true
+        default: standard
+        options:
+          - standard
+          - tryouts
+          - eurosdc
+          - wsdc
+      prize_token:
+        description: 'Pick-em Prize Reward'
+        type: choice
+        required: true
+        default: free_transfer
+        options:
+          - free_transfer
+      split:
+        description: 'Season split (auto uses active split)'
+        type: choice
+        required: false
+        default: auto
+        options:
+          - auto
+          - winter
+          - summer
+      weight:
+        description: 'Tournament score multiplier'
+        type: choice
+        required: false
+        default: '1.0'
+        options:
+          - '1.0'
+          - '1.5'
+          - '2.0'
+      unlock_at_prague:
+        description: 'Optional unlock time in Prague time (blank = auto Monday 08:00 Prague)'
+        type: string
+        required: false
+        default: ''
+      event_id:
+        description: 'Optional custom event_id (blank = auto-generated from label + date)'
+        type: string
+        required: false
+        default: ''
+      dry_run:
+        description: 'Dry run (uncheck to commit & publish live to Firestore)'
+        type: boolean
+        required: false
+        default: true
+
+jobs:
+  schedule_event:
+    name: Schedule Fantasy Tournament
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: data-and-fantasy
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+          cache-dependency-path: |
+            requirements.txt
+            scraper/requirements-fantasy.txt
+
+      - name: Install dependencies
+        run: >-
+          python -m pip install --upgrade pip &&
+          pip install -r requirements.txt -r scraper/requirements-fantasy.txt
+
+      - name: Schedule event in scraper/fantasy_season.json
+        env:
+          IN_LABEL: ${{ inputs.label }}
+          IN_LOCK: ${{ inputs.lock_at_prague }}
+          IN_UNLOCK: ${{ inputs.unlock_at_prague }}
+          IN_FORMAT: ${{ inputs.format }}
+          IN_KIND: ${{ inputs.kind }}
+          IN_TOKEN: ${{ inputs.prize_token }}
+          IN_SPLIT: ${{ inputs.split }}
+          IN_WEIGHT: ${{ inputs.weight }}
+          IN_EVENT_ID: ${{ inputs.event_id }}
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from scraper.fantasy_admin import apply_admin_action
+
+          payload = {
+              "split": os.environ["IN_SPLIT"],
+              "label": os.environ["IN_LABEL"].strip(),
+              "format": os.environ["IN_FORMAT"],
+              "kind": os.environ["IN_KIND"],
+              "prize_token": os.environ["IN_TOKEN"],
+              "weight": float(os.environ["IN_WEIGHT"]),
+              "lock_at": os.environ["IN_LOCK"].strip(),
+          }
+          if os.environ.get("IN_UNLOCK", "").strip():
+              payload["unlock_at"] = os.environ["IN_UNLOCK"].strip()
+          if os.environ.get("IN_EVENT_ID", "").strip():
+              payload["event_id"] = os.environ["IN_EVENT_ID"].strip()
+
+          dry = os.environ.get("IN_DRY_RUN", "true") == "true"
+          summary = apply_admin_action("add-event", payload, dry_run=dry)
+          Path("/tmp/schedule_summary.json").write_text(
+              json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(summary, indent=2, ensure_ascii=False))
+          PY
+
+      - name: Verify CNAME & run Fantasy tests
+        run: |
+          set -euo pipefail
+          git diff --exit-code -- CNAME
+          pytest scraper/tests/test_fantasy_mechanics.py scraper/tests/test_fantasy_admin_sync.py -q
+
+      - name: Commit updated fantasy_season.json
+        env:
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ "${IN_DRY_RUN}" = "true" ]; then
+            echo "Dry run: skipping commit."
+            exit 0
+          fi
+          git add scraper/fantasy_season.json
+          STAGED=$(git diff --staged --name-only)
+          if [ -z "$STAGED" ]; then
+            echo "No changes to scraper/fantasy_season.json."
+            exit 0
+          fi
+          if [ "$STAGED" != "scraper/fantasy_season.json" ]; then
+            echo "::error::Unexpected staged files: $STAGED"
+            exit 1
+          fi
+          EV_ID=$(python -c "import json; print(json.load(open('/tmp/schedule_summary.json'))['event_id'])")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(fantasy): schedule ${EV_ID}"
+          git push
+
+      - name: Sync event to Firestore
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT_JSON:-}" ]; then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT_JSON secret is missing."
+            exit 1
+          fi
+          ARGS=(--sync-events-only --summary-json /tmp/sync_summary.json)
+          if [ "${IN_DRY_RUN}" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          python -m scraper.fantasy_sync "${ARGS[@]}"
+
+      - name: Write job summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          lines = ["## Fantasy Tournament Scheduled", ""]
+          p = Path("/tmp/schedule_summary.json")
+          if p.is_file():
+              s = json.loads(p.read_text(encoding="utf-8"))
+              lines.extend([
+                  "| Field | Value |",
+                  "|---|---|",
+                  f"| Event ID | `{s.get('event_id')}` |",
+                  f"| Split | `{s.get('split')}` |",
+                  f"| Label | **{s.get('label')}** |",
+                  f"| Lock (Prague) | `{s.get('lock_at_prague')}` |",
+                  f"| Unlock (Prague) | `{s.get('unlock_at_prague')}` |",
+                  f"| Lock (UTC stored) | `{s.get('lock_at_utc')}` |",
+                  f"| Dry run | `{s.get('dry_run')}` |",
+              ])
+          gh = os.environ.get("GITHUB_STEP_SUMMARY")
+          if gh:
+              with open(gh, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(lines) + "\n")
+          PY

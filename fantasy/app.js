@@ -13,7 +13,9 @@ import {
 } from "./firebase.js";
 import {
   createLeague,
+  getCompiledLeague,
   getCompiledSplit,
+  getDraftSquad,
   getManagerProfile,
   getMyEntry,
   joinLeague,
@@ -44,6 +46,7 @@ import {
   formatCountdown,
   friendlyEventLabel,
   parseEventLockDate,
+  parseEventUnlockDate,
   svgIcon,
 } from "./ui_dom.js";
 import {
@@ -72,6 +75,34 @@ import { renderLeagueView } from "./ui_league.js";
 
 const $ = (id) => document.getElementById(id);
 const PINNED_STORAGE_KEY = "karticky_pinned_debater_id";
+const PENDING_JOIN_KEY = "karticky_fantasy_pending_join";
+
+function readPendingInviteCode() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = String(params.get("join") || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (/^[A-Z0-9]{6}$/.test(fromUrl)) {
+      window.sessionStorage.setItem(PENDING_JOIN_KEY, fromUrl);
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete("join");
+      window.history.replaceState({}, "", cleanUrl.toString());
+      return fromUrl;
+    }
+    const stored = String(window.sessionStorage.getItem(PENDING_JOIN_KEY) || "").trim().toUpperCase();
+    return /^[A-Z0-9]{6}$/.test(stored) ? stored : "";
+  } catch (_err) {
+    return "";
+  }
+}
+
+function clearPendingInviteCode() {
+  state.pendingInviteCode = "";
+  try {
+    window.sessionStorage.removeItem(PENDING_JOIN_KEY);
+  } catch (_err) {
+    // Ignore
+  }
+}
 
 function getAnalyticsPinnedDebater(debatersById) {
   try {
@@ -86,6 +117,7 @@ function getAnalyticsPinnedDebater(debatersById) {
 const state = {
   user: null,
   profile: null,
+  draftSquad: null,
   debaters: [],
   debatersById: new Map(),
   events: [],
@@ -111,6 +143,7 @@ const state = {
   onboardingSkipped: false,
   onboardingStep: 1,
   onboardingCreatedLeague: null,
+  pendingInviteCode: "",
   onboardingBusy: false,
   onboardingError: "",
   accountModalOpen: false,
@@ -119,6 +152,7 @@ const state = {
 
   // Market & targeting
   targetSlot: null,
+  activeActionSlot: null,
   marketSheetOpen: false,
   marketFilters: {
     query: "",
@@ -130,6 +164,7 @@ const state = {
   // League master-detail selection
   selectedManagerUid: null,
   selectedScorecardEventId: null,
+  scorecardSheetOpen: false,
 };
 
 let toastTimer = null;
@@ -137,6 +172,16 @@ let countdownTimer = null;
 
 function isCompactViewport() {
   return typeof window !== "undefined" && window.innerWidth < 1040;
+}
+
+function isLeagueSheetViewport() {
+  return typeof window !== "undefined" && window.innerWidth < 960;
+}
+
+function isDragEnabledViewport() {
+  if (typeof window === "undefined") return false;
+  const coarse = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+  return !coarse && window.innerWidth >= 1040;
 }
 
 function setToast(msg, tone = "info", autoHideMs = 4500) {
@@ -291,10 +336,42 @@ async function loadDebatersDataset() {
   state.debatersById = new Map(state.debaters.map((d) => [d.id, d]));
 }
 
+async function loadCompiledForSelectedLeague() {
+  try {
+    const meta = await getCompiledSplit(state.activeSplit);
+    if (!meta) {
+      state.compiled = null;
+      return;
+    }
+    const leaguesMap = meta.leagues && typeof meta.leagues === "object" ? { ...meta.leagues } : {};
+    if (state.selectedLeagueCode) {
+      try {
+        const lgDoc = await getCompiledLeague(state.activeSplit, state.selectedLeagueCode);
+        if (lgDoc) {
+          leaguesMap[state.selectedLeagueCode] = lgDoc;
+        }
+      } catch (_err) {
+        // Fallback to any inline legacy league snapshot
+      }
+    }
+    state.compiled = { ...meta, leagues: leaguesMap };
+  } catch (_err) {
+    state.compiled = null;
+  }
+}
+
 async function detectActiveSplitAndEvent() {
-  // Automatically determine active split & current tournament from Firestore events
+  // Automatically determine active split & default tournament from Firestore events.
+  // Respects unlock_at: if a locked event is still inside its tournament weekend, keep it selected
+  // by default while users can switch to any upcoming/other event via the Hero dropdown.
+  const nowMs = Date.now();
+  const inWeekend = state.events.find((e) => {
+    const ldt = parseEventLockDate(e);
+    const udt = parseEventUnlockDate(e);
+    return Boolean(ldt && nowMs >= ldt.getTime() && udt && nowMs < udt.getTime());
+  });
   const upcoming = state.events.find((e) => !isEventLocked(e));
-  const chosen = upcoming || state.events[state.events.length - 1] || null;
+  const chosen = inWeekend || upcoming || state.events[state.events.length - 1] || null;
   if (chosen) {
     state.activeSplit = chosen.split || "winter";
     state.selectedEventId = chosen.event_id;
@@ -312,11 +389,7 @@ async function detectActiveSplitAndEvent() {
     state.selectedScorecardEventId = null;
   }
 
-  try {
-    state.compiled = await getCompiledSplit(state.activeSplit);
-  } catch (_err) {
-    state.compiled = null;
-  }
+  await loadCompiledForSelectedLeague();
   await loadEntryForSelectedEvent();
 }
 
@@ -345,7 +418,12 @@ async function loadFantasyStateForUser(user) {
     $("user-badge-name").textContent = state.profile.display_name || "Manager";
     state.onboardingStep = isBrandNewProfile ? 1 : 2;
 
-    const [events, leagues] = await Promise.all([listEvents(), listMyLeagues(user.uid)]);
+    const [events, leagues, draftSquad] = await Promise.all([
+      listEvents(),
+      listMyLeagues(user.uid),
+      getDraftSquad(user.uid).catch(() => null),
+    ]);
+    state.draftSquad = draftSquad || (state.profile && state.profile.draft_squad) || null;
     state.events = events.sort((a, b) => {
       const da = parseEventLockDate(a);
       const db = parseEventLockDate(b);
@@ -376,13 +454,14 @@ async function loadEntryForSelectedEvent() {
   state.nonCaAttested = false;
   state.hasSavedEntryForEvent = false;
   state.targetSlot = null;
+  state.activeActionSlot = null;
 
   if (!state.user) {
     snapshotSavedState();
     return;
   }
   if (!state.selectedEventId) {
-    const draft = state.profile && state.profile.draft_squad;
+    const draft = state.draftSquad || (state.profile && state.profile.draft_squad);
     if (draft && Array.isArray(draft.starters) && Array.isArray(draft.subs)) {
       state.starters = [draft.starters[0] || null, draft.starters[1] || null, draft.starters[2] || null];
       state.subs = [draft.subs[0] || null, draft.subs[1] || null];
@@ -412,7 +491,7 @@ async function loadEntryForSelectedEvent() {
         state.subs = prevRoster.slice(3, 5);
         state.captainId = firstNonStarStarter(state.starters);
       } else {
-        const draft = state.profile && state.profile.draft_squad;
+        const draft = state.draftSquad || (state.profile && state.profile.draft_squad);
         if (draft && Array.isArray(draft.starters) && Array.isArray(draft.subs)) {
           state.starters = [draft.starters[0] || null, draft.starters[1] || null, draft.starters[2] || null];
           state.subs = [draft.subs[0] || null, draft.subs[1] || null];
@@ -623,6 +702,7 @@ function handleRemoveFromSlot(group, idx) {
   if (state.captainId === removed) {
     state.captainId = firstNonStarStarter(state.starters);
   }
+  state.activeActionSlot = null;
   state.targetSlot = { group, idx };
   sfx.pick();
   renderRosterAndMarket();
@@ -635,12 +715,13 @@ function handleMakeCaptain(debaterId) {
   const deb = state.debatersById.get(debaterId);
   if (deb && hasGoldStar(deb)) {
     sfx.reject();
-    setToast("WSDC-starred debaters cannot be Captain (unless you win Star Captain).", "warn");
+    setToast("WSDC-starred debaters cannot be Captain.", "warn");
     return;
   }
   const pitchRoot = $("pitch-mount");
   const prevRects = captureSocketRects(pitchRoot);
   state.captainId = debaterId;
+  state.activeActionSlot = null;
   renderRosterAndMarket();
   renderSaveBarAndModals();
 
@@ -664,6 +745,7 @@ function handlePromoteSub(subIdx) {
   if (!state.captainId || !state.starters.includes(state.captainId)) {
     state.captainId = firstNonStarStarter(state.starters);
   }
+  state.activeActionSlot = null;
   renderRosterAndMarket();
   renderSaveBarAndModals();
   playFlipSwaps(pitchRoot, prevRects);
@@ -721,7 +803,7 @@ async function executeDraftSquadSave() {
   state.savingEntry = true;
   renderSaveBarAndModals();
   try {
-    state.profile = await saveDraftSquad(state.user.uid, {
+    state.draftSquad = await saveDraftSquad(state.user.uid, {
       starters: state.starters,
       subs: state.subs,
       captain_id: state.captainId,
@@ -730,7 +812,7 @@ async function executeDraftSquadSave() {
     state.savingEntry = false;
     snapshotSavedState();
     sfx.save();
-    setToast("Lineup saved! It will load automatically once the next tournament opens.", "ok");
+    setToast("Draft saved to your profile — remember to confirm entry once a tournament opens!", "ok");
     renderAll();
   } catch (err) {
     state.savingEntry = false;
@@ -817,6 +899,7 @@ function renderAll() {
       profile: state.profile,
       debaters: state.debaters,
       createdLeague: state.onboardingCreatedLeague,
+      pendingInviteCode: state.pendingInviteCode,
       busy: state.onboardingBusy,
       errorMsg: state.onboardingError,
       onStepChange: (nextStep) => {
@@ -846,6 +929,7 @@ function renderAll() {
           const lg = await createLeague(state.user.uid, { name });
           state.leagues = await listMyLeagues(state.user.uid);
           state.selectedLeagueCode = lg.invite_code;
+          await loadCompiledForSelectedLeague();
           state.onboardingCreatedLeague = lg;
           sfx.save();
         } catch (err) {
@@ -863,6 +947,8 @@ function renderAll() {
           const lg = await joinLeague(code, state.user.uid);
           state.leagues = await listMyLeagues(state.user.uid);
           if (lg) state.selectedLeagueCode = lg.invite_code;
+          clearPendingInviteCode();
+          await loadCompiledForSelectedLeague();
           sfx.save();
           setToast(`Joined "${lg ? lg.name : code}"!`, "ok");
         } catch (err) {
@@ -898,11 +984,26 @@ function renderAll() {
 
 function renderTournamentHero() {
   const ev = getSelectedEvent();
+  const splitEvents = state.events.filter((e) => !e.split || e.split === state.activeSplit);
   renderCurrentTournamentBanner($("tournament-hero-mount"), {
     splitId: state.activeSplit,
     event: ev,
+    events: splitEvents,
+    selectedEventId: state.selectedEventId,
     locked: ev ? isEventLocked(ev) : false,
     league: getSelectedLeagueMeta(),
+    onSelectEvent: async (nextEvId) => {
+      if (!nextEvId || nextEvId === state.selectedEventId) return;
+      state.selectedEventId = nextEvId;
+      state.selectedScorecardEventId = nextEvId;
+      const chosen = getSelectedEvent();
+      if (chosen && chosen.split && chosen.split !== state.activeSplit) {
+        state.activeSplit = chosen.split;
+        await loadCompiledForSelectedLeague();
+      }
+      await loadEntryForSelectedEvent();
+      renderAll();
+    },
     onManageLeague: () => {
       state.accountModalOpen = true;
       renderSaveBarAndModals();
@@ -954,11 +1055,22 @@ function renderRosterAndMarket() {
     debatersById: state.debatersById,
     freeTransfers,
     activeTargetSlot: state.targetSlot,
+    activeActionSlot: state.activeActionSlot,
     showOpenMarketBtn: compact,
+    enableDrag: isDragEnabledViewport(),
     dragScopeRoot: workspaceRoot,
     onSelectSlot: (slot) => {
+      state.activeActionSlot = null;
       state.targetSlot = { group: slot.group, idx: slot.idx };
       if (compact) state.marketSheetOpen = true;
+      renderRosterAndMarket();
+    },
+    onToggleActionSlot: (slot) => {
+      const same =
+        state.activeActionSlot &&
+        state.activeActionSlot.group === slot.group &&
+        state.activeActionSlot.idx === slot.idx;
+      state.activeActionSlot = same ? null : { group: slot.group, idx: slot.idx };
       renderRosterAndMarket();
     },
     onRemoveSlot: handleRemoveFromSlot,
@@ -969,6 +1081,7 @@ function renderRosterAndMarket() {
     onDropOnSocket: handleDropOnSocket,
     onRejectDrag: (reason) => setToast(reason, "warn"),
     onOpenMarket: () => {
+      state.activeActionSlot = null;
       state.targetSlot = null;
       state.marketSheetOpen = true;
       renderRosterAndMarket();
@@ -1026,6 +1139,8 @@ function renderPickemsTab() {
     pickemLeaderboard: (lg && lg.pickem_leaderboard) || [],
     currentUid: state.user && state.user.uid,
     winnerUids: (evPk && evPk.winners) || [],
+    collusionVoided: Boolean(evPk && evPk.collusion_voided),
+    tiebreakerApplied: Boolean(evPk && evPk.tiebreaker_applied),
     onSelectAnswer: (qid, val) => {
       state.pickemAnswers[qid] = val;
       renderPickemsTab();
@@ -1040,6 +1155,12 @@ function renderLeagueTab() {
   const lgCompiled = getSelectedLeagueCompiled();
   const compiledEvents = (state.compiled && state.compiled.events) || state.events;
   const eventOrder = (state.compiled && state.compiled.event_order) || [];
+  const sheetMode = isLeagueSheetViewport();
+
+  const scBackdrop = $("scorecard-sheet-backdrop");
+  if (scBackdrop) {
+    scBackdrop.classList.toggle("hidden", !(sheetMode && state.scorecardSheetOpen && state.activeTab === "league"));
+  }
 
   renderLeagueView($("league-mount"), {
     splitId: state.activeSplit,
@@ -1051,12 +1172,19 @@ function renderLeagueTab() {
     selectedScorecardEventId: state.selectedScorecardEventId || state.selectedEventId,
     currentUid: state.user && state.user.uid,
     debatersById: state.debatersById,
+    isSheetMode: sheetMode,
+    scorecardOpen: state.scorecardSheetOpen,
     onSelectManager: (uid) => {
       state.selectedManagerUid = uid;
+      if (sheetMode) state.scorecardSheetOpen = true;
       renderLeagueTab();
     },
     onSelectScorecardEvent: (evId) => {
       state.selectedScorecardEventId = evId;
+      renderLeagueTab();
+    },
+    onCloseScorecard: () => {
+      state.scorecardSheetOpen = false;
       renderLeagueTab();
     },
     onOpenLeagueModal: () => {
@@ -1155,6 +1283,7 @@ function renderSaveBarAndModals() {
         const lg = await createLeague(state.user.uid, { name });
         state.leagues = await listMyLeagues(state.user.uid);
         state.selectedLeagueCode = lg.invite_code;
+        await loadCompiledForSelectedLeague();
         sfx.save();
         setToast(`Created "${lg.name}" — share invite code: ${lg.invite_code}`, "ok");
         renderAll();
@@ -1171,6 +1300,7 @@ function renderSaveBarAndModals() {
         const lg = await joinLeague(code, state.user.uid);
         state.leagues = await listMyLeagues(state.user.uid);
         if (lg) state.selectedLeagueCode = lg.invite_code;
+        await loadCompiledForSelectedLeague();
         sfx.save();
         setToast(`Joined "${lg ? lg.name : code}"!`, "ok");
         renderAll();
@@ -1183,6 +1313,7 @@ function renderSaveBarAndModals() {
         await leaveLeague(code, state.user.uid);
         state.leagues = await listMyLeagues(state.user.uid);
         state.selectedLeagueCode = state.leagues[0] ? state.leagues[0].invite_code : null;
+        await loadCompiledForSelectedLeague();
         sfx.pick();
         setToast("Left league. You can now join or create another.", "info");
         renderAll();
@@ -1199,6 +1330,8 @@ function renderSaveBarAndModals() {
 
 function switchTab(tabName) {
   state.activeTab = tabName;
+  state.activeActionSlot = null;
+  if (tabName !== "league") state.scorecardSheetOpen = false;
   sfx.pick();
   document.querySelectorAll("[data-tab-btn]").forEach((btn) => {
     btn.classList.toggle("is-active", btn.dataset.tabBtn === tabName);
@@ -1206,6 +1339,8 @@ function switchTab(tabName) {
   document.querySelectorAll("[data-tab-panel]").forEach((panel) => {
     panel.classList.toggle("hidden", panel.dataset.tabPanel !== tabName);
   });
+  const scBackdrop = $("scorecard-sheet-backdrop");
+  if (scBackdrop && tabName !== "league") scBackdrop.classList.add("hidden");
   renderSaveBarAndModals();
 }
 
@@ -1250,6 +1385,21 @@ function bindStaticEvents() {
     renderRosterAndMarket();
   });
 
+  const scBackdrop = $("scorecard-sheet-backdrop");
+  if (scBackdrop) {
+    scBackdrop.addEventListener("click", () => {
+      state.scorecardSheetOpen = false;
+      renderLeagueTab();
+    });
+  }
+
+  document.addEventListener("click", (e) => {
+    if (!state.activeActionSlot) return;
+    if (e.target && e.target.closest && e.target.closest("[data-shield-socket]")) return;
+    state.activeActionSlot = null;
+    if (state.user && !shouldShowOnboarding()) renderRosterAndMarket();
+  });
+
   $("non-ca-modal").addEventListener("click", (e) => {
     if (e.target === $("non-ca-modal")) {
       state.nonCaModalOpen = false;
@@ -1271,18 +1421,26 @@ function bindStaticEvents() {
   });
 
   let lastCompact = isCompactViewport();
+  let lastLeagueSheet = isLeagueSheetViewport();
   window.addEventListener("resize", () => {
     const nowCompact = isCompactViewport();
+    const nowLeagueSheet = isLeagueSheetViewport();
     if (nowCompact !== lastCompact) {
       lastCompact = nowCompact;
       state.marketSheetOpen = false;
       clear($("market-mount"));
       if (state.user && !shouldShowOnboarding()) renderRosterAndMarket();
     }
+    if (nowLeagueSheet !== lastLeagueSheet) {
+      lastLeagueSheet = nowLeagueSheet;
+      state.scorecardSheetOpen = false;
+      if (state.user && !shouldShowOnboarding()) renderLeagueTab();
+    }
   });
 }
 
 async function boot() {
+  state.pendingInviteCode = readPendingInviteCode();
   bindStaticEvents();
   renderSoundButton();
   startCountdownTicker();
@@ -1304,6 +1462,7 @@ async function boot() {
       await loadFantasyStateForUser(user);
     } else {
       state.profile = null;
+      state.draftSquad = null;
       state.leagues = [];
       state.onboardingSkipped = false;
       state.onboardingCreatedLeague = null;

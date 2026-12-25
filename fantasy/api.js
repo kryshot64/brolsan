@@ -75,23 +75,24 @@ export async function saveManagerProfile(uid, { display_name, linked_debater_id 
   return getManagerProfile(uid);
 }
 
+export async function getDraftSquad(uid) {
+  const db = getFirebaseDb();
+  const snap = await getDoc(doc(db, "managers", uid, "private", "draft"));
+  if (!snap.exists()) return null;
+  return snap.data();
+}
+
 export async function saveDraftSquad(uid, { starters, subs, captain_id }) {
   const db = getFirebaseDb();
-  const ref = doc(db, "managers", uid);
-  await setDoc(
-    ref,
-    {
-      draft_squad: {
-        starters: Array.isArray(starters) ? starters : [],
-        subs: Array.isArray(subs) ? subs : [],
-        captain_id: captain_id || null,
-        updated_at: serverTimestamp(),
-      },
-      updated_at: serverTimestamp(),
-    },
-    { merge: true }
-  );
-  return getManagerProfile(uid);
+  const ref = doc(db, "managers", uid, "private", "draft");
+  const draft = {
+    starters: Array.isArray(starters) ? starters : [],
+    subs: Array.isArray(subs) ? subs : [],
+    captain_id: captain_id || null,
+    updated_at: serverTimestamp(),
+  };
+  await setDoc(ref, draft);
+  return getDraftSquad(uid);
 }
 
 // ---- Events & Compiled Snapshots (Admin write-only) ----
@@ -114,6 +115,14 @@ export async function getCompiledSplit(splitId) {
   const db = getFirebaseDb();
   const snap = await getDoc(doc(db, "compiled", splitId));
   return snap.exists() ? { split_id: snap.id, ...snap.data() } : null;
+}
+
+export async function getCompiledLeague(splitId, inviteCode) {
+  const code = normalizeInviteCode(inviteCode);
+  if (!splitId || !INVITE_CODE_RE.test(code)) return null;
+  const db = getFirebaseDb();
+  const snap = await getDoc(doc(db, "compiled", splitId, "leagues", code));
+  return snap.exists() ? { invite_code: snap.id, ...snap.data() } : null;
 }
 
 // ---- Private Friend Leagues ----
@@ -158,6 +167,7 @@ export async function createLeague(uid, { name, settings = null, inviteCode = nu
     name: cleanName,
     commissioner_uid: uid,
     member_uids: [uid],
+    member_joined_at: { [uid]: serverTimestamp() },
     settings: settings && typeof settings === "object" ? settings : null,
     created_at: serverTimestamp(),
   });
@@ -172,6 +182,7 @@ export async function joinLeague(inviteCode, uid) {
   const db = getFirebaseDb();
   await updateDoc(doc(db, "leagues", code), {
     member_uids: arrayUnion(uid),
+    [`member_joined_at.${uid}`]: serverTimestamp(),
   });
   return getLeague(code);
 }

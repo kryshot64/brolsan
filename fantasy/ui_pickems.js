@@ -25,6 +25,8 @@ export function renderPickemsView(
     pickemLeaderboard = [],
     currentUid = null,
     winnerUids = [],
+    collusionVoided = false,
+    tiebreakerApplied = false,
     onSelectAnswer, // (questionId, optionValue) => void
   }
 ) {
@@ -67,10 +69,27 @@ export function renderPickemsView(
       el(
         "span",
         "",
-        "Won by the #1 Pick'em score in your friend league (ties share the token). Pick'ems award 0 direct Fantasy points."
+        "Won by the #1 Pick'em score in your friend league (numeric tiebreaker breaks ties; unanimous identical 3+ ballots void the token). Pick'ems award 0 direct Fantasy points."
       )
     );
     trophyCard.appendChild(foot);
+    if (collusionVoided) {
+      trophyCard.appendChild(
+        el(
+          "div",
+          "f-inline-alert is-error",
+          "Prize Token voided for this tournament: all active entrants submitted identical Pick'em answers."
+        )
+      );
+    } else if (tiebreakerApplied) {
+      trophyCard.appendChild(
+        el(
+          "div",
+          "f-inline-alert",
+          "Tied #1 Pick'em score was decided by the numeric tiebreaker."
+        )
+      );
+    }
   } else {
     trophyCard.appendChild(el("div", "f-eyebrow mono", friendlyEventLabel(event)));
     trophyCard.appendChild(el("h2", "f-trophy-title", "No Prize Token Set"));
@@ -135,14 +154,19 @@ export function renderPickemsView(
       (q.options || []).forEach((optVal) => {
         const isSel = picked === optVal;
         const isRight = isGraded && correctVal === optVal;
+        const isWrong = isGraded && isSel && correctVal && !isRight;
         const btn = el(
           "button",
-          `f-pickem-opt-btn${isSel ? " is-selected" : ""}${isRight ? " is-correct" : ""}`
+          `f-pickem-opt-btn${isSel && !isWrong ? " is-selected" : ""}${isRight ? " is-correct" : ""}${isWrong ? " is-wrong" : ""}`
         );
         btn.type = "button";
         btn.disabled = locked;
         const radio = el("span", "f-opt-dot");
-        if (isSel || isRight) radio.appendChild(svgIcon("check", 11));
+        if (isWrong) {
+          radio.appendChild(svgIcon("close", 11));
+        } else if (isRight || (isSel && !isGraded)) {
+          radio.appendChild(svgIcon("check", 11));
+        }
         btn.appendChild(radio);
         btn.appendChild(el("span", "f-opt-label", optVal));
 
@@ -156,6 +180,33 @@ export function renderPickemsView(
       card.appendChild(opts);
       qList.appendChild(card);
     });
+
+    const tb = event && event.pickem_tiebreaker;
+    if (tb && tb.id && tb.prompt) {
+      const tbVal = pickemAnswers[tb.id] !== undefined && pickemAnswers[tb.id] !== null ? String(pickemAnswers[tb.id]) : "";
+      const tbCard = el("article", `f-pickem-qcard${tbVal ? " has-pick" : ""}`);
+      const tbTop = el("div", "f-pickem-qtop");
+      tbTop.appendChild(el("span", "f-pickem-num mono", "TB"));
+      tbTop.appendChild(el("div", "f-pickem-prompt", tb.prompt));
+      if (tb.graded && tb.actual_value !== undefined && tb.actual_value !== null) {
+        tbTop.appendChild(el("span", "f-tag-pill tone-lime mono", `Actual: ${tb.actual_value}`));
+      }
+      tbCard.appendChild(tbTop);
+
+      const tbInput = el("input", "f-input mono");
+      tbInput.type = "number";
+      tbInput.step = "any";
+      tbInput.placeholder = "Enter numeric tiebreaker prediction…";
+      tbInput.value = tbVal;
+      tbInput.disabled = locked;
+      tbInput.addEventListener("input", () => {
+        if (locked) return;
+        if (onSelectAnswer) onSelectAnswer(tb.id, tbInput.value.trim());
+      });
+      tbCard.appendChild(tbInput);
+      qList.appendChild(tbCard);
+    }
+
     qPanel.appendChild(qList);
   }
   mainCol.appendChild(qPanel);

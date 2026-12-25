@@ -9,12 +9,13 @@ on:
         required: true
         options:
           - add-event
+          - link-tournament
+          - set-active-split
           - set-pickems
           - grade-pickems
           - set-tryouts
           - set-break-bonuses
           - set-ca-bans
-          - set-coi
       payload_json:
         description: 'JSON payload for the selected action'
         type: string
@@ -36,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
-      group: fantasy-sync
+      group: data-and-fantasy
       cancel-in-progress: false
     permissions:
       contents: write

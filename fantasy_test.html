@@ -127,12 +127,10 @@
           <h3 class="f-panel-title">1. One-Click Feature Showcase Presets</h3>
           <div class="tm-presets">
             <button type="button" class="tm-preset-btn" data-preset="onboarding">Preview Onboarding Flow</button>
-            <button type="button" class="tm-preset-btn" data-preset="dl_normal">DL Weekend + Double Bonus</button>
-            <button type="button" class="tm-preset-btn" data-preset="star_captain">Star Captain Showcase</button>
+            <button type="button" class="tm-preset-btn" data-preset="dl_normal">DL Weekend (+1 Free Transfer)</button>
             <button type="button" class="tm-preset-btn" data-preset="tryouts">Winter Tryouts (+20/+10/+5)</button>
             <button type="button" class="tm-preset-btn" data-preset="wsdc">WSDC Finale (2.0× + Breaks)</button>
-            <button type="button" class="tm-preset-btn" data-preset="autosub_autopilot">Auto-Sub + Autopilot</button>
-            <button type="button" class="tm-preset-btn" data-preset="judge_coi">Judge COI Neutralizer</button>
+            <button type="button" class="tm-preset-btn" data-preset="autosub_fallback">Auto-Sub + Captain Fallback</button>
           </div>
         </article>
 
@@ -165,13 +163,8 @@
               </select>
             </label>
             <label class="tm-tiny-label">
-              <span>Featured Prize Token</span>
+              <span>Pick'em Reward</span>
               <select id="ctrl-token" class="tm-num-input">
-                <option value="double_bonus">Double Bonus (Imbalanced + Top Scorer)</option>
-                <option value="star_captain">Star Captain (Unlocks WSDC Stars)</option>
-                <option value="triple_captain">3× Captain (Auto-Applies)</option>
-                <option value="autopilot">Autopilot (Optimal Lineup)</option>
-                <option value="bench_boost">Bench Boost (All 5 Score)</option>
                 <option value="free_transfer">Free Transfer (+1 Banked)</option>
               </select>
             </label>
@@ -211,15 +204,16 @@
         </article>
 
         <article class="f-panel">
-          <h3 class="f-panel-title">4. Per-Debater Tournament Stats &amp; Judge COI (Active Manager's 5)</h3>
+          <h3 class="f-panel-title">4. Per-Debater Tournament Stats (Active Manager's 5)</h3>
           <div id="ctrl-debater-perfs" style="display: flex; flex-direction: column; gap: 8px;"></div>
         </article>
       </aside>
     </div>
   </div>
 
-  <!-- Shared Sheet Backdrop, Sticky Save Bar & Non-CA Modal -->
+  <!-- Shared Sheet Backdrops, Sticky Save Bar & Non-CA Modal -->
   <div id="tm-sheet-backdrop" class="f-sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="tm-scorecard-backdrop" class="f-sheet-backdrop hidden" aria-hidden="true"></div>
   <div id="tm-save-bar" class="f-savebar hidden" role="region" aria-label="Simulated unsaved changes"></div>
   <div id="tm-non-ca-modal" class="f-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Confirm Simulated Entry"></div>
 

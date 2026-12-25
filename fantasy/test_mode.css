@@ -99,7 +99,7 @@
   grid-template-columns: 1fr;
 }
 
-.tm-pane-left .f-scorecard-col {
+.tm-pane-left .f-scorecard-col:not(.is-sheet-mode) {
   position: static;
 }
 

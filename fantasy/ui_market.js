@@ -101,6 +101,7 @@ export function renderMarketPanel(
   let capNoteEl = mountEl.querySelector("[data-captain-filter-note]");
   let clearTargetBtn = mountEl.querySelector("[data-clear-target]");
   let affordChk = mountEl.querySelector("[data-afford-chk]");
+  let affordLblText = mountEl.querySelector("[data-afford-lbl]");
   let fitAvgWrap = mountEl.querySelector("[data-fit-avg-wrap]");
   let fitAvgChk = mountEl.querySelector("[data-fit-avg-chk]");
   let fitAvgLblText = mountEl.querySelector("[data-fit-avg-lbl]");
@@ -201,7 +202,9 @@ export function renderMarketPanel(
       }
     });
     affordLbl.appendChild(affordChk);
-    affordLbl.appendChild(el("span", "", "Affordable"));
+    affordLblText = el("span", "", "Affordable");
+    affordLblText.dataset.affordLbl = "1";
+    affordLbl.appendChild(affordLblText);
     tickerChecks.appendChild(affordLbl);
 
     fitAvgWrap = el("label", "f-afford-ticker f-avg-ticker mono hidden");
@@ -241,6 +244,9 @@ export function renderMarketPanel(
   if (capNoteEl) capNoteEl.classList.toggle("hidden", !isTargetingCaptain);
   if (clearTargetBtn) clearTargetBtn.classList.toggle("hidden", !targetSlot || isSheetMode);
   if (affordChk) affordChk.checked = Boolean(filters.affordableOnly);
+  if (affordLblText) {
+    affordLblText.textContent = `Affordable (≤ ${Math.max(0, availableForPick).toFixed(1)}M)`;
+  }
 
   const avgPerSlot =
     !replacingDeb && emptyCount >= 2 && remaining > 0
@@ -260,10 +266,11 @@ export function renderMarketPanel(
     if (d._isLegacy) return false;
     if (isTargetingCaptain && hasGoldStar(d)) return false;
     if (q && !d._search.includes(q)) return false;
-    if (filters.affordableOnly && !inRoster.has(d.id) && d._price > availableForPick + 1e-9) {
+    // Exclude unaffordable debaters even if already in squad so expensive icons don't clog Affordable mode
+    if (filters.affordableOnly && d._price > availableForPick + 1e-9) {
       return false;
     }
-    if (showFitAvg && filters.fitAvgOnly && !inRoster.has(d.id) && d._price > avgPerSlot + 1e-9) {
+    if (showFitAvg && filters.fitAvgOnly && d._price > avgPerSlot + 1e-9) {
       return false;
     }
     return true;
@@ -336,7 +343,9 @@ export function renderMarketPanel(
     info.appendChild(nameLink);
     if (starred) {
       const sub = el("div", "f-mkt-sub");
-      sub.appendChild(el("span", "f-star-cap-tag mono", "WSDC ★ · Non-Captain"));
+      sub.appendChild(
+        el("span", "f-star-cap-tag mono", isSheetMode ? "WSDC ★ · No C" : "WSDC ★ · Non-Captain")
+      );
       info.appendChild(sub);
     }
     left.appendChild(info);
@@ -346,14 +355,14 @@ export function renderMarketPanel(
     const priceWrap = el("div", "f-mkt-price-col");
     priceWrap.appendChild(el("span", "f-mkt-price mono", `${deb._price.toFixed(1)}M`));
     if (isOverBudget) {
-      priceWrap.appendChild(el("span", "f-mkt-shortfall mono", `+${shortfall.toFixed(1)}M over`));
+      priceWrap.appendChild(el("span", "f-mkt-shortfall mono", `+${shortfall.toFixed(1)}M`));
     }
     right.appendChild(priceWrap);
 
     const pickBtn = el(
       "button",
       `f-mini-btn${alreadyIn ? "" : !isOverBudget ? " f-mini-accent" : ""}`,
-      alreadyIn ? "In Squad" : replacingDeb ? "Swap In" : "+ Draft"
+      alreadyIn ? (isSheetMode ? "Owned" : "In Squad") : replacingDeb ? "Swap" : "+ Draft"
     );
     pickBtn.type = "button";
     pickBtn.disabled = locked || alreadyIn || isOverBudget || (emptyCount === 0 && !replacingDeb);

@@ -18,13 +18,59 @@ import argparse
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Tuple
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 COLLECTIONS: Tuple[str, ...] = ("events", "managers", "leagues", "entries", "compiled")
 DEFAULT_APP_NAME: str = "karticky-fantasy"
 SMOKE_DOC_ID: str = "net_smoke_sentinel"
+PRAGUE_TZ_NAME: str = "Europe/Prague"
+
+
+def _last_sunday(year: int, month: int) -> datetime:
+    """Return the last Sunday of (year, month) as a naive date at 00:00."""
+    if month == 12:
+        nxt = datetime(year + 1, 1, 1)
+    else:
+        nxt = datetime(year, month + 1, 1)
+    last_day = nxt - timedelta(days=1)
+    # weekday(): Mon=0 .. Sun=6
+    offset = (last_day.weekday() + 1) % 7
+    return last_day - timedelta(days=offset)
+
+
+class _PragueFallbackTZ(tzinfo):
+    """Exact EU Central European Time (CET UTC+1 / CEST UTC+2) fallback when system tzdata is absent."""
+
+    def _is_dst(self, dt: Optional[datetime]) -> bool:
+        if dt is None:
+            return False
+        # EU DST: last Sunday of March 01:00 UTC -> last Sunday of October 01:00 UTC
+        # In local naive terms: March last Sunday 02:00 CET -> October last Sunday 03:00 CEST
+        y = dt.year
+        dst_start = _last_sunday(y, 3).replace(hour=2, minute=0, second=0, microsecond=0)
+        dst_end = _last_sunday(y, 10).replace(hour=3, minute=0, second=0, microsecond=0)
+        naive = dt.replace(tzinfo=None)
+        return dst_start <= naive < dst_end
+
+    def utcoffset(self, dt: Optional[datetime]) -> timedelta:
+        return timedelta(hours=2 if self._is_dst(dt) else 1)
+
+    def dst(self, dt: Optional[datetime]) -> timedelta:
+        return timedelta(hours=1 if self._is_dst(dt) else 0)
+
+    def tzname(self, dt: Optional[datetime]) -> str:
+        return "CEST" if self._is_dst(dt) else "CET"
+
+
+def get_prague_tz() -> tzinfo:
+    """Return Europe/Prague tzinfo (ZoneInfo when tzdata exists, exact CET/CEST fallback otherwise)."""
+    try:
+        return ZoneInfo(PRAGUE_TZ_NAME)
+    except ZoneInfoNotFoundError:
+        return _PragueFallbackTZ()
 
 
 def _validate_doc_id(doc_id: str, label: str = "document ID") -> None:
@@ -55,6 +101,37 @@ def parse_utc_timestamp(value: str | datetime) -> datetime:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc)
+
+
+def parse_prague_timestamp(value: str | datetime) -> datetime:
+    """Parse a Prague wall-clock or ISO-8601 timestamp into a timezone-aware UTC datetime.
+
+    Naive inputs (e.g. '2026-10-16 16:00' or '2026-10-16T16:00') are interpreted in
+    Europe/Prague (automatically handling CET +01:00 vs CEST +02:00). Explicit offsets
+    (e.g. 'Z' or '+02:00') are respected and converted to UTC.
+    """
+    prague = get_prague_tz()
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            return value.replace(tzinfo=prague).astimezone(timezone.utc)
+        return value.astimezone(timezone.utc)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Timestamp must be a non-empty Prague or ISO-8601 datetime string.")
+    raw = value.strip()
+    if raw.endswith(("Z", "z")):
+        raw = raw[:-1] + "+00:00"
+    dt = datetime.fromisoformat(raw)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=prague)
+    return dt.astimezone(timezone.utc)
+
+
+def format_prague_timestamp(value: str | datetime) -> str:
+    """Format a UTC/ISO timestamp as a readable Europe/Prague string (e.g. '2026-10-16 16:00 CEST')."""
+    utc_dt = parse_utc_timestamp(value)
+    local_dt = utc_dt.astimezone(get_prague_tz())
+    tz_label = local_dt.tzname() or "Prague"
+    return f"{local_dt.strftime('%Y-%m-%d %H:%M')} {tz_label}"
 
 
 def load_dotenv_file(env_path: Path = Path(".env")) -> Dict[str, str]:
@@ -232,12 +309,39 @@ def publish_compiled(
     split_id: str,
     payload: Mapping[str, Any],
 ) -> Dict[str, Any]:
-    """Write a single auth-gated snapshot document to `compiled/{splitId}`."""
+    """Write split metadata to `compiled/{splitId}` and private per-league docs to `compiled/{splitId}/leagues/{inviteCode}`."""
     _validate_doc_id(split_id, "split_id")
+    now = utc_now()
     doc = dict(payload)
+    leagues_map = doc.pop("leagues", None)
     doc["split_id"] = split_id
-    doc["updated_at"] = utc_now()
-    db.collection("compiled").document(split_id).set(doc)
+    doc["updated_at"] = now
+
+    split_ref = db.collection("compiled").document(split_id)
+    if isinstance(leagues_map, Mapping):
+        doc["league_count"] = len(leagues_map)
+        doc["per_league_subcollection"] = True
+        split_ref.set(doc)
+
+        leagues_col = split_ref.collection("leagues")
+        written_codes = set()
+        for invite_code, lg_payload in leagues_map.items():
+            code_str = str(invite_code)
+            _validate_doc_id(code_str, "invite_code")
+            lg_doc = dict(lg_payload) if isinstance(lg_payload, Mapping) else {"data": lg_payload}
+            lg_doc["split_id"] = split_id
+            lg_doc["invite_code"] = code_str
+            lg_doc["updated_at"] = now
+            leagues_col.document(code_str).set(lg_doc)
+            written_codes.add(code_str)
+
+        # Clean up stale league snapshots that no longer exist
+        for existing in list(leagues_col.stream()):
+            if str(existing.id) not in written_codes:
+                leagues_col.document(str(existing.id)).delete()
+    else:
+        split_ref.set(doc)
+
     return doc
 
 

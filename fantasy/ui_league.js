@@ -34,12 +34,15 @@ const TRYOUTS_LABELS = {
   attendees: "Tryouts Attendee",
 };
 
-function speakerZPillLabel(pts, zVal) {
+function speakerZPillLabel(pts, zVal, compact = false) {
   const zTxt = typeof zVal === "number" && Number.isFinite(zVal) ? ` (${zVal >= 0 ? "+" : ""}${zVal.toFixed(2)}σ)` : "";
-  if (pts >= 5) return `+${pts} Top Z-Score${zTxt}`;
+  if (compact) return `+${pts} Z${zTxt}`;
+  if (pts >= 9) return `+${pts} Historic Z${zTxt}`;
+  if (pts >= 7) return `+${pts} Elite Z${zTxt}`;
+  if (pts >= 5) return `+${pts} Top Z${zTxt}`;
   if (pts >= 3) return `+${pts} Strong Z${zTxt}`;
   if (pts >= 2) return `+${pts} Solid Z${zTxt}`;
-  return `+${pts} Above Avg Z${zTxt}`;
+  return `+${pts} Avg Z${zTxt}`;
 }
 
 function friendlyNameForId(debId, debatersById) {
@@ -64,8 +67,11 @@ export function renderLeagueView(
     selectedScorecardEventId = null,
     currentUid = null,
     debatersById,
+    isSheetMode = false,      // true on mobile (<960px): scorecard opens as slide-up bottom sheet
+    scorecardOpen = false,
     onSelectManager,          // (uid) => void
     onSelectScorecardEvent,   // (eventId) => void
+    onCloseScorecard,         // () => void
     onOpenLeagueModal,        // () => void
   }
 ) {
@@ -198,9 +204,12 @@ export function renderLeagueView(
   splitWrap.appendChild(leftCol);
 
   // =========================================================================
-  // RIGHT COLUMN: Visual Matchday Scorecard (with Event Switcher)
+  // RIGHT COLUMN (Desktop) / SLIDE-UP SHEET (Mobile <960px): Matchday Scorecard
   // =========================================================================
-  const rightCol = el("section", "f-panel f-scorecard-col");
+  const rightCol = el(
+    "section",
+    `f-panel f-scorecard-col${isSheetMode ? " is-sheet-mode" : ""}${isSheetMode && scorecardOpen ? " is-sheet-open" : ""}`
+  );
 
   const receiptsByEvent = (compiledLeague && compiledLeague.receipts) || {};
   const availableEvIds =
@@ -224,7 +233,7 @@ export function renderLeagueView(
     ? receiptsByEvent[activeEvId][targetUid]
     : null;
 
-  // Scorecard Header + Inline Event Switcher
+  // Scorecard Header + Inline Event Switcher + Mobile Close Button
   const scHead = el("div", "f-sc-head");
   const scTitleGroup = el("div");
   scTitleGroup.appendChild(el("div", "f-eyebrow mono", "MATCHDAY SCORECARD"));
@@ -233,9 +242,10 @@ export function renderLeagueView(
   );
   scHead.appendChild(scTitleGroup);
 
+  const scHeadRight = el("div", "f-sc-head-right");
   if (availableEvIds.length > 0) {
     const switcher = el("div", "f-sc-ev-switcher");
-    if (availableEvIds.length <= 4) {
+    if (availableEvIds.length <= 4 && !isSheetMode) {
       availableEvIds.forEach((evId) => {
         const btn = el(
           "button",
@@ -249,8 +259,8 @@ export function renderLeagueView(
         });
         switcher.appendChild(btn);
       });
-    } else {
-      const sel = el("select", "f-select");
+    } else if (availableEvIds.length > 1) {
+      const sel = el("select", "f-select f-sc-ev-select");
       availableEvIds.forEach((evId) => {
         const opt = el("option", "", friendlyEventLabel(evId, events));
         opt.value = evId;
@@ -263,8 +273,17 @@ export function renderLeagueView(
       });
       switcher.appendChild(sel);
     }
-    scHead.appendChild(switcher);
+    if (switcher.childElementCount > 0) scHeadRight.appendChild(switcher);
   }
+  if (isSheetMode && onCloseScorecard) {
+    const closeBtn = el("button", "f-icon-btn");
+    closeBtn.type = "button";
+    closeBtn.setAttribute("aria-label", "Close scorecard");
+    closeBtn.appendChild(svgIcon("close", 16));
+    closeBtn.addEventListener("click", () => onCloseScorecard());
+    scHeadRight.appendChild(closeBtn);
+  }
+  if (scHeadRight.childElementCount > 0) scHead.appendChild(scHeadRight);
   rightCol.appendChild(scHead);
 
   if (!rec) {
@@ -274,7 +293,7 @@ export function renderLeagueView(
         "f-empty",
         targetUid
           ? "No scorecard recorded for this manager on the selected tournament."
-          : "Click any friend in the standings to inspect their itemized matchday scorecard."
+          : "Tap any friend in the standings to inspect their itemized matchday scorecard."
       )
     );
     splitWrap.appendChild(rightCol);
@@ -282,9 +301,11 @@ export function renderLeagueView(
     return;
   }
 
-  // Event Modifiers / Token / COI Badges Strip
+  // Event Modifiers / Token Strip (no duplicate tournament name when switcher already displays it)
   const metaStrip = el("div", "f-sc-badges");
-  metaStrip.appendChild(el("span", "f-tag-pill tone-neutral mono", friendlyEventLabel(activeEvId, events)));
+  if (availableEvIds.length <= 1) {
+    metaStrip.appendChild(el("span", "f-tag-pill tone-neutral mono", friendlyEventLabel(activeEvId, events)));
+  }
   metaStrip.appendChild(
     el("span", "f-tag-pill tone-neutral mono", `Weight ${Number(rec.event_weight || 1)}×`)
   );
@@ -297,9 +318,6 @@ export function renderLeagueView(
   }
   if (rec.banked_free_transfer_won) {
     metaStrip.appendChild(el("span", "f-tag-pill tone-lime mono", "Won +1 Free Transfer"));
-  }
-  if (rec.coi_applied) {
-    metaStrip.appendChild(el("span", "f-tag-pill tone-orange mono", "Judge COI Neutralized"));
   }
   rightCol.appendChild(metaStrip);
 
@@ -342,7 +360,9 @@ export function renderLeagueView(
     if (isCap) {
       const capTag = el("span", "f-tag-pill tone-lime mono");
       capTag.appendChild(svgIcon("crown", 11));
-      capTag.appendChild(el("span", "", `${s.multiplier || 2}× Captain`));
+      capTag.appendChild(
+        el("span", "", `${s.multiplier || 2}× Captain${s.captain_fallback ? " (Fallback)" : ""}`)
+      );
       nLine.appendChild(capTag);
     }
     if (s.subbed_in_for) {
@@ -366,31 +386,22 @@ export function renderLeagueView(
     };
 
     if (!didPlay) {
-      addPill("0 rounds logged", "muted");
+      addPill("0 rds", "muted");
     } else {
-      if (Number(s.attendance) > 0) addPill(`+${s.attendance} Attended`, "neutral");
+      if (Number(s.attendance) > 0) addPill(isSheetMode ? `+${s.attendance} Att` : `+${s.attendance} Attended`, "neutral");
       if (Number(s.speaker_perf) > 0) {
-        addPill(speakerZPillLabel(Number(s.speaker_perf), s.tournament_z), Number(s.speaker_perf) >= 3 ? "lime" : "blue");
+        addPill(speakerZPillLabel(Number(s.speaker_perf), s.tournament_z, isSheetMode), Number(s.speaker_perf) >= 3 ? "lime" : "blue");
       } else if (typeof s.tournament_z === "number") {
-        addPill(`0 Z-Score (${s.tournament_z.toFixed(2)}σ)`, "muted");
+        addPill(`0 Z (${s.tournament_z.toFixed(2)}σ)`, "muted");
       }
       if (Number(s.round_wins) > 0) {
-        addPill(`+${s.round_wins} Wins`, "neutral");
-      }
-      if (Number(s.imbalanced_win) > 0) {
-        addPill(`+${s.imbalanced_win} Won imbalanced motion`, "blue");
-      }
-      if (Number(s.giant_killer) > 0) {
-        addPill(`+${s.giant_killer} Defeated a top scorer`, "blue");
-      }
-      if (Number(s.double_bonus_extra) > 0) {
-        addPill(`+${s.double_bonus_extra} Double Bonus`, "orange");
+        addPill(isSheetMode ? `+${s.round_wins} W` : `+${s.round_wins} Wins`, "neutral");
       }
       if (Number(s.same_event_synergy) > 0) {
         const partners = Array.isArray(s.synergy_partners) && s.synergy_partners.length > 0
           ? ` w/ ${s.synergy_partners.map((pid) => friendlyNameForId(pid, debatersById).split(" ")[0]).join(", ")}`
           : "";
-        addPill(`+${s.same_event_synergy} Synergy${partners}`, "lime");
+        addPill(isSheetMode ? `+${s.same_event_synergy} Syn${partners}` : `+${s.same_event_synergy} Synergy${partners}`, "lime");
       }
       if (Number(s.tryouts_bonus) > 0) {
         const tLbl = (s.tryouts_tier && TRYOUTS_LABELS[s.tryouts_tier]) || "Tryouts";
@@ -399,10 +410,6 @@ export function renderLeagueView(
       if (Number(s.break_bonus) > 0) {
         const bLbl = (s.break_tier && BREAK_LABELS[s.break_tier]) || "Break";
         addPill(`+${s.break_bonus} ${bLbl}`, "lime");
-      }
-      if (Array.isArray(s.coi_neutralized_rounds) && s.coi_neutralized_rounds.length > 0) {
-        const n = s.coi_neutralized_rounds.length;
-        addPill(`COI: ${n} rd${n === 1 ? "" : "s"} neutralized`, "orange");
       }
       if (pills.childElementCount === 0) {
         addPill("0 pts", "muted");
@@ -435,8 +442,8 @@ export function renderLeagueView(
   rightCol.appendChild(cardsList);
   staggerReveal(cardNodes, 35);
 
-  // Compact Unused / DNP Bench Strip (when not Bench Boost)
-  const unusedSubs = (rec.subs || []).filter((sb) => sb.status !== "subbed_in" && sb.status !== "bench_boost");
+  // Compact Unused / DNP Bench Strip
+  const unusedSubs = (rec.subs || []).filter((sb) => sb.status !== "subbed_in");
   if (unusedSubs.length > 0) {
     const benchNote = el("div", "f-sc-bench-strip");
     benchNote.appendChild(el("span", "f-sc-bench-lbl mono", "BENCH"));

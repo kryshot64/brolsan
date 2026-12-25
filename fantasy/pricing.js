@@ -16,32 +16,7 @@ export const TOKEN_META = {
   free_transfer: {
     name: "Free Transfer (+1)",
     timing: "Banked on account (use anytime in split)",
-    desc: "Banks +1 Free Transfer on your account so you can buy/sell a debater without paying -8 pts.",
-  },
-  triple_captain: {
-    name: "3× Captain",
-    timing: "Auto-applied to this tournament",
-    desc: "Upgrades your active Captain from 2× to 3× points on this tournament.",
-  },
-  autopilot: {
-    name: "Autopilot",
-    timing: "Auto-applied to this tournament",
-    desc: "After the tournament, calculates the most optimal lineup from your 5 debaters and gives you points as if you had played it.",
-  },
-  bench_boost: {
-    name: "Bench Boost",
-    timing: "Auto-applied to this tournament",
-    desc: "All 5 debaters on your squad score points on this tournament, instead of the normal 3 starters.",
-  },
-  double_bonus: {
-    name: "Double Bonus",
-    timing: "Auto-applied to this tournament",
-    desc: "Doubles bonus points for winning imbalanced motions and defeating Top-4 teams.",
-  },
-  star_captain: {
-    name: "Star Captain",
-    timing: "Auto-applied to this tournament",
-    desc: "Unlocks WSDC-starred debaters for Captaincy on this tournament — upgrades your highest-scoring starred starter to 2× Captain only if they score more points than your current Captain.",
+    desc: "Banks +1 Free Transfer on your account so you can swap a debater without paying -8 pts.",
   },
 };
 
@@ -61,7 +36,7 @@ export function priceFromOvr(overallRating) {
   } else if (ovr < 95.0) {
     raw = 17.0 + 1.1 * (ovr - 85.0);
   } else {
-    raw = 28.0 + 2.6 * (ovr - 95.0);
+    raw = 28.0 + 1.2 * (ovr - 95.0);
   }
   return Math.max(MIN_PRICE, roundToHalf(raw));
 }
@@ -200,7 +175,7 @@ export function validateRoster({ starters, subs, captainId, debatersById, budget
   } else {
     const capDeb = debatersById.get(captainId);
     if (capDeb && hasGoldStar(capDeb)) {
-      errors.push("WSDC-starred debaters cannot be Captain (unless you win Star Captain).");
+      errors.push("WSDC-starred debaters cannot be Captain.");
     }
   }
 

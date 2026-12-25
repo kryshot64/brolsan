@@ -47,9 +47,15 @@ class _FakeSnapshot:
 
 
 class _FakeDocRef:
-    def __init__(self, store: Dict[str, Dict[str, Any]], doc_id: str):
+    def __init__(
+        self,
+        store: Dict[str, Dict[str, Any]],
+        doc_id: str,
+        subcols: Optional[Dict[str, Dict[str, Dict[str, Any]]]] = None,
+    ):
         self._store = store
         self.id = doc_id
+        self._subcols = subcols if subcols is not None else {}
 
     def set(self, data: Dict[str, Any], merge: bool = False) -> None:
         if merge and self.id in self._store:
@@ -64,6 +70,10 @@ class _FakeDocRef:
 
     def delete(self) -> None:
         self._store.pop(self.id, None)
+
+    def collection(self, name: str) -> "_FakeCollection":
+        sub_store = self._subcols.setdefault(f"{self.id}/{name}", {})
+        return _FakeCollection(name, sub_store, self._subcols)
 
 
 class _FakeQuery:
@@ -80,12 +90,18 @@ class _FakeQuery:
 
 
 class _FakeCollection:
-    def __init__(self, col_id: str, store: Dict[str, Dict[str, Any]]):
+    def __init__(
+        self,
+        col_id: str,
+        store: Dict[str, Dict[str, Any]],
+        subcols: Optional[Dict[str, Dict[str, Dict[str, Any]]]] = None,
+    ):
         self.id = col_id
         self._store = store
+        self._subcols = subcols if subcols is not None else {}
 
     def document(self, doc_id: str) -> _FakeDocRef:
-        return _FakeDocRef(self._store, doc_id)
+        return _FakeDocRef(self._store, doc_id, self._subcols)
 
     def where(self, field: str, op: str, value: Any) -> _FakeQuery:
         return _FakeQuery(self._store, field, op, value)
@@ -98,14 +114,15 @@ class _FakeCollection:
 class _FakeFirestoreDB:
     def __init__(self) -> None:
         self._cols: Dict[str, Dict[str, Dict[str, Any]]] = {}
+        self._subcols: Dict[str, Dict[str, Dict[str, Any]]] = {}
 
     def collection(self, name: str) -> _FakeCollection:
         store = self._cols.setdefault(name, {})
-        return _FakeCollection(name, store)
+        return _FakeCollection(name, store, self._subcols)
 
     def collections(self) -> List[_FakeCollection]:
         return [
-            _FakeCollection(name, store)
+            _FakeCollection(name, store, self._subcols)
             for name, store in sorted(self._cols.items())
             if store
         ]
@@ -239,10 +256,26 @@ def test_firestore_netcode_crud_and_email_stripping():
     assert len(ev1_entries) == 1
     assert ev1_entries[0]["_doc_id"] == "ev_1_uid1"
 
-    # Compiled snapshot
-    pub = publish_compiled(db, "pilot", {"version": 1, "data": {}})
+    # Compiled snapshot (split metadata + per-league private subcollection + stale cleanup)
+    pub = publish_compiled(
+        db,
+        "pilot",
+        {"version": "4.0", "event_order": ["ev_1"], "leagues": {"ABC123": {"name": "Friends"}, "OLD999": {"name": "Old"}}},
+    )
     assert pub["split_id"] == "pilot"
+    assert pub["per_league_subcollection"] is True
+    assert "leagues" not in pub
     assert isinstance(pub["updated_at"], datetime)
+    assert db.collection("compiled").document("pilot").collection("leagues").document("ABC123").get().exists
+    assert db.collection("compiled").document("pilot").collection("leagues").document("OLD999").get().exists
+
+    # Republishing without OLD999 cleans up stale league doc
+    publish_compiled(
+        db,
+        "pilot",
+        {"version": "4.0", "event_order": ["ev_1"], "leagues": {"ABC123": {"name": "Friends"}}},
+    )
+    assert not db.collection("compiled").document("pilot").collection("leagues").document("OLD999").get().exists
 
     counts = inspect_counts(db, "buzernatfantasy")
     assert counts["counts"] == {
@@ -283,6 +316,12 @@ def test_firestore_rules_security_invariants():
 
     assert "rules_version = '2';" in rules
     assert "!('email' in request.resource.data)" in rules
+    assert "!('draft_squad' in request.resource.data)" in rules
+    assert "match /private/{docId}" in rules
+    assert "match /leagues/{inviteCode}" in rules
+    assert "allow get: if isSignedIn();" in rules
+    assert "allow list: if isSignedIn() && request.auth.uid in resource.data.member_uids;" in rules
+    assert "request.resource.data.member_uids.size() == resource.data.member_uids.size() - 1" in rules
     assert "request.time < get(/databases/$(database)/documents/events/$(request.resource.data.event_id)).data.lock_at" in rules
     assert "match /events/{eventId}" in rules
     assert "match /compiled/{splitId}" in rules

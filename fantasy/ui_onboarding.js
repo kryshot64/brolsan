@@ -4,7 +4,7 @@
  */
 
 import { normalizeSearch } from "./pricing.js";
-import { clear, copyTextWithFallback, el, svgIcon } from "./ui_dom.js";
+import { buildInviteLink, clear, copyTextWithFallback, el, svgIcon } from "./ui_dom.js";
 import { sfx } from "./ui_motion.js";
 
 /**
@@ -145,6 +145,7 @@ export function renderOnboardingFlow(
     profile = null,
     debaters = [],
     createdLeague = null,
+    pendingInviteCode = "",
     busy = false,
     errorMsg = "",
     onStepChange,
@@ -248,15 +249,15 @@ export function renderOnboardingFlow(
     const copyBtn = el("button", "f-btn f-btn-secondary");
     copyBtn.type = "button";
     copyBtn.appendChild(svgIcon("copy", 14));
-    const copyLbl = el("span", "", "Copy Invite Code");
+    const copyLbl = el("span", "", "Copy Invite Link");
     copyBtn.appendChild(copyLbl);
     copyBtn.addEventListener("click", async () => {
-      const ok = await copyTextWithFallback(createdLeague.invite_code);
+      const ok = await copyTextWithFallback(buildInviteLink(createdLeague.invite_code));
       if (ok) {
         sfx.pick();
-        copyLbl.textContent = "Copied!";
+        copyLbl.textContent = "Link Copied!";
         window.setTimeout(() => {
-          copyLbl.textContent = "Copy Invite Code";
+          copyLbl.textContent = "Copy Invite Link";
         }, 1600);
       }
     });
@@ -285,20 +286,27 @@ export function renderOnboardingFlow(
 
     const grid = el("div", "f-onb-split");
 
-    // Card A: Join via 6-char code
-    const joinCard = el("form", "f-onb-choice");
-    joinCard.appendChild(el("div", "f-eyebrow mono", "HAVE AN INVITE CODE?"));
+    // Card A: Join via 6-char code (pre-filled when opened from ?join=CODE invite link)
+    const joinCard = el("form", `f-onb-choice${pendingInviteCode ? " is-invited" : ""}`);
+    joinCard.appendChild(
+      el("div", "f-eyebrow mono", pendingInviteCode ? "INVITE LINK DETECTED" : "HAVE AN INVITE CODE?")
+    );
     joinCard.appendChild(el("h3", "f-onb-choice-title", "Join a Friend League"));
     const codeInput = el("input", "f-input f-input-code mono");
     codeInput.type = "text";
     codeInput.maxLength = 6;
     codeInput.required = true;
     codeInput.placeholder = "ABC123";
+    if (pendingInviteCode) codeInput.value = pendingInviteCode;
     codeInput.addEventListener("input", () => {
       codeInput.value = codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
     });
     joinCard.appendChild(codeInput);
-    const joinBtn = el("button", "f-btn f-btn-primary", busy ? "Joining…" : "Join League");
+    const joinBtn = el(
+      "button",
+      "f-btn f-btn-primary",
+      busy ? "Joining…" : pendingInviteCode ? `Join League ${pendingInviteCode}` : "Join League"
+    );
     joinBtn.type = "submit";
     joinBtn.disabled = busy;
     joinCard.appendChild(joinBtn);
@@ -417,14 +425,14 @@ export function renderLeagueProfileModal(
     const copyBtn = el("button", "f-mini-btn f-mini-accent");
     copyBtn.type = "button";
     copyBtn.appendChild(svgIcon("copy", 12));
-    const cLbl = el("span", "", "Copy Code");
+    const cLbl = el("span", "", "Copy Invite Link");
     copyBtn.appendChild(cLbl);
     copyBtn.addEventListener("click", async () => {
-      if (await copyTextWithFallback(league.invite_code)) {
+      if (await copyTextWithFallback(buildInviteLink(league.invite_code))) {
         sfx.pick();
-        cLbl.textContent = "Copied!";
+        cLbl.textContent = "Link Copied!";
         window.setTimeout(() => {
-          cLbl.textContent = "Copy Code";
+          cLbl.textContent = "Copy Invite Link";
         }, 1400);
       }
     });

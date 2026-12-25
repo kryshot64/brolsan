@@ -70,7 +70,9 @@ function speakerPerfPts(z) {
   if (z < 0.5) return 1;
   if (z < 1.0) return 2;
   if (z < 1.5) return 3;
-  return 5;
+  if (z < 2.0) return 5;
+  if (z < 2.5) return 7;
+  return 9;
 }
 
 function combinations(arr, k) {
@@ -105,7 +107,9 @@ const sim = {
   onboardingCreatedLeague: null,
 
   targetSlot: null,
+  activeActionSlot: null,
   marketSheetOpen: false,
+  scorecardSheetOpen: false,
   nonCaModalOpen: false,
   marketFilters: {
     query: "",
@@ -122,7 +126,7 @@ const sim = {
     weight: 1.0,
     locked: false,
     lock_at: new Date(Date.now() + 2 * 86400000 + 5 * 3600000).toISOString(),
-    prize_token: "double_bonus",
+    prize_token: "free_transfer",
     pickems: [
       { id: "q1", prompt: "Who tops the speaker tab?", options: ["Petr Kosička", "Kryštof Olša", "Field"], correct_option: "Petr Kosička", graded: true },
       { id: "q2", prompt: "Will Prop win more than 50% of rooms?", options: ["Yes", "No"], correct_option: "Yes", graded: true },
@@ -145,7 +149,6 @@ const sim = {
       savedSig: "",
       savedPickemsSig: "",
       savedSnapshot: null,
-      coiJudged: {},
     },
     bob: {
       uid: "bob",
@@ -161,7 +164,6 @@ const sim = {
       savedSig: "",
       savedPickemsSig: "",
       savedSnapshot: null,
-      coiJudged: {},
     },
     cyril: {
       uid: "cyril",
@@ -177,7 +179,6 @@ const sim = {
       savedSig: "",
       savedPickemsSig: "",
       savedSnapshot: null,
-      coiJudged: {},
     },
     ca_user: {
       uid: "ca_user",
@@ -193,7 +194,6 @@ const sim = {
       savedSig: "",
       savedPickemsSig: "",
       savedSnapshot: null,
-      coiJudged: {},
     },
   },
   perf: {},
@@ -213,11 +213,11 @@ function setTmToast(msg, tone = "info") {
 
 function defaultPerf(idx = 0) {
   const presets = [
-    { attended: true, rounds: 4, z: 1.55, wins: 3, bpSeconds: 0, imbalanced: 1, giantKiller: 1, synergyGroup: "A", tryoutsTier: "nt_selected", breakTier: "none" },
-    { attended: true, rounds: 4, z: 0.72, wins: 2, bpSeconds: 1, imbalanced: 0, giantKiller: 1, synergyGroup: "A", tryoutsTier: "eurosdc_backups", breakTier: "none" },
-    { attended: true, rounds: 4, z: 0.25, wins: 2, bpSeconds: 1, imbalanced: 0, giantKiller: 0, synergyGroup: "", tryoutsTier: "attendees", breakTier: "none" },
-    { attended: true, rounds: 4, z: 1.65, wins: 4, bpSeconds: 0, imbalanced: 1, giantKiller: 1, synergyGroup: "", tryoutsTier: "attendees", breakTier: "none" },
-    { attended: true, rounds: 3, z: -0.15, wins: 1, bpSeconds: 0, imbalanced: 0, giantKiller: 0, synergyGroup: "", tryoutsTier: "none", breakTier: "none" },
+    { attended: true, rounds: 4, z: 1.55, wins: 3, bpSeconds: 0, synergyGroup: "A", tryoutsTier: "nt_selected", breakTier: "none" },
+    { attended: true, rounds: 4, z: 0.72, wins: 2, bpSeconds: 1, synergyGroup: "A", tryoutsTier: "eurosdc_backups", breakTier: "none" },
+    { attended: true, rounds: 4, z: 0.25, wins: 2, bpSeconds: 1, synergyGroup: "", tryoutsTier: "attendees", breakTier: "none" },
+    { attended: true, rounds: 4, z: 2.15, wins: 4, bpSeconds: 0, synergyGroup: "", tryoutsTier: "attendees", breakTier: "none" },
+    { attended: true, rounds: 3, z: -0.15, wins: 1, bpSeconds: 0, synergyGroup: "", tryoutsTier: "none", breakTier: "none" },
   ];
   return { ...presets[idx % presets.length] };
 }
@@ -310,38 +310,24 @@ function scoreLineupForManager(mgr, slots, captainId, activeToken) {
         attendance: 0,
         speaker_perf: 0,
         round_wins: 0,
-        imbalanced_win: 0,
-        giant_killer: 0,
-        double_bonus_extra: 0,
         same_event_synergy: 0,
         synergy_partners: [],
         tryouts_bonus: 0,
         tryouts_tier: null,
         break_bonus: 0,
         break_tier: null,
-        coi_neutralized_rounds: [],
         base_points: 0,
       };
     }
 
     const p = getPerf(slot.debId);
-    const coiCount = Math.min(Number(mgr.coiJudged[slot.debId] || 0), p.rounds);
-    const nonCoiRounds = Math.max(0, p.rounds - coiCount);
-    const effZ = p.rounds > 0 ? (nonCoiRounds * p.z + coiCount * 0.0) / p.rounds : 0.0;
-    const effWinsRaw = Math.max(0, p.wins - coiCount);
-    const effImb = Math.max(0, p.imbalanced - coiCount);
-    const effGk = Math.max(0, p.giantKiller - coiCount);
-
     const isTryoutsOnly = ev.kind === "tryouts";
     const attendance = !isTryoutsOnly && p.rounds >= 2 ? 2 : 0;
-    const perfPts = !isTryoutsOnly && p.rounds > 0 ? speakerPerfPts(effZ) : 0;
+    const perfPts = !isTryoutsOnly && p.rounds > 0 ? speakerPerfPts(p.z) : 0;
     let winPts = 0;
     if (!isTryoutsOnly) {
-      winPts = ev.format === "BP" ? Math.floor(effWinsRaw * 1.5 + p.bpSeconds * 0.75 + 0.5) : effWinsRaw;
+      winPts = ev.format === "BP" ? Math.floor(p.wins * 1.5 + p.bpSeconds * 0.75 + 0.5) : p.wins;
     }
-    const imbPts = !isTryoutsOnly ? effImb : 0;
-    const gkPts = !isTryoutsOnly ? effGk : 0;
-    const dblExtra = activeToken === "double_bonus" ? imbPts + gkPts : 0;
     const g = (p.synergyGroup || "").trim();
     const partners =
       !isTryoutsOnly && g && groupMembers[g] && groupMembers[g].length >= 2
@@ -352,53 +338,55 @@ function scoreLineupForManager(mgr, slots, captainId, activeToken) {
     const brkTable = ev.kind === "eurosdc" ? BREAK_PTS.EUROSDC : ev.kind === "wsdc" ? BREAK_PTS.WSDC : null;
     const brkPts = brkTable ? brkTable[p.breakTier] || 0 : 0;
 
-    const base = attendance + perfPts + winPts + imbPts + gkPts + dblExtra + synPts + tryoutPts + brkPts;
-    const coiLabels = Array.from({ length: coiCount }, (_, i) => `R${i + 1}`);
+    const base = attendance + perfPts + winPts + synPts + tryoutPts + brkPts;
 
     return {
       debater_id: slot.debId,
       display_name: displayName,
       subbed_in_for: slot.subbedInFor,
       did_play: true,
-      tournament_z: !isTryoutsOnly && p.rounds > 0 ? Math.round(effZ * 100) / 100 : null,
+      tournament_z: !isTryoutsOnly && p.rounds > 0 ? Math.round(p.z * 100) / 100 : null,
       attendance,
       speaker_perf: perfPts,
       round_wins: winPts,
-      imbalanced_win: imbPts,
-      giant_killer: gkPts,
-      double_bonus_extra: dblExtra,
       same_event_synergy: synPts,
       synergy_partners: partners,
       tryouts_bonus: tryoutPts,
       tryouts_tier: tryoutPts > 0 ? p.tryoutsTier : null,
       break_bonus: brkPts,
       break_tier: brkPts > 0 ? p.breakTier : null,
-      coi_neutralized_rounds: coiLabels,
       base_points: base,
     };
   });
 
   const isStar = (id) => hasGoldStar(sim.debatersById.get(id));
   let effCap = captainId && !isStar(captainId) ? captainId : "";
-  if (activeToken === "star_captain") {
-    const orig = prelim.find((x) => x.did_play && x.debater_id === effCap) || null;
-    const origPts = orig ? orig.base_points : 0;
-    const starActives = prelim.filter((x) => x.did_play && isStar(x.debater_id));
-    if (starActives.length > 0) {
-      const bestStar = starActives.reduce((a, b) => (b.base_points > a.base_points ? b : a));
-      if (bestStar.base_points > origPts) {
-        effCap = bestStar.debater_id;
-      }
+  let capFallback = false;
+  const origPlayed = prelim.some((x) => x.did_play && x.debater_id === effCap);
+  if (!origPlayed && effCap) {
+    const subForCap = prelim.find(
+      (x) => x.did_play && x.subbed_in_for === captainId && !isStar(x.debater_id)
+    );
+    const fb = subForCap || prelim.find((x) => x.did_play && !isStar(x.debater_id));
+    if (fb) {
+      effCap = fb.debater_id;
+      capFallback = true;
     }
   }
 
   let squadRaw = 0;
   const rows = prelim.map((item) => {
     const isCap = item.did_play && item.debater_id === effCap;
-    const mult = isCap ? (activeToken === "triple_captain" ? 3 : 2) : 1;
+    const mult = isCap ? 2 : 1;
     const finalPts = item.base_points * mult;
     squadRaw += finalPts;
-    return { ...item, is_captain: isCap, multiplier: mult, final_points: finalPts };
+    return {
+      ...item,
+      is_captain: isCap,
+      captain_fallback: Boolean(isCap && capFallback),
+      multiplier: mult,
+      final_points: finalPts,
+    };
   });
 
   return { rows, squadRaw, effCap };
@@ -408,7 +396,7 @@ function resolveAutoSubs(starters, subs) {
   const attending = (id) => {
     const p = getPerf(id);
     if (sim.event.kind === "tryouts") return p.tryoutsTier !== "none";
-    return Boolean(p.attended && p.rounds > 0);
+    return Boolean(p.attended && p.rounds >= 2);
   };
   const used = new Set();
   const resolved = starters.map((id) => {
@@ -457,7 +445,6 @@ function scoreManager(mgr, pickemSummary) {
       final_points: 0,
       applied_token: null,
       banked_free_transfer_won: false,
-      coi_applied: false,
       freeLeft: mgr.freeTransfers,
       starters: [],
       subs: [],
@@ -472,45 +459,11 @@ function scoreManager(mgr, pickemSummary) {
   let freeLeft = mgr.freeTransfers - freeUsed;
 
   const wonThisEvent = pickemSummary.winners.includes(mgr.uid);
-  const token = wonThisEvent ? sim.event.prize_token : null;
-  const instToken = token && token !== "free_transfer" ? token : null;
-  const bankedFt = token === "free_transfer";
+  const bankedFt = Boolean(wonThisEvent && sim.event.prize_token === "free_transfer");
   if (bankedFt) freeLeft += 1;
 
-  let scored;
-  let subReceipt = [];
-  if (instToken === "bench_boost") {
-    const allSlots = all5.map((id) => {
-      const p = getPerf(id);
-      const didPlay = sim.event.kind === "tryouts" ? p.tryoutsTier !== "none" : Boolean(p.attended && p.rounds > 0);
-      return { debId: id, subbedInFor: null, didPlay };
-    });
-    scored = scoreLineupForManager(mgr, allSlots, mgr.captainId, "bench_boost");
-    subReceipt = mgr.subs.map((id) => ({
-      debater_id: id,
-      display_name: (sim.debatersById.get(id) || {}).display_name || id,
-      status: "bench_boost",
-    }));
-  } else if (instToken === "autopilot") {
-    let best = null;
-    for (const comb of combinations(all5, 3)) {
-      const rem = all5.filter((x) => !comb.includes(x));
-      const { resolved, subReceipt: sr } = resolveAutoSubs(comb, rem);
-      const eligCaps = comb.filter((id) => !hasGoldStar(sim.debatersById.get(id)));
-      for (const cap of eligCaps) {
-        const res = scoreLineupForManager(mgr, resolved, cap, null);
-        if (!best || res.squadRaw > best.scored.squadRaw) {
-          best = { scored: res, subReceipt: sr };
-        }
-      }
-    }
-    scored = best.scored;
-    subReceipt = best.subReceipt;
-  } else {
-    const { resolved, subReceipt: sr } = resolveAutoSubs(mgr.starters, mgr.subs);
-    scored = scoreLineupForManager(mgr, resolved, mgr.captainId, instToken);
-    subReceipt = sr;
-  }
+  const { resolved, subReceipt } = resolveAutoSubs(mgr.starters, mgr.subs);
+  const scored = scoreLineupForManager(mgr, resolved, mgr.captainId, null);
 
   const weighted = Math.round(scored.squadRaw * sim.event.weight * 100) / 100;
   const finalPts = Math.round((weighted - penalty) * 100) / 100;
@@ -526,9 +479,8 @@ function scoreManager(mgr, pickemSummary) {
     weighted_points: weighted,
     transfer_penalty: penalty,
     final_points: finalPts,
-    applied_token: instToken,
+    applied_token: null,
     banked_free_transfer_won: bankedFt,
-    coi_applied: scored.rows.some((r) => r.coi_neutralized_rounds.length > 0),
     freeLeft,
     starters: scored.rows,
     subs: subReceipt,
@@ -660,7 +612,6 @@ function applyPreset(name) {
   sim.previewOnboarding = false;
   const mgr = sim.managers[sim.activeManagerUid];
   const all5 = [...mgr.starters, ...mgr.subs].filter(Boolean);
-  mgr.coiJudged = {};
 
   if (name === "dl_normal") {
     sim.event.label = "DL1 Weekend · Bohemia";
@@ -668,25 +619,15 @@ function applyPreset(name) {
     sim.event.format = "KP";
     sim.event.weight = 1.0;
     sim.event.locked = false;
-    sim.event.prize_token = "double_bonus";
+    sim.event.prize_token = "free_transfer";
     all5.forEach((id, i) => { sim.perf[id] = defaultPerf(i); });
-  } else if (name === "star_captain") {
-    sim.event.label = "DL2 Weekend · Star Captain";
-    sim.event.kind = "standard";
-    sim.event.format = "KP";
-    sim.event.weight = 1.0;
-    sim.event.locked = false;
-    sim.event.prize_token = "star_captain";
-    all5.forEach((id, i) => { sim.perf[id] = defaultPerf(i); });
-    if (all5[0]) sim.perf[all5[0]] = { ...getPerf(all5[0]), attended: true, rounds: 4, z: 1.9, wins: 4, imbalanced: 1, giantKiller: 1 };
-    switchTmTab("league");
   } else if (name === "tryouts") {
     sim.event.label = "Czech NT Tryouts (Winter Finale)";
     sim.event.kind = "tryouts";
     sim.event.format = "WSDC";
     sim.event.weight = 1.0;
     sim.event.locked = false;
-    sim.event.prize_token = "triple_captain";
+    sim.event.prize_token = "free_transfer";
     if (all5[0]) sim.perf[all5[0]] = { ...getPerf(all5[0]), tryoutsTier: "nt_selected" };
     if (all5[1]) sim.perf[all5[1]] = { ...getPerf(all5[1]), tryoutsTier: "eurosdc_backups" };
     if (all5[2]) sim.perf[all5[2]] = { ...getPerf(all5[2]), tryoutsTier: "none" };
@@ -697,28 +638,18 @@ function applyPreset(name) {
     sim.event.format = "WSDC";
     sim.event.weight = 2.0;
     sim.event.locked = false;
-    sim.event.prize_token = "triple_captain";
-    if (all5[0]) sim.perf[all5[0]] = { ...getPerf(all5[0]), attended: true, rounds: 6, z: 1.6, wins: 5, imbalanced: 1, giantKiller: 1, breakTier: "partial_double_octos" };
-    if (all5[1]) sim.perf[all5[1]] = { ...getPerf(all5[1]), attended: true, rounds: 6, z: 0.9, wins: 4, imbalanced: 0, giantKiller: 1, breakTier: "octos" };
-  } else if (name === "autosub_autopilot") {
-    sim.event.label = "Auto-Sub & Autopilot Showcase";
-    sim.event.kind = "standard";
-    sim.event.format = "KP";
-    sim.event.weight = 1.0;
-    sim.event.prize_token = "autopilot";
-    if (all5[0]) sim.perf[all5[0]] = { ...getPerf(all5[0]), attended: true, rounds: 4, z: -0.2, wins: 1, imbalanced: 0, giantKiller: 0 };
-    if (all5[2]) sim.perf[all5[2]] = { ...getPerf(all5[2]), attended: false, rounds: 0 };
-    if (all5[3]) sim.perf[all5[3]] = { ...getPerf(all5[3]), attended: true, rounds: 4, z: 1.9, wins: 4, imbalanced: 2, giantKiller: 2 };
-  } else if (name === "judge_coi") {
-    sim.event.label = "Judge COI Neutralizer Demo";
+    sim.event.prize_token = "free_transfer";
+    if (all5[0]) sim.perf[all5[0]] = { ...getPerf(all5[0]), attended: true, rounds: 6, z: 2.55, wins: 5, breakTier: "partial_double_octos" };
+    if (all5[1]) sim.perf[all5[1]] = { ...getPerf(all5[1]), attended: true, rounds: 6, z: 0.9, wins: 4, breakTier: "octos" };
+  } else if (name === "autosub_fallback") {
+    sim.event.label = "Auto-Sub & Captain Fallback";
     sim.event.kind = "standard";
     sim.event.format = "KP";
     sim.event.weight = 1.0;
     sim.event.prize_token = "free_transfer";
-    if (all5[0]) {
-      sim.perf[all5[0]] = { ...getPerf(all5[0]), attended: true, rounds: 4, z: 1.8, wins: 4, imbalanced: 1, giantKiller: 1 };
-      mgr.coiJudged[all5[0]] = 2;
-    }
+    if (mgr.captainId) sim.perf[mgr.captainId] = { ...getPerf(mgr.captainId), attended: false, rounds: 0 };
+    if (all5[3]) sim.perf[all5[3]] = { ...getPerf(all5[3]), attended: true, rounds: 4, z: 2.1, wins: 4 };
+    switchTmTab("league");
   }
   sfx.pick();
   renderAll();
@@ -1009,6 +940,7 @@ function renderLeftSharedUI(pickemSummary, receiptsByUid, compiledLeague) {
     sim.targetSlot && sim.targetSlot.group === "starter" && sim.targetSlot.idx === capSlotIdx
   );
 
+  const isMobileSim = typeof window !== "undefined" && window.innerWidth < 960;
   renderPitchView(pitchRoot, {
     event: simEventObj,
     locked: sim.event.locked,
@@ -1018,17 +950,29 @@ function renderLeftSharedUI(pickemSummary, receiptsByUid, compiledLeague) {
     debatersById: sim.debatersById,
     freeTransfers: mgr.freeTransfers,
     activeTargetSlot: sim.targetSlot,
+    activeActionSlot: sim.activeActionSlot,
     showOpenMarketBtn: true,
+    enableDrag: !isMobileSim,
     dragScopeRoot: pitchRoot,
     onSelectSlot: (slot) => {
+      sim.activeActionSlot = null;
       sim.targetSlot = { group: slot.group, idx: slot.idx };
       sim.marketSheetOpen = true;
+      renderAll();
+    },
+    onToggleActionSlot: (slot) => {
+      const same =
+        sim.activeActionSlot &&
+        sim.activeActionSlot.group === slot.group &&
+        sim.activeActionSlot.idx === slot.idx;
+      sim.activeActionSlot = same ? null : { group: slot.group, idx: slot.idx };
       renderAll();
     },
     onRemoveSlot: (group, idx) => {
       const rm = getSlotVal(mgr, group, idx);
       setSlotVal(mgr, group, idx, null);
       if (mgr.captainId === rm) mgr.captainId = firstNonStarStarter(mgr.starters);
+      sim.activeActionSlot = null;
       sim.targetSlot = { group, idx };
       sfx.pick();
       renderAll();
@@ -1037,11 +981,12 @@ function renderLeftSharedUI(pickemSummary, receiptsByUid, compiledLeague) {
       const deb = sim.debatersById.get(debId);
       if (deb && hasGoldStar(deb)) {
         sfx.reject();
-        setTmToast("WSDC-starred debaters cannot be Captain (unless you win Star Captain).", "warn");
+        setTmToast("WSDC-starred debaters cannot be Captain.", "warn");
         return;
       }
       const prevRects = captureSocketRects(pitchRoot);
       mgr.captainId = debId;
+      sim.activeActionSlot = null;
       renderAll();
       playFlipSwaps(pitchRoot, prevRects);
       const capIdx = mgr.starters.indexOf(debId);
@@ -1059,6 +1004,7 @@ function renderLeftSharedUI(pickemSummary, receiptsByUid, compiledLeague) {
       if (!mgr.captainId || !mgr.starters.includes(mgr.captainId)) {
         mgr.captainId = firstNonStarStarter(mgr.starters);
       }
+      sim.activeActionSlot = null;
       renderAll();
       playFlipSwaps(pitchRoot, prevRects);
       sfx.swap();
@@ -1145,7 +1091,11 @@ function renderLeftSharedUI(pickemSummary, receiptsByUid, compiledLeague) {
     },
   });
 
-  // Tab 3: League Standings & Matchday Scorecard
+  // Tab 3: League Standings & Matchday Scorecard (Bottom Sheet on mobile <960px)
+  const scBackdrop = $("tm-scorecard-backdrop");
+  if (scBackdrop) {
+    scBackdrop.classList.toggle("hidden", !(isMobileSim && sim.scorecardSheetOpen && sim.activeTab === "league"));
+  }
   renderLeagueView($("tm-league-mount"), {
     splitId: sim.event.kind === "wsdc" || sim.event.kind === "eurosdc" ? "summer" : "winter",
     leagueMeta: { name: "Sandbox Friends League", invite_code: "SIM420" },
@@ -1156,12 +1106,19 @@ function renderLeftSharedUI(pickemSummary, receiptsByUid, compiledLeague) {
     selectedScorecardEventId: sim.event.event_id,
     currentUid: mgr.uid,
     debatersById: sim.debatersById,
+    isSheetMode: isMobileSim,
+    scorecardOpen: sim.scorecardSheetOpen,
     onSelectManager: (uid) => {
       sim.selectedScorecardUid = uid;
       sim.activeManagerUid = uid;
+      if (isMobileSim) sim.scorecardSheetOpen = true;
       renderAll();
     },
     onSelectScorecardEvent: () => {},
+    onCloseScorecard: () => {
+      sim.scorecardSheetOpen = false;
+      renderAll();
+    },
   });
 
   // Sticky Save Bar & Non-CA Modal
@@ -1319,12 +1276,6 @@ function renderRightControlDeck() {
     r1.appendChild(makeNum("Speaker Z", p.z, 0.1, -3, 4, (v) => { p.z = v; }));
     r1.appendChild(makeNum(sim.event.format === "BP" ? "BP 1sts" : "Wins", p.wins, 1, 0, 10, (v) => { p.wins = v; }));
     card.appendChild(r1);
-
-    const r2 = el("div", "tm-sim-row");
-    r2.appendChild(makeNum("Won imbalanced motion", p.imbalanced, 1, 0, 6, (v) => { p.imbalanced = v; }));
-    r2.appendChild(makeNum("Defeated a top scorer", p.giantKiller, 1, 0, 6, (v) => { p.giantKiller = v; }));
-    r2.appendChild(makeNum("COI Rds Judged", mgr.coiJudged[id] || 0, 1, 0, 6, (v) => { mgr.coiJudged[id] = v; }));
-    card.appendChild(r2);
 
     const r3 = el("div", "tm-sim-row");
     const synLbl = el("label", "tm-tiny-label");
@@ -1510,6 +1461,21 @@ function bindControls() {
 
   $("tm-sheet-backdrop").addEventListener("click", () => {
     sim.marketSheetOpen = false;
+    renderAll();
+  });
+
+  const scBackdrop = $("tm-scorecard-backdrop");
+  if (scBackdrop) {
+    scBackdrop.addEventListener("click", () => {
+      sim.scorecardSheetOpen = false;
+      renderAll();
+    });
+  }
+
+  document.addEventListener("click", (e) => {
+    if (!sim.activeActionSlot) return;
+    if (e.target && e.target.closest && e.target.closest("[data-shield-socket]")) return;
+    sim.activeActionSlot = null;
     renderAll();
   });
 
