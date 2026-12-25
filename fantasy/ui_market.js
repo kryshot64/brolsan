@@ -401,20 +401,19 @@ export function renderMarketPanel(
     nameLink.title = `Open ${deb.display_name} in Analytics`;
     info.appendChild(nameLink);
     const recentForm = computeRecentForm(deb);
+    const hasFilledWsdc = Math.floor(Number((deb && deb.wsdc_count) || 0)) >= 1;
     const pendingWsdc = Math.floor(Number((deb && deb.pending_wsdc_count) || 0)) >= 1;
     const pendingEuro =
       !starred &&
-      !pendingWsdc &&
       Math.floor(Number((deb && deb.eurosdc_count) || 0)) === 0 &&
       Math.floor(Number((deb && deb.pending_eurosdc_count) || 0)) >= 1;
-    if (starred || pendingWsdc || pendingEuro || recentForm !== null) {
+    if (starred || pendingEuro || recentForm !== null) {
       const sub = el("div", "f-mkt-sub");
       if (starred) {
+        const starGlyph = hasFilledWsdc ? "WSDC ★" : "WSDC ☆";
         sub.appendChild(
-          el("span", "f-star-cap-tag mono", isSheetMode ? "WSDC ★ · No C" : "WSDC ★ · Non-Captain")
+          el("span", "f-star-cap-tag mono", isSheetMode ? `${starGlyph} · No C` : `${starGlyph} · Non-Captain`)
         );
-      } else if (pendingWsdc) {
-        sub.appendChild(el("span", "f-star-cap-tag mono", "WSDC ☆ Selected"));
       } else if (pendingEuro) {
         sub.appendChild(el("span", "f-form-chip mono", "EuroSDC ☆ Selected"));
       }

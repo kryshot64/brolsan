@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from scraper.fantasy_pricing import build_gold_star_set, has_gold_star, is_captain_eligible
 from scraper.fantasy_score import compile_split
 from scraper.merge import build_debaters_dataset
 from scraper.models import SpeakerTournamentResult, TournamentData
@@ -222,34 +223,118 @@ def test_apply_tryouts_selections_grants_blank_stars_respects_one_silver_rule_an
     assert updated_debaters["tomas-maly"]["pending_wsdc_count"] == 0
     assert updated_debaters["tomas-maly"]["pending_eurosdc_count"] == 0
 
-    # 3. Seamless Fantasy Tryouts evaluation via compile_split
+    # Blank gold star debaters CANNOT be Captain going forward; blank silver star debaters CAN be Captain!
+    assert has_gold_star(updated_debaters["anna-novakova"]) is True
+    assert is_captain_eligible(updated_debaters["anna-novakova"]) is False
+    assert has_gold_star(updated_debaters["eva-svobodova"]) is False
+    assert is_captain_eligible(updated_debaters["eva-svobodova"]) is True
+    assert "anna-novakova" in build_gold_star_set(list(updated_debaters.values()))
+
+    # 3. Seamless Fantasy Tryouts evaluation via compile_split:
+    #    - At winter_tryouts itself, managers who legally captained Anna BEFORE she won Tryouts are NOT retroactively disqualified!
+    #    - At any subsequent event (e.g. Summer Split EuroSDC), Anna's blank gold star BLOCKS her from being Captain!
     season_cfg = json.loads(season_path.read_text(encoding="utf-8"))
+    season_cfg["splits"]["summer"] = {
+        "label": "Summer Split",
+        "active": False,
+        "events": [
+            {
+                "event_id": "summer_eurosdc",
+                "split": "summer",
+                "label": "EuroSDC 2027",
+                "tournament_name": "EuroSDC 2027",
+                "format": "WSDC",
+                "kind": "eurosdc",
+                "lock_at": "2027-06-01T12:00:00Z",
+                "unlock_at": "2027-06-08T08:00:00Z",
+                "weight": 1.5,
+                "pickems": [],
+            }
+        ],
+    }
     debaters_data = json.loads(debaters_path.read_text(encoding="utf-8"))
-    compiled = compile_split(
+    compiled_winter = compile_split(
         split_id="winter",
         season_config=season_cfg,
         debaters_data=debaters_data,
         speeches_data={"tournaments": [], "by_debater": {}},
-        leagues={"TRY123": {"invite_code": "TRY123", "name": "Test League", "member_uids": ["u1"]}},
-        managers_by_uid={"u1": {"display_name": "Manager 1"}},
+        leagues={"TRY123": {"invite_code": "TRY123", "name": "Test League", "member_uids": ["u1", "u2"]}},
+        managers_by_uid={
+            "u1": {"display_name": "Manager 1"},
+            "u2": {"display_name": "Manager 2"},
+        },
         entries=[
             {
                 "event_id": "winter_tryouts",
                 "uid": "u1",
                 "payload": {
-                    # Captain = Anna (no filled gold star, +20 * 2 = 40) + Eva (+10) + Tomáš (+5) = 55 pts!
+                    # Captain = Eva (+10 * 2 = 20) + Anna (+20) + Tomáš (+5) = 45 pts
+                    "starters": ["anna-novakova", "eva-svobodova", "tomas-maly"],
+                    "subs": ["jan-dvorak", "petr-kosicka"],
+                    "captain_id": "eva-svobodova",
+                    "pickem_answers": {"q1": "Prague"},
+                },
+            },
+            {
+                "event_id": "winter_tryouts",
+                "uid": "u2",
+                "payload": {
+                    # Captain = Anna (+20 * 2 = 40) + Eva (+10) + Tomáš (+5) = 55 pts (valid at Tryouts itself!)
                     "starters": ["anna-novakova", "eva-svobodova", "tomas-maly"],
                     "subs": ["jan-dvorak", "petr-kosicka"],
                     "captain_id": "anna-novakova",
-                    "pickem_answers": {"q1": "Prague"},
+                    "pickem_answers": {"q1": "Brno"},
                 },
-            }
+            },
         ],
     )
-    rec = compiled["leagues"]["TRY123"]["receipts"]["winter_tryouts"]["u1"]
-    assert rec["valid_entry"] is True
-    assert rec["final_points"] == 55
-    assert rec["banked_free_transfer_won"] is True
+    rec_u1 = compiled_winter["leagues"]["TRY123"]["receipts"]["winter_tryouts"]["u1"]
+    assert rec_u1["valid_entry"] is True
+    assert rec_u1["final_points"] == 45
+    assert rec_u1["banked_free_transfer_won"] is True
+
+    rec_u2 = compiled_winter["leagues"]["TRY123"]["receipts"]["winter_tryouts"]["u2"]
+    assert rec_u2["valid_entry"] is True
+    assert rec_u2["final_points"] == 55
+
+    # In the Summer Split (post-Tryouts), captaining blank-gold-star Anna MUST be rejected!
+    compiled_summer = compile_split(
+        split_id="summer",
+        season_config=season_cfg,
+        debaters_data=debaters_data,
+        speeches_data={"tournaments": [], "by_debater": {}},
+        leagues={"TRY123": {"invite_code": "TRY123", "name": "Test League", "member_uids": ["u1", "u2"]}},
+        managers_by_uid={
+            "u1": {"display_name": "Manager 1"},
+            "u2": {"display_name": "Manager 2"},
+        },
+        entries=[
+            {
+                "event_id": "summer_eurosdc",
+                "uid": "u1",
+                "payload": {
+                    # Captain = Eva (blank silver star -> valid!)
+                    "starters": ["anna-novakova", "eva-svobodova", "tomas-maly"],
+                    "subs": ["jan-dvorak", "petr-kosicka"],
+                    "captain_id": "eva-svobodova",
+                },
+            },
+            {
+                "event_id": "summer_eurosdc",
+                "uid": "u2",
+                "payload": {
+                    # Captain = Anna (blank gold star -> INVALID!)
+                    "starters": ["anna-novakova", "eva-svobodova", "tomas-maly"],
+                    "subs": ["jan-dvorak", "petr-kosicka"],
+                    "captain_id": "anna-novakova",
+                },
+            },
+        ],
+    )
+    assert compiled_summer["leagues"]["TRY123"]["receipts"]["summer_eurosdc"]["u1"]["valid_entry"] is True
+    rec_bad = compiled_summer["leagues"]["TRY123"]["receipts"]["summer_eurosdc"]["u2"]
+    assert rec_bad["valid_entry"] is False
+    assert any("cannot be Captain" in e for e in rec_bad["validation_errors"])
 
 
 def test_merge_blank_stars_do_not_alter_ovr_and_auto_fill_when_wsdc_happens():

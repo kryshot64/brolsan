@@ -631,6 +631,7 @@ def score_manager_event(
     speeches_data: Mapping[str, Any],
     price_table: Optional[Mapping[str, float]] = None,
     eligible_ids: Optional[Collection[str]] = None,
+    gold_star_ids: Optional[Collection[str]] = None,
     archive_tournament: Optional[Mapping[str, Any]] = None,
     prev_roster_ids: Optional[Sequence[str]] = None,
     available_free_transfers: int = FREE_TRANSFERS_PER_SPLIT,
@@ -654,7 +655,7 @@ def score_manager_event(
     debs_list = list(debaters_by_id.values())
     prices = price_table if price_table is not None else build_price_table(debs_list)
     elig = eligible_ids if eligible_ids is not None else build_eligible_set(debs_list, min_tournaments=MIN_DRAFT_TOURNAMENTS)
-    gold_stars = build_gold_star_set(debs_list)
+    gold_stars = set(gold_star_ids) if gold_star_ids is not None else build_gold_star_set(debs_list)
     roster_check = validate_roster(
         starters,
         subs,
@@ -840,6 +841,24 @@ def compile_split(
     )
     event_order = [str(ev["event_id"]) for ev in ordered_events]
 
+    # Compute per-event gold-star Captain restriction sets:
+    # Filled AND blank WSDC gold stars block Captaincy going forward, while never retroactively
+    # disqualifying managers who legally captained a rookie BEFORE/AT the Tryouts event that granted
+    # them their blank gold star in the same split.
+    base_gold_stars = build_gold_star_set(debaters_list)
+    gold_stars_by_event: Dict[str, Set[str]] = {}
+    for idx_ev, ev in enumerate(ordered_events):
+        ev_id_k = str(ev["event_id"])
+        ev_gold = set(base_gold_stars)
+        for later_ev in ordered_events[idx_ev:]:
+            if str(later_ev.get("kind") or "").lower() == "tryouts":
+                later_nt = set((later_ev.get("manual_bonuses") or {}).get("nt_selected") or ())
+                for slug in later_nt:
+                    deb_obj = debaters_by_id.get(slug) or {}
+                    if int(deb_obj.get("wsdc_count") or 0) == 0:
+                        ev_gold.discard(slug)
+        gold_stars_by_event[ev_id_k] = ev_gold
+
     # Index entries by (event_id, uid)
     entries_by_event: Dict[str, Dict[str, Mapping[str, Any]]] = defaultdict(dict)
     for ent in entries:
@@ -909,6 +928,7 @@ def compile_split(
                     speeches_data=speeches_data,
                     price_table=price_table,
                     eligible_ids=eligible_ids,
+                    gold_star_ids=gold_stars_by_event.get(ev_id),
                     prev_roster_ids=prev_roster[uid],
                     available_free_transfers=free_balance[uid],
                     budget=budget,

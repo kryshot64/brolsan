@@ -44,7 +44,10 @@ export function debaterTournamentCount(debater) {
 }
 
 export function hasGoldStar(debater) {
-  return Math.floor(Number((debater && debater.wsdc_count) || 0)) >= 1;
+  return (
+    Math.floor(Number((debater && debater.wsdc_count) || 0)) >= 1 ||
+    Math.floor(Number((debater && debater.pending_wsdc_count) || 0)) >= 1
+  );
 }
 
 export function isCaptainEligible(debater) {

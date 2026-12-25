@@ -440,8 +440,9 @@ export function renderPitchView(
 
       if (!isCaptainSlot && group === "starter") {
         const starred = hasGoldStar(deb);
+        const starGlyph = Math.floor(Number(deb.wsdc_count || 0)) >= 1 ? "WSDC ★" : "WSDC ☆";
         addRailBtn(
-          starred ? "WSDC ★" : "Captain",
+          starred ? starGlyph : "Captain",
           "crown",
           "is-captain",
           () => {
@@ -734,7 +735,7 @@ export function renderMobileSlotActionSheet(
     statRow.appendChild(el("span", "f-dot-sep", "·"));
     statRow.appendChild(el("span", form >= 0.75 ? "is-hot" : "", `Form ${form >= 0 ? "+" : ""}${form.toFixed(2)}σ`));
   }
-  if (hasGoldStar(debater)) {
+  if (Math.floor(Number((debater && debater.wsdc_count) || 0)) >= 1) {
     statRow.appendChild(el("span", "f-dot-sep", "·"));
     statRow.appendChild(el("span", "is-warn", "WSDC ★"));
   } else if (Math.floor(Number((debater && debater.pending_wsdc_count) || 0)) >= 1) {
@@ -799,8 +800,9 @@ export function renderMobileSlotActionSheet(
 
   if (slot.group === "starter" && !slot.isCaptain) {
     const starred = hasGoldStar(debater);
+    const starGlyph = Math.floor(Number((debater && debater.wsdc_count) || 0)) >= 1 ? "WSDC ★" : "WSDC ☆";
     addAction(
-      starred ? "WSDC ★ Cannot Captain" : "Make 2× Captain",
+      starred ? `${starGlyph} Cannot Captain` : "Make 2× Captain",
       starred ? "Only non-WSDC-starred debaters can wear the armband" : "Doubles all points for this debater",
       "crown",
       "is-captain",

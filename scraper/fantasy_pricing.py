@@ -69,17 +69,20 @@ def debater_tournament_count(debater: Mapping[str, Any]) -> int:
 
 
 def has_gold_star(debater: Mapping[str, Any]) -> bool:
-    """Return True iff debater bears a golden star (wsdc_count >= 1)."""
-    return int(debater.get("wsdc_count") or 0) >= 1
+    """Return True iff debater bears a filled or blank golden star (wsdc_count >= 1 or pending_wsdc_count >= 1)."""
+    return (
+        int(debater.get("wsdc_count") or 0) >= 1
+        or int(debater.get("pending_wsdc_count") or 0) >= 1
+    )
 
 
 def is_captain_eligible(debater: Mapping[str, Any]) -> bool:
-    """Golden-star debaters (WSDC veterans) cannot wear the Captain 2x armband."""
+    """Golden-star debaters (filled or blank WSDC star) cannot wear the Captain 2x armband."""
     return not has_gold_star(debater)
 
 
 def build_gold_star_set(debaters: Sequence[Mapping[str, Any]]) -> Set[str]:
-    """Return the set of debater IDs bearing a golden star (wsdc_count >= 1)."""
+    """Return the set of debater IDs bearing a filled or blank golden star."""
     return {
         str(d["id"])
         for d in debaters
