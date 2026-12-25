@@ -11,7 +11,6 @@ from scraper.merge import (
 from scraper.models import SpeakerTournamentResult, SpeechRecord, TournamentData
 from scraper.scoring import (
     CHI2_CRIT_DF1,
-    CHI2_CRIT_DF3,
     CONSISTENCY_CEIL,
     CONSISTENCY_FLOOR,
     EUROSDC_EVENT_WEIGHT_MULT,

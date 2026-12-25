@@ -96,7 +96,6 @@ _OUTROUND_LABEL_RE = re.compile(
 MIN_BALANCE_LOO_ROOMS: int = 6
 EXACT_BINOMIAL_MAX_N: int = 30
 CHI2_CRIT_DF1: float = 3.841
-CHI2_CRIT_DF3: float = 7.815
 BP_SEAT_NULL_VAR: float = 1.25  # exact uniform null variance of raw BP seat points {0, 1, 2, 3}
 WIN_SURPRISE_STD_2TEAM: float = 0.50
 WIN_SURPRISE_STD_BP: float = 0.373
