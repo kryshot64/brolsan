@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
-      group: update-data
+      group: data-and-fantasy
       cancel-in-progress: false
       queue: max
     permissions:
@@ -113,6 +113,19 @@ jobs:
           echo "data_changed=true" >> "$GITHUB_OUTPUT"
           echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "commit_status=Committed and pushed to main" >> "$GITHUB_OUTPUT"
+
+      - name: Auto-sync Fantasy standings to Firestore (if configured)
+        if: steps.commit_step.outputs.data_changed == 'true'
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT_JSON:-}" ]; then
+            echo "FIREBASE_SERVICE_ACCOUNT_JSON not configured; skipping Fantasy sync."
+            exit 0
+          fi
+          pip install -r scraper/requirements-fantasy.txt
+          python -m scraper.fantasy_sync --summary-json /tmp/fantasy_sync_summary.json
 
       - name: Write job summary
         if: always()

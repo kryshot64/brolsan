@@ -743,6 +743,7 @@ def build_debaters_dataset(
     career_overlap_tolerance: int = CAREER_OVERLAP_TOLERANCE_YEARS,
     name_disambiguation: Optional[Mapping[str, str]] = None,
     manual_special_events: Optional[Sequence[Mapping[str, Any]]] = None,
+    pending_special_events: Optional[Sequence[Mapping[str, Any]]] = None,
     speeches_out: Optional[Dict[str, Any]] = None,
 ) -> Tuple[Dict[str, Any], List[str]]:
     """Score tournaments on full fields, resolve speakers with collision guard, and export debaters JSON.
@@ -1068,6 +1069,72 @@ def build_debaters_dataset(
                 if slug not in room_slug_result[r_key]:
                     room_slug_result[r_key][slug] = float(sp.result)
 
+    # Resolve upcoming Tryouts selections ("blank" outline stars) for WSDC / EuroSDC.
+    # Auto-clears / fills in once a matching (special_event, year) tournament has been scraped or manually recorded.
+    completed_special_years: Set[Tuple[str, int]] = set()
+    for tournament in tournaments:
+        if tournament.special_event in ("wsdc", "eurosdc") and any(
+            (r.speeches > 0 or r.reply_speeches > 0) for r in tournament.results
+        ):
+            t_yr = extract_year(tournament.date or "") or extract_year(tournament.name or "")
+            if t_yr is not None:
+                completed_special_years.add((tournament.special_event, t_yr))
+    for ev in manual_special_events or ():
+        if not isinstance(ev, Mapping):
+            continue
+        ev_kind = str(ev.get("special_event") or "").strip().lower()
+        if ev_kind in ("wsdc", "eurosdc"):
+            m_yr = extract_year(str(ev.get("year") or "")) or extract_year(str(ev.get("name") or ""))
+            if m_yr is not None:
+                completed_special_years.add((ev_kind, m_yr))
+
+    slug_to_pkey: Dict[str, str] = {slug: pkey for pkey, slug, _dn, _cids in exported_entries}
+    pending_wsdc_editions_by_key: Dict[str, Set[Tuple[str, str]]] = defaultdict(set)
+    pending_eurosdc_editions_by_key: Dict[str, Set[Tuple[str, str]]] = defaultdict(set)
+
+    for ev in pending_special_events or ():
+        if not isinstance(ev, Mapping):
+            continue
+        ev_kind = str(ev.get("special_event") or "").strip().lower()
+        if ev_kind not in ("wsdc", "eurosdc"):
+            continue
+        ev_name = str(ev.get("name") or f"{ev_kind.upper()} {ev.get('year') or ''}").strip()
+        ev_year_str = str(ev.get("year")).strip() if ev.get("year") is not None else ""
+        ev_year = extract_year(ev_year_str) or extract_year(ev_name)
+        # Once the championship edition has actually occurred & been added, blank stars auto-resolve!
+        if ev_year is not None and (ev_kind, ev_year) in completed_special_years:
+            continue
+        ev_edition_key = (normalize_name(ev_name), ev_year_str)
+        for raw_spk in ev.get("speakers") or ():
+            spk_str = str(raw_spk).strip()
+            if not spk_str or is_placeholder_speaker(spk_str):
+                continue
+            target_key = slug_to_pkey.get(spk_str.lower())
+            if target_key is None:
+                resolved_key, coll_warn = _resolve_tabbycat_target(
+                    speaker_name=spk_str,
+                    tournament_name=ev_name,
+                    date_str=ev_year_str or None,
+                    gb_norm_to_keys=gb_norm_to_keys,
+                    gb_sorted_tokens_to_keys=gb_sorted_tokens_to_keys,
+                    gb_span_by_key=gb_span_by_key,
+                    gb_sample_name=gb_sample_name,
+                    tolerance_years=career_overlap_tolerance,
+                    name_disambiguation=norm_disambig,
+                )
+                if coll_warn:
+                    collision_warnings.append(coll_warn)
+                    continue
+                target_key = resolved_key
+            if target_key not in results_by_key:
+                continue
+            if ev_kind == "wsdc":
+                if ev_edition_key not in wsdc_editions_by_key.get(target_key, ()):
+                    pending_wsdc_editions_by_key[target_key].add(ev_edition_key)
+            else:
+                if ev_edition_key not in eurosdc_editions_by_key.get(target_key, ()):
+                    pending_eurosdc_editions_by_key[target_key].add(ev_edition_key)
+
     # Pass 4b: Compute ratings, v2.0 convex topic suits, synergies/rivals, and per-speech deltas
     exported_speeches_by_slug: Dict[str, Tuple[List[SpeechRecord], Dict[int, Tuple[float, Optional[float], float]]]] = {}
 
@@ -1076,6 +1143,11 @@ def build_debaters_dataset(
         norm_display = normalize_name(display_name)
         wsdc_count = len(wsdc_editions_by_key.get(pkey, ()))
         eurosdc_count = len(eurosdc_editions_by_key.get(pkey, ()))
+        pending_wsdc_count = len(pending_wsdc_editions_by_key.get(pkey, ()))
+        # One silver star per profile rule: if already competed at EuroSDC, no blank silver star
+        pending_eurosdc_count = (
+            0 if eurosdc_count >= 1 else (1 if len(pending_eurosdc_editions_by_key.get(pkey, ())) >= 1 else 0)
+        )
         yrs = years_by_key.get(pkey, [])
         last_active_year: Optional[int] = max(yrs) if yrs else None
 
@@ -1224,6 +1296,8 @@ def build_debaters_dataset(
                 "last_active_year": last_active_year,
                 "wsdc_count": wsdc_count,
                 "eurosdc_count": eurosdc_count,
+                "pending_wsdc_count": pending_wsdc_count,
+                "pending_eurosdc_count": pending_eurosdc_count,
                 "total_ib": total_ib,
                 "ib_tier": ib_tier,
                 "stats": stats,

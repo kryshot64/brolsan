@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0C0F14" />
+  <title>Buzernat · Fantasy Test Mode</title>
+  <link rel="icon" href="./ico.ico?v=3" type="image/x-icon" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=17" />
+  <link rel="stylesheet" href="./fantasy/fantasy.css?v=4" />
+  <link rel="stylesheet" href="./fantasy/test_mode.css?v=5" />
+</head>
+<body class="f-body">
+  <!-- Password Gate ("brolsan") -->
+  <section id="tm-gate" class="tm-gate">
+    <div class="tm-gate-card">
+      <div class="brand-rule" aria-hidden="true">
+        <span class="brand-rule-seg seg-lime"></span>
+        <span class="brand-rule-seg seg-orange"></span>
+        <span class="brand-rule-seg seg-blue"></span>
+      </div>
+      <div class="tm-gate-body">
+        <span class="tm-badge">LOCAL SANDBOX · ZERO FIRESTORE WRITES</span>
+        <h1 class="f-auth-title">Buzernat Test Mode</h1>
+        <p class="f-auth-sub">Enter the test password to launch the Buzernat Fantasy simulator — schedule, start, and evaluate fake tournaments, or hide the test deck for a 1:1 native display.</p>
+        <form id="tm-pass-form" style="display: flex; flex-direction: column; gap: 10px;">
+          <input id="tm-pass-input" class="f-input" type="password" placeholder="Password…" autocomplete="off" autofocus required />
+          <div id="tm-pass-err" class="f-err-line"></div>
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <a class="f-nav-link" href="./fantasy.html">&larr; Back to Fantasy</a>
+            <button class="f-btn f-btn-primary" type="submit">Unlock Test Mode</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- Workspace (Toggles cleanly between Splitscreen Test Mode & 1:1 Native Display) -->
+  <div id="tm-workspace" class="hidden">
+    <!-- NATIVE TOPBAR (Identical to fantasy.html — shown ONLY when Test Screen is hidden) -->
+    <header id="tm-native-topbar" class="f-topbar hidden">
+      <div class="brand-rule" aria-hidden="true">
+        <span class="brand-rule-seg seg-lime"></span>
+        <span class="brand-rule-seg seg-orange"></span>
+        <span class="brand-rule-seg seg-blue"></span>
+      </div>
+      <div class="bz-topbar-inner">
+        <div class="bz-mode-group">
+          <a class="bz-brand-wordmark" href="./index.html">Buzernat</a>
+          <nav class="bz-mode-switcher" aria-label="Switch mode">
+            <a class="bz-mode-btn" href="./index.html#analytics">Analytics</a>
+            <span class="bz-mode-btn is-active mode-fantasy" aria-current="page">Fantasy</span>
+          </nav>
+        </div>
+        <div class="f-top-actions">
+          <button id="tm-native-sfx-toggle" class="f-icon-btn" type="button" title="Toggle tactile sound effects" aria-label="Toggle sound effects" aria-pressed="false"></button>
+          <button id="tm-native-rules-btn" class="f-mini-btn" type="button">Rules</button>
+          <button id="tm-native-account-btn" class="f-account-pill" type="button">
+            <span id="tm-native-user-name">Manager</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- TEST MODE TOPBAR (Hidden in Native Display Mode) -->
+    <header id="tm-test-topbar" class="tm-topbar">
+      <div class="brand-rule" aria-hidden="true">
+        <span class="brand-rule-seg seg-lime"></span>
+        <span class="brand-rule-seg seg-orange"></span>
+        <span class="brand-rule-seg seg-blue"></span>
+      </div>
+      <div class="tm-topbar-inner">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <strong class="f-brand-title" style="font-size: 16px;">Buzernat · Fantasy Test Deck</strong>
+          <span class="tm-badge">LOCAL SANDBOX</span>
+          <span id="tm-topbar-phase" class="tm-phase-pill mono">OPEN</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <button id="btn-tm-hide-deck" class="f-btn f-btn-primary tm-hide-btn" type="button" title="Hide the test controls for a 1:1 native display (Shift+T)">
+            Hide Test Screen
+          </button>
+          <button id="btn-tm-preview-onb" class="f-mini-btn f-mini-accent" type="button">Preview Onboarding</button>
+          <button id="tm-test-rules-btn" class="f-mini-btn" type="button">Rules</button>
+          <button id="tm-sfx-toggle" class="f-icon-btn" type="button" title="Toggle tactile sound effects" aria-label="Toggle sound effects" aria-pressed="false"></button>
+          <a class="f-mini-btn tm-nav-pill" href="./index.html#analytics">Analytics</a>
+          <a class="f-mini-btn tm-nav-pill" href="./fantasy.html">Live Hub</a>
+        </div>
+      </div>
+    </header>
+
+    <div id="tm-split" class="tm-split">
+      <!-- LEFT PANE (Becomes exact .f-shell in Native Display Mode) -->
+      <main id="tm-pane-left" class="tm-pane tm-pane-left" aria-label="Simulated Fantasy UI">
+        <div class="tm-pane-heading">
+          <h2>Simulated Fantasy Hub (Shared UI)</h2>
+          <div id="tm-mgr-pills" class="tm-mgr-pills"></div>
+        </div>
+
+        <div id="tm-toast" class="f-toast hidden" role="status" aria-live="polite"></div>
+
+        <!-- Optional Onboarding / Sign-In Preview Mount -->
+        <div id="tm-onboarding-wrap" class="hidden">
+          <div id="tm-onb-bar" class="tm-onb-bar">
+            <span class="mono" style="font-size: 11px; color: var(--brand-lime);">ONBOARDING PREVIEW MODE</span>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <button type="button" class="f-mini-btn" data-onb-jump="auth">Sign-In Gate</button>
+              <button type="button" class="f-mini-btn" data-onb-jump="step1">Step 1 · Name</button>
+              <button type="button" class="f-mini-btn" data-onb-jump="step2">Step 2 · League</button>
+              <button type="button" id="btn-exit-onb-preview" class="f-mini-btn f-mini-accent">Exit Preview</button>
+            </div>
+          </div>
+          <div id="tm-onboarding-mount"></div>
+        </div>
+
+        <!-- Simulated Hub Tabs + Shared Views -->
+        <section id="tm-hub-wrap" class="f-hub tm-hub-wrap">
+          <div id="tm-tournament-hero"></div>
+
+          <nav class="f-tabs" aria-label="Fantasy sections">
+            <button type="button" class="f-tab-btn is-active" data-tm-tab="roster">
+              <svg class="f-tab-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 5v6c0 5.25 3.4 9.9 8 11 4.6-1.1 8-5.75 8-11V5l-8-3Z"/></svg>
+              <span class="f-tab-lbl">Squad</span>
+              <span id="tm-badge-roster" class="f-tab-pill mono">5/5</span>
+            </button>
+            <button type="button" class="f-tab-btn" data-tm-tab="pickems">
+              <svg class="f-tab-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span class="f-tab-lbl">Pick'ems</span>
+              <span id="tm-badge-pickems" class="f-tab-pill mono">3/3</span>
+            </button>
+            <button type="button" class="f-tab-btn" data-tm-tab="league">
+              <svg class="f-tab-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55-.47.98-.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+              <span class="f-tab-lbl">League</span>
+              <span id="tm-badge-league" class="f-tab-pill mono hidden"></span>
+            </button>
+          </nav>
+
+          <div data-tm-panel="roster" class="f-squad-workspace tm-roster-panel">
+            <div id="tm-pitch-mount" class="f-pitch-col"></div>
+            <aside id="tm-market-mount" class="f-market-col" aria-label="Debater Market"></aside>
+          </div>
+
+          <div data-tm-panel="pickems" class="hidden">
+            <div id="tm-pickems-mount"></div>
+          </div>
+
+          <div data-tm-panel="league" class="hidden">
+            <div id="tm-league-mount"></div>
+          </div>
+        </section>
+      </main>
+
+      <!-- RIGHT PANE: Tournament Lifecycle & Variable Control Deck (Hidden in Native View) -->
+      <aside id="tm-pane-right" class="tm-pane tm-pane-right" aria-label="Simulation Control Deck">
+        <div class="tm-pane-heading">
+          <h2>Test Control Deck (Fake Admin)</h2>
+          <button id="btn-tm-hide-deck-side" class="f-mini-btn f-mini-accent" type="button" title="Switch to 1:1 Native Display (Shift+T)">
+            Native View &rarr;
+          </button>
+        </div>
+
+        <!-- 1. TOURNAMENT LIFECYCLE: SCHEDULE -> START -> EVALUATE -->
+        <article class="f-panel tm-lifecycle-panel">
+          <div class="tm-panel-head-row">
+            <h3 class="f-panel-title">1. Tournament Lifecycle</h3>
+            <span id="tm-active-ev-status" class="tm-phase-pill mono">NO EVENT</span>
+          </div>
+
+          <!-- Visual 3-Step Pipeline -->
+          <div id="tm-stepper" class="tm-stepper mono" aria-label="Tournament lifecycle status">
+            <div class="tm-step" data-step="scheduled">
+              <span class="tm-step-num">1</span>
+              <span class="tm-step-lbl">Scheduled</span>
+            </div>
+            <span class="tm-step-arrow" aria-hidden="true">&rarr;</span>
+            <div class="tm-step" data-step="live">
+              <span class="tm-step-num">2</span>
+              <span class="tm-step-lbl">Started</span>
+            </div>
+            <span class="tm-step-arrow" aria-hidden="true">&rarr;</span>
+            <div class="tm-step" data-step="evaluated">
+              <span class="tm-step-num">3</span>
+              <span class="tm-step-lbl">Evaluated</span>
+            </div>
+          </div>
+
+          <div id="tm-lifecycle-summary" class="tm-lifecycle-summary"></div>
+
+          <!-- Primary Lifecycle Actions -->
+          <div class="tm-lifecycle-actions">
+            <button id="btn-tm-start" class="f-btn f-btn-secondary tm-action-start" type="button">
+              ▶ Start (Lock)
+            </button>
+            <button id="btn-tm-evaluate" class="f-btn f-btn-primary tm-action-eval" type="button">
+              ★ Evaluate
+            </button>
+          </div>
+
+          <div class="tm-lifecycle-subactions">
+            <button id="btn-tm-reopen" class="f-mini-btn hidden" type="button">Reopen / Unlock</button>
+            <button id="btn-tm-replay-reveal" class="f-mini-btn f-mini-accent hidden" type="button">Replay Reveal</button>
+            <button id="btn-tm-randomize" class="f-mini-btn" type="button">Randomize Stats</button>
+            <label class="tm-check-inline" style="margin-left: auto;">
+              <input id="ctrl-auto-reveal" type="checkbox" checked />
+              <span>Auto-Reveal</span>
+            </label>
+          </div>
+
+          <!-- Split Timeline (All Scheduled / Live / Evaluated Tournaments) -->
+          <div class="tm-subblock">
+            <div class="tm-panel-head-row">
+              <span class="tm-subblock-title mono">SIMULATED SPLIT SCHEDULE</span>
+              <button id="btn-tm-clear-events" class="f-mini-btn" type="button" title="Remove all tournaments to test the pre-season Draft-Only screen">
+                Clear All (Draft-Only)
+              </button>
+            </div>
+            <div id="tm-event-list" class="tm-event-list"></div>
+          </div>
+
+          <!-- Schedule New Fake Tournament Form -->
+          <form id="tm-schedule-form" class="tm-schedule-box">
+            <div class="tm-panel-head-row">
+              <span class="tm-subblock-title mono">SCHEDULE A NEW FAKE TOURNAMENT</span>
+            </div>
+            <div class="tm-presets">
+              <button type="button" class="tm-preset-btn" data-sched-tpl="dl">DL Weekend (KP)</button>
+              <button type="button" class="tm-preset-btn" data-sched-tpl="bp">BP Open (BP)</button>
+              <button type="button" class="tm-preset-btn" data-sched-tpl="tryouts">Tryouts Finale</button>
+              <button type="button" class="tm-preset-btn" data-sched-tpl="eurosdc">EuroSDC (1.5×)</button>
+              <button type="button" class="tm-preset-btn" data-sched-tpl="wsdc">WSDC (2.0×)</button>
+            </div>
+            <div class="tm-control-grid">
+              <label class="tm-tiny-label" style="grid-column: 1 / -1;">
+                <span>Tournament Name</span>
+                <input id="sched-label" class="tm-num-input" type="text" placeholder="e.g. DL2 Moravia · Brno" />
+              </label>
+              <label class="tm-tiny-label">
+                <span>Event Kind</span>
+                <select id="sched-kind" class="tm-num-input">
+                  <option value="standard">Standard</option>
+                  <option value="tryouts">Tryouts (+20/+10/+5)</option>
+                  <option value="eurosdc">EuroSDC (1.5×)</option>
+                  <option value="wsdc">WSDC Finale (2.0×)</option>
+                </select>
+              </label>
+              <label class="tm-tiny-label">
+                <span>Format</span>
+                <select id="sched-format" class="tm-num-input">
+                  <option value="KP">KP</option>
+                  <option value="WSDC">WSDC</option>
+                  <option value="BP">BP</option>
+                </select>
+              </label>
+              <label class="tm-tiny-label">
+                <span>Weight</span>
+                <select id="sched-weight" class="tm-num-input">
+                  <option value="1">1.0× Standard</option>
+                  <option value="1.5">1.5× EuroSDC</option>
+                  <option value="2">2.0× WSDC</option>
+                </select>
+              </label>
+              <label class="tm-tiny-label">
+                <span>Lock Countdown</span>
+                <select id="sched-lock" class="tm-num-input">
+                  <option value="2d">In 2d 5h (Normal)</option>
+                  <option value="6h">In 6 hours (Urgent &lt;24h)</option>
+                  <option value="90s">In 90 seconds (Live ticker!)</option>
+                  <option value="tba">Date TBA (No lock yet)</option>
+                </select>
+              </label>
+              <label class="tm-tiny-label" style="grid-column: 1 / -1;">
+                <span>Pick'ems Questions</span>
+                <select id="sched-pickems" class="tm-num-input">
+                  <option value="full">3 Debate Pick'ems + Numeric Tiebreaker</option>
+                  <option value="standard">3 Debate Pick'ems (No Tiebreaker)</option>
+                  <option value="none">None (Test empty Pick'ems state)</option>
+                </select>
+              </label>
+            </div>
+            <button id="btn-tm-schedule" class="f-btn f-btn-secondary tm-schedule-submit" type="submit">
+              + Schedule Tournament
+            </button>
+          </form>
+        </article>
+
+        <!-- 2. ONE-CLICK SCENARIOS -->
+        <article class="f-panel">
+          <h3 class="f-panel-title">2. Quick Test Scenarios</h3>
+          <div class="tm-presets">
+            <button type="button" class="tm-preset-btn" data-preset="onboarding">Onboarding Flow</button>
+            <button type="button" class="tm-preset-btn" data-preset="empty_draft">Empty Squad (0/5 Draft)</button>
+            <button type="button" class="tm-preset-btn" data-preset="multi_split">2-Event Split (DL1 → DL2)</button>
+            <button type="button" class="tm-preset-btn" data-preset="autosub_fallback">Auto-Sub + Captain Fallback</button>
+            <button type="button" class="tm-preset-btn" data-preset="tryouts_demo">Winter Tryouts Scored</button>
+            <button type="button" class="tm-preset-btn" data-preset="collusion">Pick'ems Collusion Void</button>
+          </div>
+        </article>
+
+        <!-- 3. ACTIVE EVENT TWEAKS & PICK'EMS ANSWER KEY -->
+        <article class="f-panel">
+          <div class="tm-panel-head-row">
+            <h3 class="f-panel-title">3. Active Event Settings &amp; Pick'ems Key</h3>
+            <button id="btn-tm-rand-rival-picks" class="f-mini-btn" type="button">Randomize Rivals</button>
+          </div>
+          <div class="tm-control-grid">
+            <label class="tm-tiny-label">
+              <span>Event Kind</span>
+              <select id="ctrl-kind" class="tm-num-input">
+                <option value="standard">Standard</option>
+                <option value="tryouts">Winter Tryouts</option>
+                <option value="eurosdc">EuroSDC (1.5×)</option>
+                <option value="wsdc">WSDC Finale (2.0×)</option>
+              </select>
+            </label>
+            <label class="tm-tiny-label">
+              <span>Format</span>
+              <select id="ctrl-format" class="tm-num-input">
+                <option value="KP">KP</option>
+                <option value="WSDC">WSDC</option>
+                <option value="BP">BP</option>
+              </select>
+            </label>
+            <label class="tm-tiny-label">
+              <span>Event Weight</span>
+              <select id="ctrl-weight" class="tm-num-input">
+                <option value="1">1.0× Standard</option>
+                <option value="1.5">1.5× EuroSDC</option>
+                <option value="2">2.0× WSDC</option>
+              </select>
+            </label>
+            <label class="tm-tiny-label">
+              <span>Active Manager Bonus FT</span>
+              <input id="ctrl-free-ft" class="tm-num-input" type="number" min="0" max="10" value="0" />
+            </label>
+          </div>
+          <div id="ctrl-pickem-grades" style="display: flex; flex-direction: column; gap: 8px;"></div>
+        </article>
+
+        <!-- 4. PER-DEBATER TOURNAMENT STATS -->
+        <article class="f-panel">
+          <div class="tm-panel-head-row">
+            <h3 class="f-panel-title">4. Per-Debater Stats (For Evaluation)</h3>
+            <label class="tm-check-inline">
+              <input id="ctrl-all-debs" type="checkbox" />
+              <span>All 3 managers</span>
+            </label>
+          </div>
+          <div id="ctrl-debater-perfs" style="display: flex; flex-direction: column; gap: 8px;"></div>
+        </article>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Discreet Floating Restore Button (Visible ONLY when Test Screen is hidden) -->
+  <button id="tm-restore-pill" class="tm-restore-pill hidden" type="button" title="Show Test Control Deck (Shift+T)">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+    <span>Show Test Deck</span>
+  </button>
+
+  <!-- Shared Sheet Backdrops, Mobile Slot Action Sheet, Account Modal, Reveal & Sticky Save Bar -->
+  <div id="tm-sheet-backdrop" class="f-sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="tm-slot-sheet-backdrop" class="f-sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="tm-scorecard-backdrop" class="f-sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="tm-slot-action-sheet" class="f-slot-sheet hidden" role="dialog" aria-modal="true" aria-label="Slot actions"></div>
+  <div id="tm-account-modal" class="f-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Manager Profile and Leagues"></div>
+  <div id="tm-reveal-modal" class="f-reveal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Simulated Matchday Reveal"></div>
+  <div id="tm-save-bar" class="f-savebar hidden" role="region" aria-label="Simulated unsaved changes"></div>
+
+  <!-- Exact Transparent Scoring & Safeguards Reference Modal (matches fantasy.html) -->
+  <div id="tm-rules-modal" class="f-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Scoring and Rules">
+    <div class="f-modal-card f-modal-wide">
+      <div class="f-modal-head">
+        <div>
+          <div class="f-eyebrow mono">BUZERNAT FANTASY · v4.0</div>
+          <h2 class="f-modal-title">Transparent Scoring &amp; Rules</h2>
+        </div>
+        <button id="btn-tm-close-rules" class="f-mini-btn" type="button">Close</button>
+      </div>
+      <div class="f-rules-grid">
+        <div class="f-rule-block">
+          <h3>5-Debater Squad (100.0M Cap)</h3>
+          <p>Draft <strong>1 Captain (2×)</strong> + <strong>2 Starters</strong> + <strong>2 Ordered Auto-Subs</strong> from active non-legacy debaters with at least 2 prior tournaments. Only <strong>non-WSDC-starred</strong> debaters can wear the Captain armband. If a starter plays fewer than 2 rounds, your 1st available sub steps in automatically — and if your Captain misses the event, the 2× armband passes to the first eligible active starter/sub-in.</p>
+        </div>
+        <div class="f-rule-block">
+          <h3>Transfers &amp; Weekend Lock</h3>
+          <p>Lineups lock server-side at the tournament deadline. Reordering your 5 debaters (Captain / Starters / Bench) is always free. You get <strong>1 Free Transfer</strong> per split; extra swaps cost <strong>−8 pts</strong>.</p>
+        </div>
+        <div class="f-rule-block">
+          <h3>Per-Starter Scoring Breakdown</h3>
+          <p><strong>Pure 3-Stat Scoring:</strong> <strong>Attendance:</strong> +2 (≥ 2 rounds) · <strong>Speaker Delta vs. That Tournament's Average (Z-Score):</strong> measured strictly relative to <em>that specific tournament's average speaker score</em> (σ above tournament mean): &lt;0σ: 0 · 0–0.49σ: +1 · 0.5–0.99σ: +2 · 1.0–1.49σ: +3 · 1.5–1.99σ: +5 · 2.0–2.49σ: +7 · ≥2.5σ: +9 · <strong>Wins:</strong> +1 KP/WSDC (exact +1.5 1st / +0.75 2nd in BP).</p>
+        </div>
+        <div class="f-rule-block">
+          <h3>Split Finales</h3>
+          <p><strong>Winter Tryouts</strong> (date announced dynamically): +20 National Team / +10 EuroSDC Backup / +5 Attendee (Captain 2× applies). <strong>Summer EuroSDC</strong> scores 1.5× weight; <strong>WSDC</strong> scores 2.0× weight.</p>
+        </div>
+        <div class="f-rule-block">
+          <h3>Pick'ems &amp; Free Transfers</h3>
+          <p>Pick'ems give <strong>0 direct Fantasy points</strong>. Whoever finishes #1 in your friend league's Pick'ems wins <strong>+1 Free Transfer</strong> banked on their account for the split (plus bragging rights on the Pick'em leaderboard). Numeric tiebreakers break ties; unanimous identical ballots in 3+ player leagues void the bonus transfer.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./fantasy/test_mode.js?v=6"></script>
+</body>
+</html>

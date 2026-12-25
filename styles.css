@@ -1,4 +1,4 @@
-/* Kartičky — Classic Dark Mode × Swiss Broadcast Telemetry */
+/* Buzernat — Classic Dark Mode × Swiss Broadcast Telemetry */
 
 :root {
   /* Matte charcoal surfaces (no pure #000000) */
@@ -33,6 +33,10 @@
 
 *, *::before, *::after {
   box-sizing: border-box;
+}
+
+html {
+  scrollbar-gutter: stable;
 }
 
 html, body {
@@ -512,18 +516,185 @@ body.reveal-staging.reveal-chrome-in .site-footer {
 
 /* Header & 2px flat segmented Czech logo rule */
 .site-header {
-  background: var(--bg);
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--hairline-strong);
   position: sticky;
   top: 0;
   z-index: 20;
 }
 
+/* Pixel-locked shared topbar inner container across BOTH Analytics & Fantasy */
+.bz-topbar-inner {
+  width: 100%;
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 0 20px;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 480px) {
+  .bz-topbar-inner {
+    padding: 8px 14px;
+  }
+}
+
 .header-inner {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 16px;
-  height: 44px;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 52px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+/* Inline Blank Pin-Yourself Hero Above Analytics Leaderboard */
+.pin-empty-hero {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+  padding: 26px 24px;
+  min-height: 196px;
+}
+
+@media (max-width: 640px) {
+  .pin-empty-hero {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+    gap: 16px;
+  }
+}
+
+.pin-empty-crest {
+  position: relative;
+  width: 120px;
+  height: 134px;
+  display: grid;
+  place-items: center;
+}
+
+.pin-empty-crest-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.pin-empty-q {
+  position: absolute;
+  font-family: var(--font-crest);
+  font-size: 36px;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.pin-empty-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.pin-empty-title {
+  margin: 0;
+  font-family: var(--font-crest);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.pin-empty-sub {
+  margin: 0 0 4px;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.pin-inline-search {
+  max-width: 460px;
+}
+
+.pin-inline-search .search-input {
+  background: var(--bg);
+}
+
+/* Unified Buzernat Brand + Analytics | Fantasy Switcher (shared across Analytics & Fantasy) */
+.bz-mode-group {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.bz-brand-wordmark {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  line-height: 1;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font-family: var(--font-crest);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.bz-brand-wordmark:hover {
+  color: var(--brand-lime);
+}
+
+.bz-mode-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--bg);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-control);
+}
+
+.bz-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 11px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.bz-mode-btn:hover {
+  color: var(--text);
+  background: var(--bg-elevated);
+}
+
+.bz-mode-btn.is-active.mode-analytics {
+  background: var(--brand-blue);
+  color: var(--text-on-accent);
+  font-weight: 700;
+}
+
+.bz-mode-btn.is-active.mode-fantasy {
+  background: var(--brand-lime);
+  color: var(--text-on-accent);
+  font-weight: 700;
 }
 
 .header-actions {
@@ -1771,7 +1942,9 @@ input:focus-visible {
 .ib-pill-bronze { border-color: rgba(217, 119, 66, 0.45); color: #e2a278; }
 
 .star-pill-gold { border-color: rgba(250, 204, 21, 0.5); color: #f3d778; }
+.star-pill-gold-outline { border-color: rgba(250, 204, 21, 0.65); border-style: dashed; color: #facc15; }
 .star-pill-silver { border-color: rgba(203, 213, 225, 0.42); color: var(--text); }
+.star-pill-silver-outline { border-color: rgba(203, 213, 225, 0.58); border-style: dashed; color: #dbe4f0; }
 
 /* Open hairline 3-column career KPI strip */
 .career-kpis {
@@ -4165,4 +4338,147 @@ input:focus-visible {
     grid-template-columns: minmax(0, 1fr) 50px 30px;
     gap: 6px;
   }
+}
+
+
+/* ---- v4.0 Two-Tile Root Portal Launcher (Strictly Matte, Zero Glow) ---- */
+
+.portal-launcher {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 20px;
+  background: var(--bg);
+}
+
+.portal-shell {
+  width: 100%;
+  max-width: 820px;
+  background: var(--bg-panel);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-outer);
+  overflow: hidden;
+}
+
+.portal-header {
+  padding: 28px 28px 18px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.portal-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.portal-title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.portal-subtitle {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.portal-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 24px 28px 28px;
+}
+
+@media (max-width: 640px) {
+  .portal-tiles {
+    grid-template-columns: 1fr;
+    padding: 18px;
+  }
+  .portal-header {
+    padding: 20px 18px 14px;
+  }
+}
+
+.portal-tile {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 10px;
+  padding: 24px 22px;
+  background: var(--bg);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-control);
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.portal-tile:hover {
+  background: var(--bg-elevated);
+}
+
+.portal-tile-analytics:hover {
+  border-color: var(--brand-blue);
+}
+
+.portal-tile-fantasy:hover {
+  border-color: var(--brand-lime);
+}
+
+.portal-tile-kicker {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.portal-tile-analytics .portal-tile-kicker {
+  color: var(--brand-blue);
+}
+
+.portal-tile-fantasy .portal-tile-kicker {
+  color: var(--brand-lime);
+}
+
+.portal-tile-heading {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+
+.portal-tile-desc {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  flex: 1;
+}
+
+.portal-tile-cta {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.gate-cancel-row {
+  margin-top: 14px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.header-fantasy-link {
+  color: var(--brand-lime);
+  text-decoration: none;
+}
+
+.header-fantasy-link:hover {
+  text-decoration: underline;
 }

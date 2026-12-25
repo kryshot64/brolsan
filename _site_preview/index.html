@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Buzernat</title>
+  <meta name="description" content="Parliamentary debate ratings, cross-format KP/WSDC/BP/Reply records, and topic profiles." />
+  <link rel="icon" href="./ico.ico?v=3" type="image/x-icon" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Inter:wght@600&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=16" />
+</head>
+<body class="gate-locked">
+  <!-- Two-Tile Root Portal Launcher (ANALYTICS | FANTASY) -->
+  <section id="portal-launcher" class="portal-launcher" aria-label="Choose Buzernat mode">
+    <div class="portal-shell">
+      <div class="brand-rule portal-brand-rule" aria-hidden="true">
+        <span class="brand-rule-seg seg-lime"></span>
+        <span class="brand-rule-seg seg-orange"></span>
+        <span class="brand-rule-seg seg-blue"></span>
+      </div>
+      <div class="portal-header">
+        <div class="portal-eyebrow mono">buzernat.cz · v4.0</div>
+        <h1 class="portal-title">Buzernat</h1>
+        <p class="portal-subtitle">Czech parliamentary debate ratings &amp; friends-league fantasy</p>
+      </div>
+      <div class="portal-tiles">
+        <button type="button" id="portal-analytics-btn" class="portal-tile portal-tile-analytics">
+          <span class="portal-tile-kicker mono">01 · SCOUTING</span>
+          <span class="portal-tile-heading">ANALYTICS</span>
+          <span class="portal-tile-desc">KP, WSDC &amp; BP ratings, topic profiles, career trajectory, and head-to-head compare.</span>
+          <span class="portal-tile-cta mono">Open Analytics &rarr;</span>
+        </button>
+        <a href="./fantasy.html" id="portal-fantasy-link" class="portal-tile portal-tile-fantasy">
+          <span class="portal-tile-kicker mono">02 · FRIENDS LEAGUE</span>
+          <span class="portal-tile-heading">FANTASY</span>
+          <span class="portal-tile-desc">Draft 5 debaters under 100.0M, submit tournament Pick'ems for Prize Tokens, and track transparent receipts.</span>
+          <span class="portal-tile-cta mono">Sign in &amp; Play &rarr;</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Optional Pin-Your-Card Overlay & Pack Reveal Stage -->
+  <section id="onboarding-gate" class="onboarding-gate hidden" aria-label="Pin your debater card">
+    <div id="gate-prompt" class="gate-prompt-card">
+      <div class="brand-rule gate-brand-rule" aria-hidden="true">
+        <span class="brand-rule-seg seg-lime"></span>
+        <span class="brand-rule-seg seg-orange"></span>
+        <span class="brand-rule-seg seg-blue"></span>
+      </div>
+      <div class="gate-prompt-body">
+        <h1 class="gate-title">Pin your card</h1>
+        <p class="gate-subtitle">Optional: search your name to pin your crest above the leaderboard</p>
+        <div class="search-box gate-search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            type="search"
+            id="gate-search-input"
+            class="search-input"
+            placeholder="Type your name..."
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="Enter your name"
+          />
+          <button type="button" id="gate-search-clear" class="search-clear hidden" aria-label="Clear name">&times;</button>
+        </div>
+        <div id="gate-hint" class="gate-hint hidden">Keep typing your surname...</div>
+        <div id="gate-results-list" class="gate-results-list hidden" role="listbox" aria-label="Matching debaters"></div>
+        <div class="gate-cancel-row">
+          <button type="button" id="gate-cancel-btn" class="btn-ghost">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Full-viewport 3D Pack Reveal Overlay -->
+  <div id="pack-reveal-overlay" class="pack-reveal-overlay hidden" aria-hidden="true">
+    <div id="pack-reveal-mover" class="pack-reveal-mover">
+      <div id="pack-reveal-card" class="pack-reveal-card">
+        <div id="pack-reveal-crest-mount"></div>
+        <div class="pack-shine-sweep" aria-hidden="true"></div>
+        <div class="pack-twinkles" aria-hidden="true">
+          <svg class="pack-twinkle t1" viewBox="0 0 24 24"><path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4Z"/></svg>
+          <svg class="pack-twinkle t2" viewBox="0 0 24 24"><path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4Z"/></svg>
+          <svg class="pack-twinkle t3" viewBox="0 0 24 24"><path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4Z"/></svg>
+          <svg class="pack-twinkle t4" viewBox="0 0 24 24"><path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4Z"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <header class="site-header">
+    <div class="brand-rule" aria-hidden="true">
+      <span class="brand-rule-seg seg-lime"></span>
+      <span class="brand-rule-seg seg-orange"></span>
+      <span class="brand-rule-seg seg-blue"></span>
+    </div>
+    <div class="bz-topbar-inner">
+      <div class="bz-mode-group">
+        <button type="button" class="bz-brand-wordmark" id="open-portal-btn">Buzernat</button>
+        <nav class="bz-mode-switcher" aria-label="Switch mode">
+          <span class="bz-mode-btn is-active mode-analytics" aria-current="page">Analytics</span>
+          <a class="bz-mode-btn" href="./fantasy.html">Fantasy</a>
+        </nav>
+      </div>
+      <nav class="header-actions" aria-label="Site actions">
+        <button type="button" class="btn-link" id="open-missing-tab-btn">Missing a tab?</button>
+        <span class="header-sep" aria-hidden="true">&middot;</span>
+        <button type="button" class="btn-link" id="open-methodology-btn">How ratings work</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Search & Format Filters -->
+    <section class="search-panel" aria-label="Search debaters">
+      <div class="search-box">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input
+          type="search"
+          id="search-input"
+          class="search-input"
+          placeholder="Search by name (e.g. Krystof Olsa, Julie Domanská)"
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="Search debaters by name"
+        />
+        <button type="button" id="search-clear" class="search-clear hidden" aria-label="Clear search">&times;</button>
+      </div>
+
+      <div class="filter-bar" role="group" aria-label="Filter by debate format">
+        <button type="button" class="filter-pill active" data-format="ALL">All <span class="pill-count tabular" data-count="ALL"></span></button>
+        <button type="button" class="filter-pill" data-format="KP">KP <span class="pill-count tabular" data-count="KP"></span></button>
+        <button type="button" class="filter-pill" data-format="WSDC">WSDC <span class="pill-count tabular" data-count="WSDC"></span></button>
+        <button type="button" class="filter-pill" data-format="BP">BP <span class="pill-count tabular" data-count="BP"></span></button>
+      </div>
+    </section>
+
+    <!-- Status / Error Banner -->
+    <div id="status-banner" class="status-banner hidden" role="status"></div>
+
+    <!-- Discovery View (Initial / Empty Search) -->
+    <section id="discovery-view" class="view-section">
+      <!-- Read-only Badge/Border/Star Showcase (enabled via ?demo=showcase) -->
+      <div id="showcase-mount" class="showcase-section hidden"></div>
+
+      <!-- Revealed Personal Debater Hero (replaces Featured) -->
+      <div id="personal-hero" class="personal-hero hidden"></div>
+
+      <div id="leaderboard-section" class="leaderboard-section">
+        <div class="section-header leaderboard-header">
+          <div class="leaderboard-title-group">
+            <h2 class="section-title-sm" id="leaderboard-title">Top rated</h2>
+            <span id="dataset-updated" class="dataset-updated tabular hidden"></span>
+          </div>
+          <button
+            type="button"
+            id="show-legacy-btn"
+            class="legacy-dot-toggle"
+            aria-pressed="false"
+            title="Include debaters without KP or WSDC debates in the past year"
+          >
+            <span class="legacy-dot" aria-hidden="true"></span>
+            <span>Show legacy debaters</span>
+          </button>
+        </div>
+        <div id="leaderboard-list" class="results-list"></div>
+        <div id="leaderboard-footer" class="leaderboard-footer hidden">
+          <button type="button" id="leaderboard-more-btn" class="btn-secondary leaderboard-more-btn hidden">Show more</button>
+          <div id="leaderboard-status" class="leaderboard-status tabular"></div>
+          <div id="leaderboard-sentinel" class="leaderboard-sentinel" aria-hidden="true"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Search Results View -->
+    <section id="search-results-view" class="view-section hidden" aria-live="polite">
+      <div class="section-header">
+        <h2 class="section-title-sm" id="search-results-heading">Search results</h2>
+      </div>
+      <div id="search-results-list" class="results-list"></div>
+    </section>
+
+    <!-- Individual Debater Scouting Profile View -->
+    <section id="profile-view" class="view-section hidden" aria-live="polite">
+      <div class="profile-topbar">
+        <button type="button" id="back-btn" class="btn-ghost">
+          <span aria-hidden="true">&larr;</span>
+          <span>Back</span>
+        </button>
+        <div class="profile-topbar-actions">
+          <button type="button" id="compare-profile-btn" class="btn-secondary">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <polyline points="17 1 21 5 17 9"></polyline>
+              <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+              <polyline points="7 23 3 19 7 15"></polyline>
+              <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+            </svg>
+            <span>Compare</span>
+          </button>
+          <button type="button" id="download-card-btn" class="btn-primary">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>Download card</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="profile-mount"></div>
+    </section>
+
+    <!-- Head-to-Head Compare View -->
+    <section id="compare-view" class="view-section hidden" aria-live="polite">
+      <div class="profile-topbar">
+        <button type="button" id="compare-back-btn" class="btn-ghost">
+          <span aria-hidden="true">&larr;</span>
+          <span>Back</span>
+        </button>
+        <div class="profile-topbar-actions">
+          <button type="button" id="compare-swap-btn" class="btn-secondary hidden">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <polyline points="17 1 21 5 17 9"></polyline>
+              <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+              <polyline points="7 23 3 19 7 15"></polyline>
+              <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+            </svg>
+            <span>Swap A &harr; B</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="compare-mount"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span class="footer-brand">Buzernat</span>
+      <div class="footer-links">
+        <button type="button" class="footer-link-btn" id="footer-missing-tab-btn">Missing a tab?</button>
+        <span class="footer-sep" aria-hidden="true">&middot;</span>
+        <button type="button" class="footer-link-btn" id="footer-methodology-btn">How ratings work</button>
+        <span class="footer-sep" aria-hidden="true">&middot;</span>
+        <a id="removal-link" class="footer-link" href="#">Request Profile Removal</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Methodology Modal -->
+  <div id="methodology-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="methodology-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="methodology-title" class="modal-title">How ratings work</h2>
+        <button type="button" class="modal-close" data-close-modal="methodology-modal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body methodology-copy">
+        <div class="method-block">
+          <h3>Pure speaker-point FIFA ratings</h3>
+          <p>
+            Karl Popper (<strong>KP</strong>) and British Parliamentary (<strong>BP</strong>) run on 50–100, while World Schools (<strong>WS</strong>) uses 60–80 for substantive speeches and 30–40 for Reply speeches (<strong>RP</strong>). Raw points are never averaged across formats; each speaker's tournament average is standardized against that tournament's mean and standard deviation. Both <code>overall_rating</code> and per-format ratings (<code>KP</code>, <code>WS</code>, <code>BP</code>, <code>RP</code>) remain <strong>100% pure speaker-point z-scores</strong> — win/loss, team results, and motion balance never alter FIFA ratings.
+          </p>
+        </div>
+        <div class="method-block">
+          <h3>Rating scale, versatility, stars &amp; GOAT mechanic</h3>
+          <p>
+            Tournament z-scores are speech-weighted with per-format exponential recency weighting (<code>0.60</code> per year relative to a speaker's latest active year in that format, floored at <code>0.15</code>) and shrunk toward <code>0.0</code> (<code>&Sigma;(w&middot;z) / (&Sigma;w + 5)</code>), then mapped via <code>round(74 + 13 &middot; z)</code> with a floor at <code>40</code> and <strong>no 99 cap</strong> so exceptional debaters can break <code>100</code>. <strong>WSDC</strong> (<code>5&times;</code> weight, <code>+1.10&sigma;</code> field prestige) and <strong>EuroSDC</strong> (<code>3&times;</code> weight, <code>+0.65&sigma;</code> prestige) count far higher than domestic rounds. Competing across <code>2</code> formats adds up to <code>+2.5</code> and all <code>3</code> formats adds up to <code>+5.5</code> (ramping smoothly to 10 speeches per additional format); championship stars add <code>+3</code> per WSDC star (or <code>+1.5</code> for EuroSDC). Inactive debaters without a WSDC gold star regress progressively each inactive year (up to <code>&minus;16</code>), while <strong>WSDC gold-starred debaters never fade (GOAT mechanic)</strong>. Unspoken formats or replies are excluded and shown as <code>??</code>. Border splits show primary speaking role (continuous: 1st, halves: 2nd, thirds: 3rd), colored by lifetime Czech IB: None / black (<code>&lt; 25</code>), Bronze (<code>25–49.99</code>), Silver (<code>50–99.99</code>), Gold (<code>100–249.99</code>), Ruby (<code>250–499.99</code>: 1 ring, <code>500–999.99</code>: 2 rings, <code>&ge; 1000</code>: 3 rings).
+          </p>
+        </div>
+        <div class="method-block">
+          <h3>Within-tournament topic deltas (Speaks &Delta;, Win/Bal &Delta;, Combined &Delta;)</h3>
+          <p>
+            Each round is standardized across the full field of that round (<code>round_z</code>, falling back to tournament <code>speech_z</code> when a round has fewer than <code>6</code> scored speeches). Same-round WSDC substantive and reply speeches collapse into one standardized observation (<code>1.0</code> substantive, <code>0.5</code> reply). <strong>Speaks &Delta;</strong> measures round-relative outspeaking against the speaker's own tournament mean (eliminating cross-format Simpson's paradox). <strong>Win/Bal &Delta;</strong> centers the debater's motion-balance-adjusted win surprise against their tournament mean and scales to &sigma;-units (<code>0.50</code> for KP/WSDC, <code>0.373</code> for BP). <strong>Combined &Delta;</strong> blends both at <code>0.65 &middot; Speaks &Delta; + 0.35 &middot; Win/Bal &Delta;</code> (falling back to <code>1.0 &middot; Speaks &Delta;</code> when side or result is missing). Primary topics weight at <code>1.0</code> and secondary at <code>0.5</code> across a 14-topic taxonomy (<em>Other</em> excluded from suits), with Empirical Bayes shrinkage (<code>w / (w + 3)</code>), requiring <code>n &ge; 3</code> debates, effective weight <code>&ge; 2.0</code>, and <code>|adjusted &Delta;| &gt; 0.06</code> for Strongest / Lowest Delta suits (entries with <code>n &lt; 5</code> carry a <strong>Low sample</strong> flag).
+          </p>
+        </div>
+        <div class="method-block">
+          <h3>Topic &amp; Result consistency</h3>
+          <p>
+            Two separate <code>40–99</code> scouting scores shown on full profiles and Head-to-Head comparisons (they <strong>never</strong> alter FIFA shield ratings). <strong>Topic consistency</strong> measures how evenly a debater performs across different topics using Empirical-Bayes-shrunk weighted dispersion of qualifying non-<em>Other</em> topic deltas (requires <code>&ge; 3</code> qualifying topics): versatile all-rounders score high, while sharp topic specialists score lower. <strong>Result consistency</strong> computes a per-tournament speaker-point consistency score across rounds within each tournament (on standardized <code>round_z</code> so KP/WSDC/BP scales stay comparable and long-term skill growth never counts as inconsistency), then aggregates across tournaments with exponential recency weighting (<code>0.60</code>/yr, floor <code>0.15</code>) and Empirical Bayes shrinkage so earlier novice years do not penalize experienced debaters.
+          </p>
+        </div>
+        <div class="method-block">
+          <h3>Motion-balance adjustments</h3>
+          <p>
+            Expected side and seat win rates are computed globally across all recorded rooms for each motion using <strong>leave-one-room-out (LOO)</strong> totals so a debater's own room never contaminates the baseline (falling back to <code>50%</code> when fewer than <code>6</code> other rooms exist). For <strong>KP &amp; WSDC</strong> (<code>df = 1</code>), balance uses &chi;&sup2; with an <strong>exact two-sided binomial p-value</strong> for <code>N &le; 30</code> (asymptotic for <code>N &gt; 30</code>), confidence-shrunk at <code>3.841</code>. For <strong>BP</strong> (<code>df = 3</code>), balance uses the exact <strong>Friedman Q</strong> statistic on raw room points (<code>3, 2, 1, 0</code>) with a &chi;&sup2;<sub>3</sub> p-value, confidence-shrunk at <code>7.815</code>.
+          </p>
+        </div>
+        <div class="method-block">
+          <h3>Weekly movement &amp; Teammates / Rivals</h3>
+          <p>
+            Leaderboard rank movement badges (<code>&blacktriangle;N</code>, <code>&blacktriangledown;N</code>, <code>NEW</code>) are anchored to <strong>Wednesday 00:00 Europe/Prague</strong> and accumulate any mid-week tab updates through Tuesday night, tracked independently for each Active/Legacy and format filter view. <strong>Teammates &amp; Rivals</strong> deduplicate co-debated or opposed rounds by room (requiring <code>n &ge; 3</code>, top 5 each); <code>z_lift</code> measures each speaker's own format-adjusted speaking delta relative to their average in that same format (so international WSDC/BP rounds are never distorted by domestic KP averages) and is suppressed as <strong>Low sample</strong> below <code>n = 5</code>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Missing a Tab Modal -->
+  <div id="missing-tab-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="missing-tab-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="missing-tab-title" class="modal-title">Missing a tab?</h2>
+        <button type="button" class="modal-close" data-close-modal="missing-tab-modal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="missing-tab-intro">
+          Spotted a public WSDC or BP Tabbycat speaker tab with Czech debaters that isn't included yet? Share the link below and we'll queue it for the next update.
+        </p>
+        <div class="missing-tab-form">
+          <label class="form-field">
+            <span class="form-label">Tabbycat URL</span>
+            <input
+              type="url"
+              id="missing-tab-url"
+              class="form-input"
+              placeholder="https://tournament.calicotab.com/..."
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </label>
+          <div class="form-row-2">
+            <label class="form-field">
+              <span class="form-label">Format</span>
+              <select id="missing-tab-format" class="form-input form-select">
+                <option value="Auto / Unknown">Auto / Unknown</option>
+                <option value="WSDC">WSDC</option>
+                <option value="BP">BP</option>
+                <option value="KP">KP</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span class="form-label">Year / notes (optional)</span>
+              <input
+                type="text"
+                id="missing-tab-notes"
+                class="form-input"
+                placeholder="e.g. 2026, Czech team, EuroSDC..."
+                autocomplete="off"
+              />
+            </label>
+          </div>
+        </div>
+        <div class="missing-tab-actions">
+          <span id="missing-tab-copy-status" class="missing-tab-copy-status" role="status" aria-live="polite"></span>
+          <button type="button" id="missing-tab-copy-btn" class="btn-secondary">Copy submission details</button>
+          <a id="missing-tab-mailto-btn" class="btn-primary" href="#">Send via email</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Download Card Modal -->
+  <div id="download-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="download-modal-title">
+    <div class="modal-dialog modal-dialog-card">
+      <div class="modal-header">
+        <h2 id="download-modal-title" class="modal-title">Download card</h2>
+        <button type="button" class="modal-close" data-close-modal="download-modal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <!-- Step 1: Photo Prompt -->
+        <div id="card-step-photo" class="card-step">
+          <p class="card-step-intro">
+            Optional portrait for <strong id="card-modal-debater-name"></strong>, or render without a photo using the monogram crest.
+          </p>
+
+          <label for="card-photo-input" id="photo-dropzone" class="photo-dropzone">
+            <input type="file" id="card-photo-input" accept="image/*" class="sr-only" />
+            <div id="photo-dropzone-empty" class="dropzone-content">
+              <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <polyline points="21 15 16 10 5 21"></polyline>
+              </svg>
+              <span class="dropzone-title">Select photo or drop file</span>
+              <span class="dropzone-hint">PNG, JPG, or WebP · processed locally</span>
+            </div>
+            <div id="photo-preview-wrap" class="photo-preview-wrap hidden">
+              <img id="photo-preview-img" alt="Uploaded portrait preview" />
+              <span class="photo-preview-note" id="photo-filename">Photo selected</span>
+            </div>
+          </label>
+
+          <div id="photo-adjust-controls" class="photo-adjust hidden">
+            <label class="adjust-row">
+              <span>Zoom</span>
+              <input type="range" id="photo-zoom" min="1" max="2.2" step="0.05" value="1.05" />
+            </label>
+            <label class="adjust-row">
+              <span>Vertical offset</span>
+              <input type="range" id="photo-offset-y" min="-0.35" max="0.35" step="0.02" value="-0.04" />
+            </label>
+          </div>
+
+          <div class="card-step-actions">
+            <button type="button" id="use-no-photo-btn" class="btn-secondary">No photo</button>
+            <button type="button" id="reveal-with-photo-btn" class="btn-primary" disabled>Render with photo</button>
+          </div>
+        </div>
+
+        <!-- Step 2: Reveal & PNG Download -->
+        <div id="card-step-reveal" class="card-step hidden">
+          <div class="reveal-stage" id="reveal-stage">
+            <div class="reveal-card-wrap" id="reveal-card-wrap">
+              <canvas id="fifa-card-canvas" width="856" height="1240" aria-label="Rendered debater crest"></canvas>
+            </div>
+          </div>
+
+          <div class="reveal-actions">
+            <button type="button" id="change-photo-btn" class="btn-ghost">Change photo</button>
+            <button type="button" id="replay-reveal-btn" class="btn-secondary">Replay</button>
+            <button type="button" id="save-png-btn" class="btn-primary">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>Download PNG</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./card_canvas.js?v=14" defer></script>
+  <script src="./app.js?v=14" defer></script>
+</body>
+</html>

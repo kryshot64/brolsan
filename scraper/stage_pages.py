@@ -19,8 +19,14 @@ REQUIRED_FILES: Tuple[str, ...] = (
     "CNAME",
 )
 
-OPTIONAL_FILES: Tuple[str, ...] = ("ico.ico",)
-OPTIONAL_DIRS: Tuple[str, ...] = ("assets",)
+OPTIONAL_FILES: Tuple[str, ...] = ("ico.ico", "fantasy.html", "manifest.webmanifest")
+OPTIONAL_DIRS: Tuple[str, ...] = ("assets", "fantasy")
+
+EXCLUDED_FILES: Tuple[str, ...] = (
+    "fantasy/test_mode.js",
+    "fantasy/test_mode.css",
+    "fantasy/net_test.js",
+)
 
 FORBIDDEN_TOP_LEVEL: Tuple[str, ...] = (
     "scraper",
@@ -29,6 +35,7 @@ FORBIDDEN_TOP_LEVEL: Tuple[str, ...] = (
     ".env",
     "GEMINI.md",
     "requirements.txt",
+    "firestore.rules",
 )
 
 
@@ -62,6 +69,10 @@ def stage_pages(root_dir: Path = Path("."), output_dir: Path = Path("_site")) ->
         if src_dir.is_dir():
             dst_dir = out / rel_dir
             shutil.copytree(src_dir, dst_dir)
+            for excl in EXCLUDED_FILES:
+                excl_path = out / excl
+                if excl_path.exists():
+                    excl_path.unlink()
             for p in sorted(dst_dir.rglob("*")):
                 if p.is_file():
                     staged.append(p.relative_to(out).as_posix())

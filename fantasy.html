@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0C0F14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Buzernat" />
+  <title>Buzernat Fantasy</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./ico.ico?v=3" type="image/x-icon" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=17" />
+  <link rel="stylesheet" href="./fantasy/fantasy.css?v=4" />
+</head>
+<body class="f-body">
+  <header class="f-topbar">
+    <div class="brand-rule" aria-hidden="true">
+      <span class="brand-rule-seg seg-lime"></span>
+      <span class="brand-rule-seg seg-orange"></span>
+      <span class="brand-rule-seg seg-blue"></span>
+    </div>
+    <div class="bz-topbar-inner">
+      <div class="bz-mode-group">
+        <a class="bz-brand-wordmark" href="./index.html">Buzernat</a>
+        <nav class="bz-mode-switcher" aria-label="Switch mode">
+          <a class="bz-mode-btn" href="./index.html#analytics">Analytics</a>
+          <span class="bz-mode-btn is-active mode-fantasy" aria-current="page">Fantasy</span>
+        </nav>
+      </div>
+      <div class="f-top-actions">
+        <button id="btn-sfx-toggle" class="f-icon-btn" type="button" title="Toggle tactile sound effects (muted by default)" aria-label="Toggle sound effects" aria-pressed="false"></button>
+        <button id="btn-open-rules" class="f-mini-btn" type="button">Rules</button>
+        <button id="btn-open-account" class="f-account-pill hidden" type="button">
+          <span id="user-badge-name">Manager</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="f-shell">
+    <div id="fantasy-toast" class="f-toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Sign-In Gate -->
+    <section id="auth-gate" class="f-auth-stage"></section>
+
+    <!-- Guided First-Time Onboarding -->
+    <section id="onboarding-view" class="hidden"></section>
+
+    <!-- Authenticated Fantasy Hub -->
+    <section id="fantasy-hub" class="f-hub hidden">
+      <!-- Loud Current Tournament Proclamation Banner + Friend League Selector -->
+      <div id="tournament-hero-mount"></div>
+
+      <!-- Primary Navigation Tabs (Top on desktop, fixed thumb-zone Bottom Nav on mobile) -->
+      <nav class="f-tabs" aria-label="Fantasy sections">
+        <button type="button" class="f-tab-btn is-active" data-tab-btn="roster">
+          <svg class="f-tab-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 5v6c0 5.25 3.4 9.9 8 11 4.6-1.1 8-5.75 8-11V5l-8-3Z"/></svg>
+          <span class="f-tab-lbl">Squad</span>
+          <span id="tab-badge-roster" class="f-tab-pill mono">0/5</span>
+        </button>
+        <button type="button" class="f-tab-btn" data-tab-btn="pickems">
+          <svg class="f-tab-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          <span class="f-tab-lbl">Pick'ems</span>
+          <span id="tab-badge-pickems" class="f-tab-pill mono hidden"></span>
+        </button>
+        <button type="button" class="f-tab-btn" data-tab-btn="league">
+          <svg class="f-tab-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+          <span class="f-tab-lbl">League</span>
+          <span id="tab-badge-league" class="f-tab-pill mono hidden"></span>
+        </button>
+      </nav>
+
+      <!-- TAB 1: My Squad (5-Socket Pitch + Non-Blocking Side-by-Side Market Dock) -->
+      <div data-tab-panel="roster" class="f-squad-workspace">
+        <div id="pitch-mount" class="f-pitch-col"></div>
+        <aside id="market-mount" class="f-market-col" aria-label="Debater Market"></aside>
+      </div>
+
+      <!-- TAB 2: Tournament Pick'ems (+1 Free Transfer Reward) -->
+      <div data-tab-panel="pickems" class="hidden">
+        <div id="pickems-mount"></div>
+      </div>
+
+      <!-- TAB 3: Two-Column Master-Detail League Standings & Matchday Scorecards -->
+      <div data-tab-panel="league" class="hidden">
+        <div id="league-mount"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Sheet Backdrops (Market, Slot Action Sheet & League Scorecard) -->
+  <div id="market-sheet-backdrop" class="f-sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="slot-sheet-backdrop" class="f-sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="scorecard-sheet-backdrop" class="f-sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="slot-action-sheet" class="f-slot-sheet hidden" role="dialog" aria-modal="true" aria-label="Slot actions"></div>
+
+  <!-- Sleek Persistent Sticky Save Bar (spans Roster & Pick'ems) -->
+  <div id="sticky-save-bar" class="f-savebar hidden" role="region" aria-label="Unsaved changes"></div>
+
+  <!-- Manager Profile & Friend Leagues Modal -->
+  <div id="account-modal" class="f-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Manager Profile and Leagues"></div>
+
+  <!-- Matchday Reveal Ceremony Overlay (1x per newly scored event, skippable) -->
+  <div id="matchday-reveal-modal" class="f-reveal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Matchday Reveal"></div>
+
+  <!-- Transparent Scoring & Safeguards Reference Modal -->
+  <div id="rules-modal" class="f-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Scoring and Rules">
+    <div class="f-modal-card f-modal-wide">
+      <div class="f-modal-head">
+        <div>
+          <div class="f-eyebrow mono">BUZERNAT FANTASY · v4.0</div>
+          <h2 class="f-modal-title">Transparent Scoring &amp; Rules</h2>
+        </div>
+        <button id="btn-close-rules" class="f-mini-btn" type="button">Close</button>
+      </div>
+      <div class="f-rules-grid">
+        <div class="f-rule-block">
+          <h3>5-Debater Squad (100.0M Cap)</h3>
+          <p>Draft <strong>1 Captain (2×)</strong> + <strong>2 Starters</strong> + <strong>2 Ordered Auto-Subs</strong> from active non-legacy debaters with at least 2 prior tournaments. Only <strong>non-WSDC-starred</strong> debaters can wear the Captain armband. If a starter plays fewer than 2 rounds, your 1st available sub steps in automatically — and if your Captain misses the event, the 2× armband passes to the first eligible active starter/sub-in.</p>
+        </div>
+        <div class="f-rule-block">
+          <h3>Transfers &amp; Weekend Lock</h3>
+          <p>Lineups lock server-side at the tournament deadline. Reordering your 5 debaters (Captain / Starters / Bench) is always free. You get <strong>1 Free Transfer</strong> per split; extra swaps cost <strong>−8 pts</strong>.</p>
+        </div>
+        <div class="f-rule-block">
+          <h3>Per-Starter Scoring Breakdown</h3>
+          <p><strong>Pure 3-Stat Scoring:</strong> <strong>Attendance:</strong> +2 (≥ 2 rounds) · <strong>Speaker Delta vs. That Tournament's Average (Z-Score):</strong> measured strictly relative to <em>that specific tournament's average speaker score</em> (σ above tournament mean): &lt;0σ: 0 · 0–0.49σ: +1 · 0.5–0.99σ: +2 · 1.0–1.49σ: +3 · 1.5–1.99σ: +5 · 2.0–2.49σ: +7 · ≥2.5σ: +9 · <strong>Wins:</strong> +1 KP/WSDC (exact +1.5 1st / +0.75 2nd in BP).</p>
+        </div>
+        <div class="f-rule-block">
+          <h3>Split Finales</h3>
+          <p><strong>Winter Tryouts</strong> (date announced dynamically): +20 National Team / +10 EuroSDC Backup / +5 Attendee (Captain 2× applies). <strong>Summer EuroSDC</strong> scores 1.5× weight; <strong>WSDC</strong> scores 2.0× weight.</p>
+        </div>
+        <div class="f-rule-block">
+          <h3>Pick'ems &amp; Free Transfers</h3>
+          <p>Pick'ems give <strong>0 direct Fantasy points</strong>. Whoever finishes #1 in your friend league's Pick'ems wins <strong>+1 Free Transfer</strong> banked on their account for the split (plus bragging rights on the Pick'em leaderboard). Numeric tiebreakers break ties; unanimous identical ballots in 3+ player leagues void the bonus transfer.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./fantasy/app.js?v=5"></script>
+</body>
+</html>

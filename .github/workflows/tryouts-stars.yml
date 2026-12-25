@@ -1,0 +1,257 @@
+name: "Tryouts: Apply Blank Stars & Evaluate Fantasy"
+
+on:
+  workflow_dispatch:
+    inputs:
+      wsdc_year:
+        description: 'Target WSDC year for National Team blank gold stars (e.g. 2027)'
+        type: string
+        required: true
+      eurosdc_year:
+        description: 'Target EuroSDC year for blank silver stars (blank = same as wsdc_year)'
+        type: string
+        required: false
+        default: ''
+      nt_selected:
+        description: 'National Team (WSDC) selected — comma-separated names or slugs (+20 Fantasy pts & blank gold star)'
+        type: string
+        required: false
+        default: ''
+      eurosdc_selected:
+        description: 'EuroSDC selected / backups — comma-separated names or slugs (+10 Fantasy pts & blank silver star)'
+        type: string
+        required: false
+        default: ''
+      attendees:
+        description: 'Other Tryouts participants — comma-separated names or slugs (+5 Fantasy pts)'
+        type: string
+        required: false
+        default: ''
+      fantasy_event_id:
+        description: "Fantasy Tryouts event_id to evaluate (e.g. 'winter_tryouts', 'latest', or 'none' to skip Fantasy)"
+        type: string
+        required: false
+        default: 'winter_tryouts'
+      pickem_answers:
+        description: 'Optional Tryouts Pick-em answers as q1=Answer A | q2=Yes'
+        type: string
+        required: false
+        default: ''
+      sync_fantasy:
+        description: 'Compile & sync Tryouts scores to Fantasy Firestore'
+        type: boolean
+        required: false
+        default: true
+      dry_run:
+        description: 'Dry run (validate names/slugs & preview without committing, syncing, or deploying)'
+        type: boolean
+        required: false
+        default: true
+
+jobs:
+  apply_tryouts:
+    name: Apply Tryouts Blank Stars & Fantasy Evaluation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: data-and-fantasy
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    outputs:
+      data_changed: ${{ steps.commit_step.outputs.data_changed }}
+      commit_sha: ${{ steps.commit_step.outputs.commit_sha }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+          cache-dependency-path: |
+            requirements.txt
+            scraper/requirements-fantasy.txt
+
+      - name: Install dependencies
+        run: >-
+          python -m pip install --upgrade pip &&
+          pip install -r requirements.txt -r scraper/requirements-fantasy.txt
+
+      - name: Run unit tests before mutation
+        run: pytest scraper/tests -q
+
+      - name: Apply Tryouts blank stars & Fantasy evaluation
+        env:
+          IN_WSDC_YEAR: ${{ inputs.wsdc_year }}
+          IN_EUROSDC_YEAR: ${{ inputs.eurosdc_year }}
+          IN_NT: ${{ inputs.nt_selected }}
+          IN_EURO: ${{ inputs.eurosdc_selected }}
+          IN_ATT: ${{ inputs.attendees }}
+          IN_EVENT_ID: ${{ inputs.fantasy_event_id }}
+          IN_PICKEMS: ${{ inputs.pickem_answers }}
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          ARGS=(
+            --wsdc-year "${IN_WSDC_YEAR}"
+            --nt-selected "${IN_NT}"
+            --eurosdc-selected "${IN_EURO}"
+            --attendees "${IN_ATT}"
+            --fantasy-event-id "${IN_EVENT_ID}"
+            --pickem-answers "${IN_PICKEMS}"
+            --summary-json /tmp/tryouts_summary.json
+          )
+          if [ -n "${IN_EUROSDC_YEAR}" ]; then
+            ARGS+=(--eurosdc-year "${IN_EUROSDC_YEAR}")
+          fi
+          if [ "${IN_DRY_RUN}" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          python -m scraper.tryouts "${ARGS[@]}"
+
+      - name: Verify CNAME untouched & re-run tests
+        run: |
+          set -euo pipefail
+          git diff --exit-code -- CNAME
+          pytest scraper/tests -q
+
+      - name: Commit & push updated sources, debaters & fantasy season
+        id: commit_step
+        env:
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+          IN_WSDC_YEAR: ${{ inputs.wsdc_year }}
+        run: |
+          set -euo pipefail
+          if [ "${IN_DRY_RUN}" = "true" ]; then
+            echo "data_changed=false" >> "$GITHUB_OUTPUT"
+            echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git add scraper/sources.json data/debaters.json scraper/fantasy_season.json
+          STAGED=$(git diff --staged --name-only)
+          if [ -z "$STAGED" ]; then
+            echo "data_changed=false" >> "$GITHUB_OUTPUT"
+            echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          while IFS= read -r path; do
+            case "$path" in
+              scraper/sources.json|data/debaters.json|scraper/fantasy_season.json) ;;
+              *)
+                echo "::error::Refusing to commit unexpected staged file: $path"
+                exit 1
+                ;;
+            esac
+          done <<< "$STAGED"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(tryouts): apply ${IN_WSDC_YEAR} blank stars & evaluate Tryouts"
+          git push
+          echo "data_changed=true" >> "$GITHUB_OUTPUT"
+          echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Sync & compile Tryouts scores to Fantasy Firestore
+        if: inputs.sync_fantasy == true && inputs.fantasy_event_id != 'none'
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT_JSON:-}" ]; then
+            echo "::warning::FIREBASE_SERVICE_ACCOUNT_JSON secret is missing; skipping Fantasy Firestore sync."
+            exit 0
+          fi
+          ARGS=(--summary-json /tmp/fantasy_sync_summary.json)
+          if [ "${IN_DRY_RUN}" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          python -m scraper.fantasy_sync "${ARGS[@]}"
+
+      - name: Write job summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          p = Path("/tmp/tryouts_summary.json")
+          lines = ["## Tryouts Blank Stars & Fantasy Evaluation Summary", ""]
+          if p.is_file():
+              res = json.loads(p.read_text(encoding="utf-8"))
+              lines.append(f"- **Dry run:** `{res.get('dry_run')}`")
+              lines.append(f"- **WSDC target year:** `{res.get('wsdc_year')}` · **EuroSDC target year:** `{res.get('eurosdc_year')}`")
+              nt = res.get("nt_selected") or []
+              eu = res.get("eurosdc_selected") or []
+              att = res.get("attendees") or []
+              if nt:
+                  lines.append(f"- **National Team (WSDC, +20 pts, ☆ gold outline):** {', '.join(x['display_name'] for x in nt)}")
+              if eu:
+                  lines.append(f"- **EuroSDC Selected (+10 pts, ☆ silver outline if new):** {', '.join(x['display_name'] for x in eu)}")
+              if att:
+                  lines.append(f"- **Tryouts Attendees (+5 pts):** {', '.join(x['display_name'] for x in att)}")
+              stars = res.get("stars") or {}
+              suppressed = stars.get("silver_suppressed") or []
+              if suppressed:
+                  lines.append("")
+                  lines.append("### Silver Blank Star Rule Notes")
+                  for s in suppressed:
+                      lines.append(f"- **{s['display_name']}**: no blank silver star ({s['reason']})")
+              fan = res.get("fantasy")
+              if fan:
+                  lines.append("")
+                  lines.append(f"### Fantasy Integration (`{fan.get('event_id')}`)")
+                  lines.append(f"- Counts: `{fan.get('counts')}` (lock auto-set: `{fan.get('lock_auto_set')}`)")
+          else:
+              lines.append("- Summary file not generated (check step logs above).")
+
+          gh = os.environ.get("GITHUB_STEP_SUMMARY")
+          if gh:
+              with open(gh, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(lines) + "\n")
+          else:
+              print("\n".join(lines))
+          PY
+
+  build_and_upload_pages:
+    name: Stage & upload Pages artifact
+    needs: apply_tryouts
+    if: inputs.dry_run != true && needs.apply_tryouts.outputs.data_changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout updated commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.apply_tryouts.outputs.commit_sha || 'main' }}
+
+      - name: Stage public static site files
+        run: python3 scraper/stage_pages.py --output _site
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy_pages:
+    name: Deploy to GitHub Pages
+    needs: build_and_upload_pages
+    runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages-deploy
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

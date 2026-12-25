@@ -1,0 +1,158 @@
+name: "Fantasy: Set Pick'ems (Form)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      event_id:
+        description: "Target event_id (or 'latest' for the next upcoming event)"
+        type: string
+        required: true
+        default: latest
+      q1_prompt:
+        description: 'Question 1 prompt (leave blank to keep existing Q1)'
+        type: string
+        required: false
+        default: ''
+      q1_options:
+        description: 'Question 1 options, pipe-separated (e.g. Petr Kosička | Kryštof Olša | Field)'
+        type: string
+        required: false
+        default: ''
+      q2_prompt:
+        description: 'Question 2 prompt (optional)'
+        type: string
+        required: false
+        default: ''
+      q2_options:
+        description: 'Question 2 options, pipe-separated (e.g. Yes | No)'
+        type: string
+        required: false
+        default: ''
+      q3_prompt:
+        description: 'Question 3 prompt (optional)'
+        type: string
+        required: false
+        default: ''
+      q3_options:
+        description: 'Question 3 options, pipe-separated (e.g. Yes | No)'
+        type: string
+        required: false
+        default: ''
+      dry_run:
+        description: 'Dry run (uncheck to commit & publish live to Firestore)'
+        type: boolean
+        required: false
+        default: true
+
+jobs:
+  set_pickems:
+    name: Post Tournament Pick'ems
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: data-and-fantasy
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+          cache-dependency-path: |
+            requirements.txt
+            scraper/requirements-fantasy.txt
+
+      - name: Install dependencies
+        run: >-
+          python -m pip install --upgrade pip &&
+          pip install -r requirements.txt -r scraper/requirements-fantasy.txt
+
+      - name: Update Pick'ems in scraper/fantasy_season.json
+        env:
+          IN_EVENT_ID: ${{ inputs.event_id }}
+          IN_Q1_P: ${{ inputs.q1_prompt }}
+          IN_Q1_O: ${{ inputs.q1_options }}
+          IN_Q2_P: ${{ inputs.q2_prompt }}
+          IN_Q2_O: ${{ inputs.q2_options }}
+          IN_Q3_P: ${{ inputs.q3_prompt }}
+          IN_Q3_O: ${{ inputs.q3_options }}
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from scraper.fantasy_admin import apply_admin_action
+
+          pickems = []
+          for idx in (1, 2, 3):
+              prompt = os.environ.get(f"IN_Q{idx}_P", "").strip()
+              opts_raw = os.environ.get(f"IN_Q{idx}_O", "").strip()
+              if not prompt:
+                  continue
+              sep = "|" if "|" in opts_raw else ","
+              opts = [o.strip() for o in opts_raw.split(sep) if o.strip()]
+              pickems.append({"id": f"q{idx}", "prompt": prompt, "options": opts})
+
+          payload = {
+              "event_id": os.environ["IN_EVENT_ID"].strip() or "latest",
+              "pickems": pickems,
+              "merge": len(pickems) < 3,
+          }
+          dry = os.environ.get("IN_DRY_RUN", "true") == "true"
+          summary = apply_admin_action("set-pickems", payload, dry_run=dry)
+          Path("/tmp/pickems_summary.json").write_text(
+              json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(summary, indent=2, ensure_ascii=False))
+          PY
+
+      - name: Verify CNAME & run Fantasy tests
+        run: |
+          set -euo pipefail
+          git diff --exit-code -- CNAME
+          pytest scraper/tests/test_fantasy_mechanics.py scraper/tests/test_fantasy_admin_sync.py -q
+
+      - name: Commit updated fantasy_season.json
+        env:
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ "${IN_DRY_RUN}" = "true" ]; then
+            echo "Dry run: skipping commit."
+            exit 0
+          fi
+          git add scraper/fantasy_season.json
+          STAGED=$(git diff --staged --name-only)
+          if [ -z "$STAGED" ]; then
+            exit 0
+          fi
+          if [ "$STAGED" != "scraper/fantasy_season.json" ]; then
+            echo "::error::Unexpected staged files: $STAGED"
+            exit 1
+          fi
+          EV_ID=$(python -c "import json; print(json.load(open('/tmp/pickems_summary.json'))['event_id'])")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(fantasy): set pickems for ${EV_ID}"
+          git push
+
+      - name: Sync event to Firestore
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT_JSON:-}" ]; then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT_JSON secret is missing."
+            exit 1
+          fi
+          ARGS=(--sync-events-only)
+          if [ "${IN_DRY_RUN}" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          python -m scraper.fantasy_sync "${ARGS[@]}"

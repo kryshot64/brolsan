@@ -556,7 +556,7 @@ def test_github_workflows_parse_cleanly_and_enforce_phase_c_invariants():
 
     weekly_conc = weekly["jobs"]["update_data"]["concurrency"]
     assert weekly_conc == {
-        "group": "update-data",
+        "group": "data-and-fantasy",
         "cancel-in-progress": False,
         "queue": "max",
     }
@@ -577,7 +577,7 @@ def test_github_workflows_parse_cleanly_and_enforce_phase_c_invariants():
 
     add_conc = add_wf["jobs"]["add_tab_and_update"]["concurrency"]
     assert add_conc == {
-        "group": "update-data",
+        "group": "data-and-fantasy",
         "cancel-in-progress": False,
         "queue": "max",
     }
