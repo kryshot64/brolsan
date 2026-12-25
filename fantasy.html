@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kartičky Fantasy — Netcode Console</title>
+  <link rel="icon" href="ico.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="fantasy/fantasy.css" />
+</head>
+<body>
+  <main class="net-shell">
+    <header class="net-header">
+      <h1 class="net-title">Kartičky Fantasy · Netcode Console</h1>
+      <a class="net-back-link" href="index.html">&larr; Back to Kartičky</a>
+    </header>
+
+    <div id="config-status" class="net-banner" data-tone="neutral">Initializing Firebase Web SDK…</div>
+
+    <section class="net-grid">
+      <!-- Auth -->
+      <article class="net-panel">
+        <h2>1. Google Auth</h2>
+        <div class="net-kv"><span>Status</span><strong id="auth-state">Signed out</strong></div>
+        <div class="net-kv"><span>Google Name</span><strong id="auth-name">—</strong></div>
+        <div class="net-row">
+          <button id="btn-signin" class="net-btn net-btn-primary" type="button">Sign in with Google</button>
+          <button id="btn-signout" class="net-btn" type="button" disabled>Sign out</button>
+        </div>
+      </article>
+
+      <!-- Manager Profile -->
+      <article class="net-panel">
+        <h2>2. Manager Profile (managers/{uid})</h2>
+        <form id="form-profile" class="net-field">
+          <label class="net-field">
+            <span>Public Display Name (email is never stored)</span>
+            <input id="input-display-name" class="net-input" type="text" maxlength="60" required data-requires-auth disabled />
+          </label>
+          <label class="net-field">
+            <span>Linked Debater ID (optional)</span>
+            <input id="input-debater-id" class="net-input" type="text" maxlength="100" placeholder="e.g. krystof-olsa" data-requires-auth disabled />
+          </label>
+          <div class="net-row">
+            <button class="net-btn" type="submit" data-requires-auth disabled>Save Profile</button>
+          </div>
+        </form>
+      </article>
+
+      <!-- Friend Leagues -->
+      <article class="net-panel">
+        <h2>3. Friend Leagues (leagues/{code})</h2>
+        <form id="form-create-league" class="net-row">
+          <input id="input-league-name" class="net-input" type="text" maxlength="60" placeholder="New league name" required data-requires-auth disabled />
+          <button class="net-btn" type="submit" data-requires-auth disabled>Create</button>
+        </form>
+        <div class="net-row">
+          <input id="input-invite-code" class="net-input" type="text" maxlength="6" placeholder="6-char code" data-requires-auth disabled />
+          <button id="btn-join-league" class="net-btn" type="button" data-requires-auth disabled>Join</button>
+          <button id="btn-leave-league" class="net-btn" type="button" data-requires-auth disabled>Leave</button>
+        </div>
+        <div id="leagues-list" class="net-list">Sign in to list leagues/*</div>
+      </article>
+
+      <!-- Events & Compiled Read -->
+      <article class="net-panel">
+        <h2>4. Events &amp; Compiled Read</h2>
+        <div class="net-row">
+          <button id="btn-refresh-events" class="net-btn" type="button" data-requires-auth disabled>Refresh events/*</button>
+        </div>
+        <div id="events-list" class="net-list">Sign in to read events/*</div>
+        <div class="net-row">
+          <input id="input-split-id" class="net-input" type="text" placeholder="splitId (e.g. pilot)" data-requires-auth disabled />
+          <button id="btn-read-compiled" class="net-btn" type="button" data-requires-auth disabled>Read compiled/{id}</button>
+        </div>
+        <pre id="compiled-preview" class="net-pre">—</pre>
+      </article>
+
+      <!-- Entry Lock Gate Test -->
+      <article class="net-panel net-panel-full">
+        <h2>5. Entry Lock-Gate Test (entries/{eventId}_{uid})</h2>
+        <div class="net-row">
+          <input id="input-entry-event" class="net-input" type="text" placeholder="event_id" data-requires-auth disabled />
+          <button id="btn-entry-write" class="net-btn" type="button" data-requires-auth disabled>Write Payload</button>
+          <button id="btn-entry-read" class="net-btn" type="button" data-requires-auth disabled>Read</button>
+          <button id="btn-entry-delete" class="net-btn" type="button" data-requires-auth disabled>Delete</button>
+        </div>
+        <textarea id="input-entry-payload" class="net-textarea" data-requires-auth disabled>{"ping": true}</textarea>
+      </article>
+
+      <!-- Telemetry Log -->
+      <article class="net-panel net-panel-full">
+        <h2>Netcode Telemetry Log</h2>
+        <div id="net-log" class="net-log"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="fantasy/net_test.js"></script>
+</body>
+</html>

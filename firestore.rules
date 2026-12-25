@@ -1,0 +1,67 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Event schedule & metadata — Python Admin SDK writes only
+    match /events/{eventId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // Compiled split output — Python Admin SDK writes only
+    match /compiled/{splitId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // Public manager profile (never store Google email here)
+    match /managers/{uid} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn()
+        && request.auth.uid == uid
+        && !('email' in request.resource.data);
+      allow delete: if false;
+    }
+
+    // Per-event opaque payload submissions (locked by server time)
+    match /entries/{entryId} {
+      allow get: if isSignedIn()
+        && (
+          (resource == null && entryId.matches('.+_' + request.auth.uid))
+          || (resource != null && resource.data.uid == request.auth.uid)
+        );
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create, update: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid
+        && entryId == request.resource.data.event_id + '_' + request.auth.uid
+        && (resource == null || resource.data.uid == request.auth.uid)
+        && exists(/databases/$(database)/documents/events/$(request.resource.data.event_id))
+        && request.time < get(/databases/$(database)/documents/events/$(request.resource.data.event_id)).data.lock_at;
+      allow delete: if false;
+    }
+
+    // Private friend lobbies (6-char invite code)
+    match /leagues/{inviteCode} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.commissioner_uid == request.auth.uid
+        && request.auth.uid in request.resource.data.member_uids;
+      allow update: if isSignedIn()
+        && (
+          resource.data.commissioner_uid == request.auth.uid
+          || (
+            // Allow any signed-in friend with the invite code to add ONLY themselves
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['member_uids'])
+            && request.resource.data.member_uids.hasAll(resource.data.member_uids)
+            && request.resource.data.member_uids.size() == resource.data.member_uids.size() + 1
+            && request.auth.uid in request.resource.data.member_uids
+          )
+        );
+      allow delete: if false;
+    }
+  }
+}

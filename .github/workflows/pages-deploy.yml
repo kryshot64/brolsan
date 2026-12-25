@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - 'index.html'
+      - 'fantasy.html'
+      - 'fantasy/**'
       - 'styles.css'
       - 'app.js'
       - 'card_canvas.js'

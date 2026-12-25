@@ -19,8 +19,8 @@ REQUIRED_FILES: Tuple[str, ...] = (
     "CNAME",
 )
 
-OPTIONAL_FILES: Tuple[str, ...] = ("ico.ico",)
-OPTIONAL_DIRS: Tuple[str, ...] = ("assets",)
+OPTIONAL_FILES: Tuple[str, ...] = ("ico.ico", "fantasy.html")
+OPTIONAL_DIRS: Tuple[str, ...] = ("assets", "fantasy")
 
 FORBIDDEN_TOP_LEVEL: Tuple[str, ...] = (
     "scraper",
@@ -29,6 +29,7 @@ FORBIDDEN_TOP_LEVEL: Tuple[str, ...] = (
     ".env",
     "GEMINI.md",
     "requirements.txt",
+    "firestore.rules",
 )
 
 
