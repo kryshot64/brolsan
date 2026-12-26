@@ -565,7 +565,7 @@ def test_github_workflows_parse_cleanly_and_enforce_phase_c_invariants():
     assert "data/debaters.json|data/motion_tags.json|data/speeches.json|scraper/archive_snapshot.json.gz" in weekly_text
     assert weekly["jobs"]["deploy_pages"]["concurrency"]["group"] == "github-pages-deploy"
 
-    # 2. add-tab.yml: workflow_dispatch inputs, shared update-data concurrency with queue: max, dry_run default true, 5-file allowlist
+    # 2. add-tab.yml: workflow_dispatch inputs, shared update-data concurrency with queue: max, dry_run default false, 5-file allowlist
     inputs = add_wf["on"]["workflow_dispatch"]["inputs"]
     assert inputs["tab_url"]["required"] is True
     assert inputs["format"]["options"] == ["auto", "WSDC", "BP"]
@@ -573,7 +573,7 @@ def test_github_workflows_parse_cleanly_and_enforce_phase_c_invariants():
     assert "custom_name" in inputs
     assert "year" in inputs
     assert inputs["dry_run"]["type"] == "boolean"
-    assert inputs["dry_run"]["default"] is True
+    assert inputs["dry_run"]["default"] is False
 
     add_conc = add_wf["jobs"]["add_tab_and_update"]["concurrency"]
     assert add_conc == {

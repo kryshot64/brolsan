@@ -46,7 +46,7 @@ on:
         description: 'Dry run (validate names/slugs & preview without committing, syncing, or deploying)'
         type: boolean
         required: false
-        default: true
+        default: false
 
 jobs:
   apply_tryouts:

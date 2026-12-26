@@ -59,10 +59,10 @@ on:
         required: false
         default: ''
       dry_run:
-        description: 'Dry run (uncheck to commit & publish live to Firestore)'
+        description: 'Dry run (check to preview without committing or publishing to Firestore)'
         type: boolean
         required: false
-        default: true
+        default: false
 
 jobs:
   schedule_event:
@@ -122,7 +122,7 @@ jobs:
           if os.environ.get("IN_EVENT_ID", "").strip():
               payload["event_id"] = os.environ["IN_EVENT_ID"].strip()
 
-          dry = os.environ.get("IN_DRY_RUN", "true") == "true"
+          dry = os.environ.get("IN_DRY_RUN", "false") == "true"
           summary = apply_admin_action("add-event", payload, dry_run=dry)
           Path("/tmp/schedule_summary.json").write_text(
               json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"

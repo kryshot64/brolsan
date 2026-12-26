@@ -11,7 +11,7 @@ on:
         description: 'Dry run (scrape, test, validate & print summary without committing or deploying)'
         type: boolean
         required: false
-        default: true
+        default: false
       allow_shrink:
         description: 'Allow >10% debater/IB drop or star decrease (e.g. after bulk opt-out)'
         type: boolean

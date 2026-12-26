@@ -44,7 +44,7 @@ on:
         description: 'Dry run (probe, validate & print summary without committing or deploying)'
         type: boolean
         required: false
-        default: true
+        default: false
 
 jobs:
   add_tab_and_update:

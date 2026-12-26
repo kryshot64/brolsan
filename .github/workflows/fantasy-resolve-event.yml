@@ -33,10 +33,10 @@ on:
           - winter
           - summer
       dry_run:
-        description: 'Dry run (uncheck to commit & publish live scores to Firestore)'
+        description: 'Dry run (check to preview without committing or publishing to Firestore)'
         type: boolean
         required: false
-        default: true
+        default: false
 
 jobs:
   resolve_event:
@@ -81,7 +81,7 @@ jobs:
           from scraper.fantasy_admin import apply_admin_action
 
           ev_id = os.environ["IN_EVENT_ID"].strip() or "latest"
-          dry = os.environ.get("IN_DRY_RUN", "true") == "true"
+          dry = os.environ.get("IN_DRY_RUN", "false") == "true"
           actions_done = []
 
           t_name = os.environ.get("IN_TOURN_NAME", "").strip()
@@ -145,7 +145,7 @@ jobs:
           resolved, auto_matched, _ = resolve_event_tournament_matches(
               season_cfg, speeches_data, selected_splits=selected
           )
-          dry = os.environ.get("IN_DRY_RUN", "true") == "true"
+          dry = os.environ.get("IN_DRY_RUN", "false") == "true"
           if not dry and auto_matched:
               tmp = season_path.with_suffix(".json.tmp")
               tmp.write_text(json.dumps(resolved, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

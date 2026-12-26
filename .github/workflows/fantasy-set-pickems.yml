@@ -44,10 +44,10 @@ on:
         required: false
         default: ''
       dry_run:
-        description: 'Dry run (uncheck to commit & publish live to Firestore)'
+        description: 'Dry run (check to preview without committing or publishing to Firestore)'
         type: boolean
         required: false
-        default: true
+        default: false
 
 jobs:
   set_pickems:
@@ -115,7 +115,7 @@ jobs:
           elif tb_prompt:
               payload["pickem_tiebreaker"] = {"id": "tb", "prompt": tb_prompt}
 
-          dry = os.environ.get("IN_DRY_RUN", "true") == "true"
+          dry = os.environ.get("IN_DRY_RUN", "false") == "true"
           summary = apply_admin_action("set-pickems", payload, dry_run=dry)
           Path("/tmp/pickems_summary.json").write_text(
               json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"

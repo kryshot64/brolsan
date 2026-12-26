@@ -383,6 +383,8 @@ def test_github_actions_fantasy_workflows_well_formed():
         parsed = _parse_workflow_yaml(wf_dir / wf_name)
         inps = (parsed.get("on") or {}).get("workflow_dispatch", {}).get("inputs") or {}
         assert len(inps) <= 10, f"{wf_name} exceeds GitHub Actions 10-input limit ({len(inps)})"
+        assert inps["dry_run"]["type"] == "boolean", f"{wf_name} missing boolean dry_run input"
+        assert inps["dry_run"]["default"] is False, f"{wf_name} dry_run should default to false"
 
     for wf in (sched_wf, pick_wf, res_wf, tryouts_wf):
         assert "FIREBASE_SERVICE_ACCOUNT_JSON" in wf
