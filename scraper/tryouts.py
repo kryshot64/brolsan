@@ -413,8 +413,9 @@ def apply_tryouts_selections(
             speaker_slugs=euro_slugs,
         )
 
-    # 2. Immediately recompute pending star counts on data/debaters.json
+    # 2. Immediately recompute pending star counts on data/debaters.json and bump generated_at for cache invalidation
     star_summary = sync_pending_stars_into_debaters(debaters_data, sources_data)
+    debaters_data["generated_at"] = utc_now().strftime("%Y-%m-%dT%H:%M:%SZ")
 
     # 3. Seamlessly integrate with Buzernat Fantasy Tryouts evaluation
     #    Only overwrite tiers that were explicitly provided (or CLEAR) so partial follow-up runs never wipe other tiers!

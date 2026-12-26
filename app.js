@@ -385,11 +385,11 @@
     state.motionDetailsError = null;
 
     state.motionDetailsPromise = Promise.all([
-      fetch(SITE_CONFIG.speechesUrl).then((resp) => {
+      fetch(SITE_CONFIG.speechesUrl, { cache: "no-cache" }).then((resp) => {
         if (!resp.ok) throw new Error(`HTTP ${resp.status} loading speeches`);
         return resp.json();
       }),
-      fetch(SITE_CONFIG.motionTagsUrl).then((resp) => {
+      fetch(SITE_CONFIG.motionTagsUrl, { cache: "no-cache" }).then((resp) => {
         if (!resp.ok) throw new Error(`HTTP ${resp.status} loading motion tags`);
         return resp.json();
       }),
@@ -5356,7 +5356,7 @@
   async function init() {
     bindEvents();
     try {
-      const resp = await fetch(SITE_CONFIG.dataUrl);
+      const resp = await fetch(SITE_CONFIG.dataUrl, { cache: "no-cache" });
       if (!resp.ok) {
         throw new Error(`HTTP ${resp.status} loading ${SITE_CONFIG.dataUrl}`);
       }

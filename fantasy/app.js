@@ -168,7 +168,7 @@ const PINNED_STORAGE_KEY = "karticky_pinned_debater_id";
 const PENDING_JOIN_KEY = "karticky_fantasy_pending_join";
 const SESSION_HINT_KEY = "bz_fantasy_session_hint";
 const BOOT_CACHE_KEY = "bz_fantasy_boot_cache_v1";
-const DATA_CACHE_NAME = "bz-fantasy-data-v1";
+const DATA_CACHE_NAME = "bz-fantasy-data-v2";
 const FANTASY_DEBATERS_URL = "./data/fantasy_debaters.json";
 const FULL_DEBATERS_URL = "./data/debaters.json";
 const BOOT_CACHE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
@@ -629,41 +629,60 @@ function applyDebatersPayload(data) {
   state.debatersById = new Map(state.debaters.map((d) => [d.id, d]));
 }
 
+async function purgeStaleDataCaches() {
+  if (typeof window === "undefined" || !("caches" in window)) return;
+  try {
+    const keys = await window.caches.keys();
+    await Promise.all(
+      keys
+        .filter((k) => k.startsWith("bz-fantasy-data-") && k !== DATA_CACHE_NAME)
+        .map((k) => window.caches.delete(k))
+    );
+  } catch (_err) {
+    // Ignore cache cleanup errors
+  }
+}
+
 async function fetchDebatersNetwork() {
-  let resp = await fetch(FANTASY_DEBATERS_URL);
+  let resp = await fetch(FANTASY_DEBATERS_URL, { cache: "no-cache" });
   let fromSlim = resp.ok;
   if (!resp.ok) {
-    resp = await fetch(FULL_DEBATERS_URL);
+    resp = await fetch(FULL_DEBATERS_URL, { cache: "no-cache" });
   }
   if (!resp.ok) throw new Error(`Could not load debater ratings (HTTP ${resp.status})`);
+  const rawText = await resp.text();
+  const parsed = JSON.parse(rawText);
   if (fromSlim && typeof window !== "undefined" && "caches" in window) {
     try {
       const cache = await window.caches.open(DATA_CACHE_NAME);
-      await cache.put(FANTASY_DEBATERS_URL, resp.clone());
+      await cache.put(
+        FANTASY_DEBATERS_URL,
+        new Response(rawText, { headers: { "Content-Type": "application/json; charset=utf-8" } })
+      );
     } catch (_err) {
       // Ignore cache write failures
     }
   }
-  return resp.json();
+  return { data: parsed, rawText };
 }
 
 async function loadDebatersDataset() {
+  purgeStaleDataCaches();
   // Stale-while-revalidate via Cache Storage for instant repeat visits (~5ms)
   if (typeof window !== "undefined" && "caches" in window) {
     try {
       const cache = await window.caches.open(DATA_CACHE_NAME);
       const cachedResp = await cache.match(FANTASY_DEBATERS_URL);
       if (cachedResp && cachedResp.ok) {
-        const cachedData = await cachedResp.json();
+        const cachedText = await cachedResp.text();
+        const cachedData = JSON.parse(cachedText);
         if (cachedData && Array.isArray(cachedData.debaters)) {
           applyDebatersPayload(cachedData);
-          // Revalidate silently in the background
+          // Revalidate via HTTP ETag in the background and re-render on ANY payload byte change
           fetchDebatersNetwork()
-            .then((freshData) => {
+            .then(({ data: freshData, rawText: freshText }) => {
               if (!freshData || !Array.isArray(freshData.debaters)) return;
-              if (freshData.generated_at && freshData.generated_at === state.debatersGeneratedAt) {
-                return;
-              }
+              if (freshText === cachedText) return;
               applyDebatersPayload(freshData);
               if (
                 state.liveLoaded &&
@@ -684,7 +703,7 @@ async function loadDebatersDataset() {
     }
   }
 
-  const data = await fetchDebatersNetwork();
+  const { data } = await fetchDebatersNetwork();
   applyDebatersPayload(data);
 }
 
