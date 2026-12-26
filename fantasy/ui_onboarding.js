@@ -448,6 +448,7 @@ export function renderLeagueProfileModal(
     onCreateLeague,
     onJoinLeague,
     onLeaveLeague,
+    onRedoTutorial,
     onSignOut,
   }
 ) {
@@ -602,14 +603,25 @@ export function renderLeagueProfileModal(
   profForm.appendChild(pDeb);
 
   const profActions = el("div", "f-modal-foot");
+  const footLeft = el("div", "f-modal-foot-left");
   if (canSignOut) {
     const signoutBtn = el("button", "f-btn f-btn-danger-ghost", "Sign out");
     signoutBtn.type = "button";
     signoutBtn.addEventListener("click", () => {
       if (onSignOut) onSignOut();
     });
-    profActions.appendChild(signoutBtn);
+    footLeft.appendChild(signoutBtn);
   }
+  if (onRedoTutorial) {
+    const redoBtn = el("button", "f-btn f-btn-secondary", "Redo Tutorial");
+    redoBtn.type = "button";
+    redoBtn.addEventListener("click", () => {
+      sfx.pick();
+      onRedoTutorial();
+    });
+    footLeft.appendChild(redoBtn);
+  }
+  profActions.appendChild(footLeft);
   const saveProfBtn = el("button", "f-btn f-btn-primary", "Save Profile");
   saveProfBtn.type = "submit";
   profActions.appendChild(saveProfBtn);

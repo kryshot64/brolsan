@@ -64,7 +64,7 @@ import {
   renderAuthGate,
   renderLeagueProfileModal,
   renderOnboardingFlow,
-} from "./ui_onboarding.js?v=11";
+} from "./ui_onboarding.js?v=12";
 import {
   renderCurrentTournamentBanner,
   renderMobileSlotActionSheet,
@@ -77,7 +77,7 @@ import {
   getSpotlightSteps,
   renderRulesCarouselModal,
   renderSpotlightTour,
-} from "./ui_tutorial.js?v=2";
+} from "./ui_tutorial.js?v=3";
 
 // Lazy-loaded non-initial UI modules (keeps initial JS critical path lean)
 let _shareCardModPromise = null;
@@ -139,6 +139,15 @@ function setLocalFlag(prefix, uid, suffix = "") {
   if (!uid) return;
   try {
     window.localStorage.setItem(`${prefix}${uid}${suffix}`, "1");
+  } catch (_err) {
+    // Ignore storage errors
+  }
+}
+
+function clearLocalFlag(prefix, uid, suffix = "") {
+  if (!uid) return;
+  try {
+    window.localStorage.removeItem(`${prefix}${uid}${suffix}`);
   } catch (_err) {
     // Ignore storage errors
   }
@@ -1542,6 +1551,39 @@ function renderTourOverlay() {
   });
 }
 
+function redoFullTutorial() {
+  if (!state.user) return;
+  const uid = state.user.uid;
+  clearLocalFlag(INITIAL_DRAFT_DONE_PREFIX, uid);
+  clearLocalFlag(TOUR_SEEN_PREFIX, uid, ":p1");
+  clearLocalFlag(TOUR_SEEN_PREFIX, uid, ":p2");
+
+  state.rulesModalOpen = false;
+  state.accountModalOpen = false;
+  state.hasCompletedInitialDraft = false;
+  state.activeTab = "roster";
+  state.targetSlot = null;
+  state.activeActionSlot = null;
+  state.marketSheetOpen = false;
+
+  // Reset local editable pitch so you can replay the full fresh draft -> save -> Phase 2 flow
+  // (Your existing saved Firestore squad stays untouched unless you hit SAVE.)
+  const ev = getSelectedEvent();
+  if (!ev || (!isEventLocked(ev) && !isEventEvaluated(ev.event_id))) {
+    state.starters = [null, null, null];
+    state.subs = [null, null];
+    state.captainId = null;
+    state.hasSavedSquadForEvent = false;
+    state.hasSavedEntryForEvent = false;
+    snapshotSavedState();
+  }
+
+  renderAll();
+  window.setTimeout(() => {
+    startSpotlightTour(isInitialDraftMode() ? 1 : 2);
+  }, 80);
+}
+
 function renderRulesModal() {
   renderRulesCarouselModal($("rules-modal"), {
     isOpen: Boolean(state.rulesModalOpen),
@@ -1555,13 +1597,7 @@ function renderRulesModal() {
       state.rulesModalOpen = false;
       renderRulesModal();
     },
-    onReplayTour: () => {
-      state.rulesModalOpen = false;
-      renderRulesModal();
-      const targetPhase = isInitialDraftMode() ? 1 : 2;
-      if (targetPhase === 1 && state.activeTab !== "roster") switchTab("roster");
-      window.setTimeout(() => startSpotlightTour(targetPhase), 80);
-    },
+    onReplayTour: () => redoFullTutorial(),
   });
 }
 
@@ -2384,6 +2420,7 @@ function renderSaveBarAndModals() {
         setToast(`Couldn't leave league: ${err.message}`, "error");
       }
     },
+    onRedoTutorial: () => redoFullTutorial(),
     onSignOut: async () => {
       state.accountModalOpen = false;
       clearBootCache();

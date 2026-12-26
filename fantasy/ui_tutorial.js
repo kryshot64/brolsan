@@ -307,7 +307,7 @@ export function renderRulesCarouselModal(
 
   const headRight = el("div", "f-tut-head-actions");
   if (canReplayTour && onReplayTour) {
-    const tourBtn = el("button", "f-mini-btn", "Replay Guide");
+    const tourBtn = el("button", "f-mini-btn", "Redo Tutorial");
     tourBtn.type = "button";
     tourBtn.addEventListener("click", () => {
       sfx.pick();

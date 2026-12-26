@@ -6932,6 +6932,13 @@ body:not(.f-pw-locked) .f-pw-gate {
   }
 }
 
+.f-modal-foot-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 /* ==========================================================================
    Reduced Motion Respect
    ========================================================================== */
