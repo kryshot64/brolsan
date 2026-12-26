@@ -34,6 +34,9 @@ export function priceFromOvr(overallRating) {
 }
 
 export function debaterTournamentCount(debater) {
+  if (debater && typeof debater.tournaments_count === "number" && Number.isFinite(debater.tournaments_count)) {
+    return debater.tournaments_count;
+  }
   if (Array.isArray(debater.recent_tournaments) && debater.recent_tournaments.length > 0) {
     return debater.recent_tournaments.length;
   }
@@ -63,6 +66,18 @@ export function isDraftEligible(debater, minTournaments = MIN_DRAFT_TOURNAMENTS)
  * Returns null if no scored tournaments are present.
  */
 export function computeRecentForm(debater, windowSize = 3) {
+  if (debater && Array.isArray(debater.recent_zs)) {
+    const zs = [];
+    for (const v of debater.recent_zs) {
+      if (typeof v === "number" && Number.isFinite(v)) {
+        zs.push(v);
+        if (zs.length >= windowSize) break;
+      }
+    }
+    if (zs.length === 0) return null;
+    const sum = zs.reduce((acc, v) => acc + v, 0);
+    return Math.round((sum / zs.length) * 1000) / 1000;
+  }
   const rec = (debater && Array.isArray(debater.recent_tournaments) && debater.recent_tournaments) || [];
   const zs = [];
   for (const t of rec) {
@@ -99,6 +114,9 @@ export function parseTournamentDateMs(dateStr, referenceYear) {
 }
 
 export function computeLastKpWsMs(debater, referenceYear) {
+  if (debater && typeof debater.last_kpws_ms === "number" && Number.isFinite(debater.last_kpws_ms)) {
+    return debater.last_kpws_ms;
+  }
   let best = 0;
   for (const t of (debater && debater.recent_tournaments) || []) {
     if (t.format !== "KP" && t.format !== "WSDC") continue;

@@ -366,8 +366,23 @@ def test_stage_pages_includes_fantasy_netcode_and_excludes_rules(tmp_path: Path)
         "fantasy/ui_market.js",
         "fantasy/ui_pickems.js",
         "fantasy/ui_league.js",
+        "data/fantasy_debaters.json",
         "CNAME",
     ):
         assert required in staged, f"Missing staged file: {required}"
     assert "firestore.rules" not in staged
     assert not (tmp_path / "_site" / "firestore.rules").exists()
+
+    # Verify slim fantasy_debaters.json size and exact count parity with debaters.json
+    full_bytes = (root / "data" / "debaters.json").read_bytes()
+    slim_bytes = (tmp_path / "_site" / "data" / "fantasy_debaters.json").read_bytes()
+    assert len(slim_bytes) < len(full_bytes) * 0.15, (
+        f"Expected slim fantasy_debaters.json < 15% of debaters.json, got {len(slim_bytes)} vs {len(full_bytes)}"
+    )
+    full_payload = json.loads(full_bytes.decode("utf-8"))
+    slim_payload = json.loads(slim_bytes.decode("utf-8"))
+    assert slim_payload.get("generated_at") == full_payload.get("generated_at")
+    assert len(slim_payload["debaters"]) == len(full_payload["debaters"])
+    # Ensure heavy Analytics-only fields are stripped
+    for heavy_key in ("recent_tournaments", "topic_stats", "synergies", "rivals", "stats", "positions_spoken"):
+        assert all(heavy_key not in row for row in slim_payload["debaters"])

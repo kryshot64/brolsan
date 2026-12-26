@@ -4805,6 +4805,172 @@
 }
 
 /* ==========================================================================
+   Instant First-Paint Boot Skeleton & Optimistic Hydrating State
+   ========================================================================== */
+
+@keyframes f-skel-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.85; }
+}
+
+.f-boot-skeleton[data-mode="hub"] .f-skel-auth {
+  display: none;
+}
+
+.f-boot-skeleton[data-mode="auth"] .f-skel-hub {
+  display: none;
+}
+
+.f-skel-auth {
+  display: flex;
+  justify-content: center;
+  padding: 40px 0 60px;
+}
+
+.f-skel-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-outer);
+}
+
+.f-skel-bar,
+.f-skel-box,
+.f-skel-pill,
+.f-skel-socket,
+.f-skel-mkt-row {
+  background: var(--bg-elevated);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-control);
+  animation: f-skel-pulse 1.35s ease-in-out infinite;
+}
+
+.f-skel-auth-card {
+  width: 100%;
+  max-width: 520px;
+  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.f-skel-eyebrow { width: 170px; height: 12px; }
+.f-skel-title { width: 72%; height: 28px; }
+.f-skel-sub { width: 56%; height: 14px; }
+
+.f-skel-pillars {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 8px 0;
+}
+
+.f-skel-pillar { height: 74px; }
+.f-skel-cta { width: 100%; max-width: 280px; height: 46px; }
+
+.f-skel-hub {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.f-skel-hero {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.f-skel-hero-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.f-skel-pill { width: 92px; height: 20px; border-radius: var(--radius-tag); }
+.f-skel-pill-wide { width: 150px; }
+.f-skel-hero-title { width: 42%; min-width: 180px; height: 28px; }
+
+.f-skel-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 140px));
+  gap: 8px;
+}
+
+.f-skel-tab { height: 38px; }
+
+.f-skel-pitch {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 460px;
+}
+
+.f-skel-pitch-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.f-skel-w40 { width: 40%; height: 18px; }
+.f-skel-w25 { width: 25%; height: 18px; }
+
+.f-skel-row-center {
+  display: flex;
+  justify-content: center;
+}
+
+.f-skel-row-pair {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+}
+
+.f-skel-bench {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+}
+
+.f-skel-socket {
+  width: 118px;
+  height: 136px;
+  border-radius: 14px 14px 54px 54px;
+}
+
+.f-skel-socket-sm {
+  width: 96px;
+  height: 108px;
+  border-radius: 12px 12px 44px 44px;
+}
+
+.f-skel-market {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.f-skel-search { height: 36px; margin-bottom: 4px; }
+.f-skel-mkt-row { height: 54px; }
+
+@media (max-width: 1039px) {
+  .f-skel-market { display: none; }
+  .f-skel-tabs { grid-template-columns: repeat(3, 1fr); }
+}
+
+.f-hub.is-hydrating {
+  pointer-events: none;
+  opacity: 0.92;
+  transition: opacity 0.16s ease;
+}
+
+/* ==========================================================================
    Reduced Motion Respect
    ========================================================================== */
 

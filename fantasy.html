@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css?v=17" />
-  <link rel="stylesheet" href="./fantasy/fantasy.css?v=4" />
+  <link rel="stylesheet" href="./fantasy/fantasy.css?v=5" />
 </head>
 <body class="f-body">
   <header class="f-topbar">
@@ -44,8 +44,91 @@
   <main class="f-shell">
     <div id="fantasy-toast" class="f-toast hidden" role="status" aria-live="polite"></div>
 
+    <!-- Instant First-Paint Boot Skeleton (0ms blank void while Auth + Firestore hydrate) -->
+    <section id="boot-skeleton" class="f-boot-skeleton" data-mode="auth" aria-busy="true" aria-label="Loading Buzernat Fantasy">
+      <!-- Auth Gate Skeleton (shown by default for signed-out / first-time visitors) -->
+      <div class="f-skel-auth">
+        <div class="f-skel-card f-skel-auth-card">
+          <div class="f-skel-bar f-skel-eyebrow"></div>
+          <div class="f-skel-bar f-skel-title"></div>
+          <div class="f-skel-bar f-skel-sub"></div>
+          <div class="f-skel-pillars">
+            <div class="f-skel-box f-skel-pillar"></div>
+            <div class="f-skel-box f-skel-pillar"></div>
+            <div class="f-skel-box f-skel-pillar"></div>
+          </div>
+          <div class="f-skel-box f-skel-cta"></div>
+        </div>
+      </div>
+
+      <!-- Hub Skeleton (shown immediately for returning signed-in managers) -->
+      <div class="f-skel-hub">
+        <div class="f-skel-card f-skel-hero">
+          <div class="f-skel-hero-top">
+            <div class="f-skel-pill"></div>
+            <div class="f-skel-pill f-skel-pill-wide"></div>
+          </div>
+          <div class="f-skel-bar f-skel-hero-title"></div>
+        </div>
+        <div class="f-skel-tabs">
+          <div class="f-skel-box f-skel-tab"></div>
+          <div class="f-skel-box f-skel-tab"></div>
+          <div class="f-skel-box f-skel-tab"></div>
+        </div>
+        <div class="f-squad-workspace">
+          <div class="f-skel-card f-skel-pitch">
+            <div class="f-skel-pitch-head">
+              <div class="f-skel-bar f-skel-w40"></div>
+              <div class="f-skel-bar f-skel-w25"></div>
+            </div>
+            <div class="f-skel-row-center">
+              <div class="f-skel-socket"></div>
+            </div>
+            <div class="f-skel-row-pair">
+              <div class="f-skel-socket"></div>
+              <div class="f-skel-socket"></div>
+            </div>
+            <div class="f-skel-bench">
+              <div class="f-skel-socket f-skel-socket-sm"></div>
+              <div class="f-skel-socket f-skel-socket-sm"></div>
+            </div>
+          </div>
+          <aside class="f-skel-card f-skel-market" aria-hidden="true">
+            <div class="f-skel-bar f-skel-w40"></div>
+            <div class="f-skel-box f-skel-search"></div>
+            <div class="f-skel-mkt-row"></div>
+            <div class="f-skel-mkt-row"></div>
+            <div class="f-skel-mkt-row"></div>
+            <div class="f-skel-mkt-row"></div>
+            <div class="f-skel-mkt-row"></div>
+            <div class="f-skel-mkt-row"></div>
+          </aside>
+        </div>
+      </div>
+    </section>
+    <script>
+      (function () {
+        try {
+          if (window.localStorage.getItem("bz_fantasy_session_hint") === "1") {
+            var sk = document.getElementById("boot-skeleton");
+            if (sk) sk.dataset.mode = "hub";
+            var raw = window.localStorage.getItem("bz_fantasy_boot_cache_v1");
+            if (raw) {
+              var c = JSON.parse(raw);
+              if (c && c.displayName) {
+                var nm = document.getElementById("user-badge-name");
+                var pill = document.getElementById("btn-open-account");
+                if (nm) nm.textContent = String(c.displayName);
+                if (pill) pill.classList.remove("hidden");
+              }
+            }
+          }
+        } catch (_e) {}
+      })();
+    </script>
+
     <!-- Sign-In Gate -->
-    <section id="auth-gate" class="f-auth-stage"></section>
+    <section id="auth-gate" class="f-auth-stage hidden"></section>
 
     <!-- Guided First-Time Onboarding -->
     <section id="onboarding-view" class="hidden"></section>
@@ -142,6 +225,6 @@
     </div>
   </div>
 
-  <script type="module" src="./fantasy/app.js?v=5"></script>
+  <script type="module" src="./fantasy/app.js?v=6"></script>
 </body>
 </html>
