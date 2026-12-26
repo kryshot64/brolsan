@@ -329,7 +329,12 @@ def apply_set_pickems(season: Dict[str, Any], payload: Mapping[str, Any]) -> Dic
     _, ev = _get_split_and_event(season, split_id, event_id, prefer_latest="upcoming")
 
     raw_qs = payload.get("pickems")
-    if not isinstance(raw_qs, list) or len(raw_qs) == 0:
+    has_tb_update = "pickem_tiebreaker" in payload
+    if raw_qs is None:
+        raw_qs = []
+    if not isinstance(raw_qs, list):
+        raise ValueError("set-pickems 'pickems' must be a list.")
+    if len(raw_qs) == 0 and not (payload.get("merge") and has_tb_update):
         raise ValueError("set-pickems requires a non-empty 'pickems' list.")
 
     seen_ids = set()
@@ -406,9 +411,10 @@ def apply_grade_pickems(season: Dict[str, Any], payload: Mapping[str, Any]) -> D
     event_id = str(payload.get("event_id") or "latest").strip()
     _, ev = _get_split_and_event(season, split_id, event_id, prefer_latest="locked")
 
-    answers = payload.get("answers")
-    if not isinstance(answers, Mapping) or not answers:
-        raise ValueError("grade-pickems requires a non-empty 'answers' map {question_id: correct_option}.")
+    answers = payload.get("answers") or {}
+    has_tb_val = "tiebreaker_value" in payload and payload["tiebreaker_value"] not in (None, "")
+    if not isinstance(answers, Mapping) or (not answers and not has_tb_val):
+        raise ValueError("grade-pickems requires a non-empty 'answers' map {question_id: correct_option} or 'tiebreaker_value'.")
 
     questions = ev.get("pickems") or []
     by_id = {str(q["id"]): q for q in questions if isinstance(q, Mapping) and q.get("id")}

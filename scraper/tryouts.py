@@ -444,10 +444,17 @@ def apply_tryouts_selections(
 
         pk_res = None
         if pickem_answers:
-            pk_res = apply_grade_pickems(
-                season,
-                {"event_id": tr_res["event_id"], "answers": dict(pickem_answers)},
-            )
+            clean_answers: Dict[str, str] = {}
+            tb_val: Optional[float] = None
+            for k, v in pickem_answers.items():
+                if str(k).strip().lower() in ("tb", "q4", "tiebreaker"):
+                    tb_val = float(str(v).strip().replace(",", "."))
+                else:
+                    clean_answers[str(k).strip()] = str(v).strip()
+            grade_payload: Dict[str, Any] = {"event_id": tr_res["event_id"], "answers": clean_answers}
+            if tb_val is not None:
+                grade_payload["tiebreaker_value"] = tb_val
+            pk_res = apply_grade_pickems(season, grade_payload)
 
         if not dry_run:
             save_season(season, season_path)

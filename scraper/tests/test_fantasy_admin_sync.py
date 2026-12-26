@@ -80,7 +80,29 @@ def test_admin_cli_all_manual_insertion_actions(tmp_path: Path):
     )
     assert res_p_merge["questions"] == 2
 
-    # 3. grade-pickems (rejects invalid option, accepts valid options + tiebreaker_value)
+    # 2b. Adding/updating ONLY the numeric tiebreaker with merge=True preserves Q1/Q2
+    res_tb_only = apply_admin_action(
+        "set-pickems",
+        {
+            "split": "winter",
+            "event_id": "dl1_2026",
+            "merge": True,
+            "pickems": [],
+            "pickem_tiebreaker": {"id": "tb", "prompt": "Top speaker average?"},
+        },
+        season_path=season_path,
+    )
+    assert res_tb_only["questions"] == 2
+    assert res_tb_only["has_tiebreaker"] is True
+
+    # 3. grade-pickems (rejects invalid option, accepts valid options + tiebreaker_value, or tiebreaker_value alone)
+    res_g_tb = apply_admin_action(
+        "grade-pickems",
+        {"split": "winter", "event_id": "dl1_2026", "answers": {}, "tiebreaker_value": 74.5},
+        season_path=season_path,
+    )
+    assert res_g_tb["graded"] == 0
+    assert res_g_tb["tiebreaker_graded"] is True
     with pytest.raises(ValueError):
         apply_admin_action(
             "grade-pickems",
@@ -367,6 +389,8 @@ def test_github_actions_fantasy_workflows_well_formed():
         assert "git diff --exit-code -- CNAME" in wf
         assert "python -m scraper.fantasy_sync" in wf
     assert "lock_at_prague" in sched_wf
+    assert "q4_tiebreak_prompt" in pick_wf
+    assert "tiebreaker_value" in res_wf
     assert "--persist-auto-matches" in res_wf
     assert "fantasy_event_id" in add_tab_wf
     assert "link-tournament" in add_tab_wf

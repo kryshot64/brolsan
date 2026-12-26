@@ -33,7 +33,7 @@ on:
         required: false
         default: 'winter_tryouts'
       pickem_answers:
-        description: 'Optional Tryouts Pick-em answers as q1=Answer A | q2=Yes'
+        description: 'Optional Tryouts Pick-em answers as q1=Answer A | q2=Yes | tb=18'
         type: string
         required: false
         default: ''

@@ -14,7 +14,12 @@ on:
         required: false
         default: ''
       pickem_answers:
-        description: 'Optional Pick-em answers as q1=Answer A | q2=Yes | q3=No'
+        description: 'Optional Pick-em answers as q1=Answer A | q2=Yes | q3=No (also supports tb=74.5)'
+        type: string
+        required: false
+        default: ''
+      tiebreaker_value:
+        description: 'Optional Question 4 Tiebreaker actual numeric value (e.g. 74.5)'
         type: string
         required: false
         default: ''
@@ -66,6 +71,7 @@ jobs:
           IN_EVENT_ID: ${{ inputs.event_id }}
           IN_TOURN_NAME: ${{ inputs.tournament_name }}
           IN_PICKEMS: ${{ inputs.pickem_answers }}
+          IN_TIEBREAKER: ${{ inputs.tiebreaker_value }}
           IN_SWITCH_SPLIT: ${{ inputs.switch_active_split }}
           IN_DRY_RUN: ${{ inputs.dry_run }}
         run: |
@@ -85,8 +91,9 @@ jobs:
               )
 
           pk_raw = os.environ.get("IN_PICKEMS", "").strip()
+          tb_val = os.environ.get("IN_TIEBREAKER", "").strip()
+          answers = {}
           if pk_raw:
-              answers = {}
               for part in pk_raw.split("|"):
                   part = part.strip()
                   if not part:
@@ -94,11 +101,20 @@ jobs:
                   if "=" not in part:
                       raise SystemExit(f"ERROR: Invalid pickem_answers chunk {part!r}; expected q1=Option")
                   k, v = part.split("=", 1)
-                  answers[k.strip()] = v.strip()
-              if answers:
-                  actions_done.append(
-                      apply_admin_action("grade-pickems", {"event_id": ev_id, "answers": answers}, dry_run=dry)
-                  )
+                  k_clean = k.strip()
+                  v_clean = v.strip()
+                  if k_clean.lower() in ("tb", "q4", "tiebreaker"):
+                      if not tb_val:
+                          tb_val = v_clean
+                  else:
+                      answers[k_clean] = v_clean
+          if answers or tb_val:
+              grade_payload = {"event_id": ev_id, "answers": answers}
+              if tb_val:
+                  grade_payload["tiebreaker_value"] = float(tb_val.replace(",", "."))
+              actions_done.append(
+                  apply_admin_action("grade-pickems", grade_payload, dry_run=dry)
+              )
 
           sw = os.environ.get("IN_SWITCH_SPLIT", "keep").strip()
           if sw in ("winter", "summer"):

@@ -38,6 +38,11 @@ on:
         type: string
         required: false
         default: ''
+      q4_tiebreak_prompt:
+        description: 'Question 4 — Tiebreaker (open numeric answer, e.g. Top speaker average score? Blank = keep, CLEAR = remove)'
+        type: string
+        required: false
+        default: ''
       dry_run:
         description: 'Dry run (uncheck to commit & publish live to Firestore)'
         type: boolean
@@ -81,6 +86,7 @@ jobs:
           IN_Q2_O: ${{ inputs.q2_options }}
           IN_Q3_P: ${{ inputs.q3_prompt }}
           IN_Q3_O: ${{ inputs.q3_options }}
+          IN_Q4_TB: ${{ inputs.q4_tiebreak_prompt }}
           IN_DRY_RUN: ${{ inputs.dry_run }}
         run: |
           python - <<'PY'
@@ -103,6 +109,12 @@ jobs:
               "pickems": pickems,
               "merge": len(pickems) < 3,
           }
+          tb_prompt = os.environ.get("IN_Q4_TB", "").strip()
+          if tb_prompt.upper() == "CLEAR":
+              payload["pickem_tiebreaker"] = None
+          elif tb_prompt:
+              payload["pickem_tiebreaker"] = {"id": "tb", "prompt": tb_prompt}
+
           dry = os.environ.get("IN_DRY_RUN", "true") == "true"
           summary = apply_admin_action("set-pickems", payload, dry_run=dry)
           Path("/tmp/pickems_summary.json").write_text(
