@@ -77,7 +77,7 @@ import {
   getSpotlightSteps,
   renderRulesCarouselModal,
   renderSpotlightTour,
-} from "./ui_tutorial.js?v=1";
+} from "./ui_tutorial.js?v=2";
 
 // Lazy-loaded non-initial UI modules (keeps initial JS critical path lean)
 let _shareCardModPromise = null;
@@ -333,6 +333,7 @@ const state = {
   tourActive: false,
   tourPhase: 1,
   tourStep: 0,
+  tourSamplePickem: null,
   savingEntry: false,
   justSaved: false,
 
@@ -1143,6 +1144,9 @@ function handleDropOnSocket(source, target) {
   renderRosterAndMarket();
   renderSaveBarAndModals();
   renderTabBadges();
+  if (state.tourActive && state.tourPhase === 1) {
+    renderTourOverlay();
+  }
 
   const landedDeb = landedDebId ? state.debatersById.get(landedDebId) : null;
   const sockSelector = `[data-shield-socket="${target.group}:${target.idx}"]`;
@@ -1220,6 +1224,9 @@ function handleRemoveFromSlot(group, idx) {
   renderRosterAndMarket();
   renderSaveBarAndModals();
   renderTabBadges();
+  if (state.tourActive && state.tourPhase === 1) {
+    renderTourOverlay();
+  }
 }
 
 function handleMakeCaptain(debaterId) {
@@ -1478,6 +1485,7 @@ function flushTiebreakerAutoSave() {
 function startSpotlightTour(phase) {
   state.tourPhase = phase;
   state.tourStep = 0;
+  state.tourSamplePickem = null;
   state.tourActive = true;
   renderTourOverlay();
 }
@@ -1493,11 +1501,18 @@ function finishSpotlightTour() {
 function renderTourOverlay() {
   const overlayEl = $("tour-overlay");
   if (!overlayEl) return;
+  const draftedCount = [...state.starters, ...state.subs].filter(Boolean).length;
   renderSpotlightTour(overlayEl, {
     active: Boolean(state.tourActive && state.user && !state.rulesModalOpen && !state.accountModalOpen),
     phase: state.tourPhase,
     stepIndex: state.tourStep,
     hasLeague: state.leagues.length > 0,
+    draftedCount,
+    samplePickemChoice: state.tourSamplePickem,
+    onSamplePickemSelect: (choice) => {
+      state.tourSamplePickem = choice;
+      renderTourOverlay();
+    },
     onNext: () => {
       const steps = getSpotlightSteps(state.tourPhase, { hasLeague: state.leagues.length > 0 });
       if (state.tourStep < steps.length - 1) {
@@ -1516,8 +1531,13 @@ function renderTourOverlay() {
     onSkip: () => finishSpotlightTour(),
     onOpenLeague: () => {
       finishSpotlightTour();
-      state.accountModalOpen = true;
-      renderSaveBarAndModals();
+      if (state.leagues.length > 0) {
+        switchTab("league");
+      } else {
+        switchTab("league");
+        state.accountModalOpen = true;
+        renderSaveBarAndModals();
+      }
     },
   });
 }
@@ -1543,40 +1563,6 @@ function renderRulesModal() {
       window.setTimeout(() => startSpotlightTour(targetPhase), 80);
     },
   });
-}
-
-function renderInitialDraftBanner() {
-  const mount = $("initial-draft-banner");
-  if (!mount) return;
-  if (!isInitialDraftMode()) {
-    mount.classList.add("hidden");
-    clear(mount);
-    return;
-  }
-  mount.classList.remove("hidden");
-  clear(mount);
-
-  const card = el("section", "f-init-draft-banner");
-  const left = el("div", "f-init-draft-copy");
-  left.appendChild(el("span", "f-eyebrow mono is-lime", "STEP 1 · INITIAL DRAFT"));
-  left.appendChild(el("h1", "f-init-draft-title", "Draft Your First 5-Debater Squad"));
-  left.appendChild(
-    el(
-      "p",
-      "f-init-draft-sub",
-      "Pick 3 Starters (1 Captain 2×) + 2 Bench Auto-Subs within 100.0M. Tournaments, Pick'ems & Leagues unlock right after!"
-    )
-  );
-  card.appendChild(left);
-
-  const guideBtn = el("button", "f-btn f-btn-secondary f-init-guide-btn", "? Quick Guide");
-  guideBtn.type = "button";
-  guideBtn.addEventListener("click", () => {
-    sfx.pick();
-    startSpotlightTour(1);
-  });
-  card.appendChild(guideBtn);
-  mount.appendChild(card);
 }
 
 // ---------------------------------------------------------------------------
@@ -1719,7 +1705,6 @@ function renderAll() {
   if (heroMount) heroMount.classList.toggle("hidden", initialDraft);
   if (tabsNav) tabsNav.classList.toggle("hidden", initialDraft);
 
-  renderInitialDraftBanner();
   if (!initialDraft) {
     renderTournamentHero();
   }

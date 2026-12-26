@@ -1,6 +1,6 @@
 /**
- * Visual Paginated Rules Deck (Page 1..N with bottom arrows) &
- * 2-Phase Active Spotlight Coach-Mark Tour for Buzernat v4.0 Fantasy.
+ * Visual Paginated Rules Deck (Page 1..5 with bottom arrows, bullet points) &
+ * 2-Phase Learn-by-Doing Interactive Guide for Buzernat v4.0 Fantasy.
  *
  * Strict safe DOM APIs only (createElement / textContent).
  */
@@ -8,8 +8,24 @@
 import { clear, el, renderShieldToken, svgIcon } from "./ui_dom.js?v=10";
 import { sfx } from "./ui_motion.js?v=11";
 
+// Helper: clean bullet list (supports plain strings or { bold, text } items)
+function buildBulletList(items, className = "f-tut-bullets") {
+  const ul = el("ul", className);
+  items.forEach((item) => {
+    const li = el("li", "");
+    if (typeof item === "string") {
+      li.textContent = item;
+    } else if (item && typeof item === "object") {
+      if (item.bold) li.appendChild(el("strong", "", item.bold));
+      if (item.text) li.appendChild(document.createTextNode(item.text));
+    }
+    ul.appendChild(li);
+  });
+  return ul;
+}
+
 // ---------------------------------------------------------------------------
-// 1. Visual Paginated Rules Card Deck (Replaces dense wall-of-text Rules modal)
+// 1. Visual Paginated Rules Card Deck (Page 1..5 with bottom arrows)
 // ---------------------------------------------------------------------------
 
 const DEMO_CAPTAIN = { id: "_rc1", display_name: "Captain", overall_rating: 89, wsdc_count: 0, eurosdc_count: 1, ib_tier: "gold" };
@@ -58,24 +74,14 @@ function buildPage1Squad() {
 
   const copy = el("div", "f-tut-copy");
   copy.appendChild(el("div", "f-eyebrow mono is-lime", "01 · YOUR SQUAD"));
-  copy.appendChild(el("h3", "f-tut-heading", "Draft 5 Active Debaters Under 100M"));
+  copy.appendChild(el("h3", "f-tut-heading", "5 Active Debaters · 100.0M Cap"));
   copy.appendChild(
-    el(
-      "p",
-      "f-tut-desc",
-      "Pick 3 Starters (including your 2× Captain) plus 2 Bench Auto-Subs from active debaters with at least 2 prior tournaments."
-    )
+    buildBulletList([
+      { bold: "3 Starters + 2 Substitutes", text: " drafted from active debaters (≥ 2 tournaments)." },
+      { bold: "Captain earns 2× points", text: " — WSDC debaters (past ★ or upcoming ☆) cannot be Captain." },
+      { bold: "Tap or drag any row", text: " in the market straight onto your pitch." },
+    ])
   );
-  const callout = el("div", "f-tut-callout tone-orange");
-  callout.appendChild(svgIcon("crown", 15));
-  callout.appendChild(
-    el(
-      "span",
-      "",
-      "Captain Rule: Only non-WSDC-starred debaters can wear the 2× armband. WSDC ★/☆ stars can still start or sit on your bench."
-    )
-  );
-  copy.appendChild(callout);
   wrap.appendChild(copy);
 
   return wrap;
@@ -117,13 +123,12 @@ function buildPage2Scoring() {
 
   const copy = el("div", "f-tut-copy");
   copy.appendChild(el("div", "f-eyebrow mono is-blue", "02 · SCORING"));
-  copy.appendChild(el("h3", "f-tut-heading", "Every Round & Speaker Point Counts"));
+  copy.appendChild(el("h3", "f-tut-heading", "How Your Starters Score"));
   copy.appendChild(
-    el(
-      "p",
-      "f-tut-desc",
-      "Each active starter scores from Attendance, Round Wins, and how far above the tournament average they spoke (z-score). Your Captain doubles their total."
-    )
+    buildBulletList([
+      { bold: "Attendance + Wins + Speaker Tier", text: " combine for each active starter." },
+      { bold: "Captain 2×", text: " doubles that debater's entire matchday score." },
+    ])
   );
   wrap.appendChild(copy);
 
@@ -138,7 +143,7 @@ function buildPage3SubsTransfers() {
 
   const boxA = el("div", "f-tut-flow-box is-muted");
   boxA.appendChild(el("span", "mono f-tut-flow-kicker", "STARTER"));
-  boxA.appendChild(el("strong", "", "0 Rounds (DNP)"));
+  boxA.appendChild(el("strong", "", "Skips Event (DNP)"));
   flow.appendChild(boxA);
 
   flow.appendChild(el("span", "f-tut-flow-arrow mono", "→"));
@@ -166,20 +171,13 @@ function buildPage3SubsTransfers() {
 
   const copy = el("div", "f-tut-copy");
   copy.appendChild(el("div", "f-eyebrow mono is-lime", "03 · SUBS & TRANSFERS"));
-  copy.appendChild(el("h3", "f-tut-heading", "Auto-Subs Have Your Back"));
+  copy.appendChild(el("h3", "f-tut-heading", "Auto-Subs & Transfers"));
   copy.appendChild(
-    el(
-      "p",
-      "f-tut-desc",
-      "If a starter skips a tournament (0 rounds), your 1st available bench sub steps in automatically — and if your Captain misses out, the 2× armband passes to the first eligible active starter."
-    )
-  );
-  copy.appendChild(
-    el(
-      "p",
-      "f-tut-desc",
-      "Swapping roles among your 5 debaters is always free. Buying a new debater uses your 1 Free Transfer per split (extra swaps cost −8 pts)."
-    )
+    buildBulletList([
+      { bold: "Auto-Subs:", text: " if a starter skips a tournament, your 1st available bench sub steps in automatically." },
+      { bold: "Captain fallback:", text: " if your Captain skips, 2× passes to your first eligible active starter." },
+      { bold: "Free reordering:", text: " moving your 5 debaters around is always free; new buys use Free Transfers (−8 pts extra)." },
+    ])
   );
   wrap.appendChild(copy);
 
@@ -214,11 +212,10 @@ function buildPage4Finales() {
   copy.appendChild(el("div", "f-eyebrow mono is-orange", "04 · BIG EVENTS"));
   copy.appendChild(el("h3", "f-tut-heading", "Split Finales Swing Standings"));
   copy.appendChild(
-    el(
-      "p",
-      "f-tut-desc",
-      "Save a Free Transfer or plan your roster around high-stakes split finales: Tryouts selection bonuses double with Captain 2×, and Summer international championships apply 1.5× (EuroSDC) and 2.0× (WSDC) multipliers."
-    )
+    buildBulletList([
+      { bold: "Winter Tryouts:", text: " selection bonuses (+20 / +10 / +5) double with your 2× Captain." },
+      { bold: "Summer Championships:", text: " EuroSDC scores 1.5× and WSDC scores 2.0×." },
+    ])
   );
   wrap.appendChild(copy);
 
@@ -232,7 +229,7 @@ function buildPage5Pickems() {
   const mockQ = el("div", "f-tut-pk-mock");
   const mockTop = el("div", "f-tut-pk-top");
   mockTop.appendChild(el("span", "f-tut-pk-num mono", "01"));
-  mockTop.appendChild(el("span", "f-tut-pk-q", "Will the finals break before 22:00?"));
+  mockTop.appendChild(el("span", "f-tut-pk-q", "Will there be a team with a perfect 5-0 score?"));
   mockQ.appendChild(mockTop);
   const mockOpts = el("div", "f-tut-pk-opts");
   const optY = el("span", "f-tut-pk-opt is-selected");
@@ -251,20 +248,13 @@ function buildPage5Pickems() {
 
   const copy = el("div", "f-tut-copy");
   copy.appendChild(el("div", "f-eyebrow mono is-lime", "05 · PICK'EMS"));
-  copy.appendChild(el("h3", "f-tut-heading", "Predict Weekend Drama, Win Free Swaps"));
+  copy.appendChild(el("h3", "f-tut-heading", "Weekend Pick'ems"));
   copy.appendChild(
-    el(
-      "p",
-      "f-tut-desc",
-      "Pick'ems give 0 direct Fantasy points — they exist for bragging rights and winning +1 extra Free Transfer (saving −8 pts). Every tap auto-saves immediately, even before you finish drafting your squad."
-    )
-  );
-  copy.appendChild(
-    el(
-      "p",
-      "f-tut-desc",
-      "Numeric tiebreakers settle #1 ties; unanimous identical ballots in 3+ player leagues void the bonus transfer."
-    )
+    buildBulletList([
+      { bold: "0 direct Fantasy points", text: " — finish #1 in your league to bank +1 Free Transfer." },
+      { bold: "Auto-saves every tap", text: " — even before you finish drafting your squad." },
+      { bold: "Tiebreakers & fair play:", text: " numeric tiebreakers settle #1 ties; unanimous identical ballots in 3+ leagues void the bonus." },
+    ])
   );
   wrap.appendChild(copy);
 
@@ -317,7 +307,7 @@ export function renderRulesCarouselModal(
 
   const headRight = el("div", "f-tut-head-actions");
   if (canReplayTour && onReplayTour) {
-    const tourBtn = el("button", "f-mini-btn", "Replay Tour");
+    const tourBtn = el("button", "f-mini-btn", "Replay Guide");
     tourBtn.type = "button";
     tourBtn.addEventListener("click", () => {
       sfx.pick();
@@ -428,7 +418,6 @@ export function renderRulesCarouselModal(
 
   modalEl.appendChild(card);
 
-  // Keyboard navigation (← / → / Esc)
   if (modalEl._keyHandler) {
     window.removeEventListener("keydown", modalEl._keyHandler);
   }
@@ -451,12 +440,11 @@ export function renderRulesCarouselModal(
 }
 
 // ---------------------------------------------------------------------------
-// 2. Two-Phase Active UI Spotlight Tour
-//    Phase 1 (3 steps during Initial Draft): Pitch/Captain, Budget, Market & "Hot"
-//    Phase 2 (2 steps right after first squad saved): Next Tournament, Pick'ems & League
+// 2. Two-Phase Learn-by-Doing Interactive Guide (Zero-Lag Scroll Tracking)
 // ---------------------------------------------------------------------------
 
 function resolveVisibleTarget(selectors) {
+  if (!Array.isArray(selectors) || selectors.length === 0) return null;
   for (const sel of selectors) {
     const node = document.querySelector(sel);
     if (!node) continue;
@@ -470,28 +458,66 @@ export function getSpotlightSteps(phase, { hasLeague = false } = {}) {
   if (phase === 1) {
     return [
       {
-        id: "draft_pitch",
-        kicker: "QUICK GUIDE · 1 OF 3",
-        title: "Your Pitch & 2× Captain",
-        body:
-          "Draft 3 Starters + 2 Bench Auto-Subs. Your top Captain scores 2× points — WSDC-starred debaters (★ / ☆) cannot wear the Captain armband.",
+        id: "welcome",
+        kicker: "WELCOME",
+        title: "Welcome to Buzernat Fantasy!",
+        centered: true,
+        bullets: [
+          { bold: "Build a 5-debater team", text: " from real active Czech debaters." },
+          { bold: "Earn points every tournament", text: " for attendance, wins, and speaker scores." },
+          { bold: "Compete with friends", text: " in private Leagues & weekend Pick'ems." },
+        ],
+        nextLabel: "Let's draft your team →",
+        selectors: [],
+      },
+      {
+        id: "try_draft",
+        kicker: "1 / 4 · TRY IT OUT",
+        title: "Build your team using debaters",
+        interactive: true,
+        interactiveKind: "draft_one",
+        bullets: [
+          { bold: "In BUZERNAT", text: ", you build your team out of real debaters — try doing that right now!" },
+          { bold: "Tap or drag any row", text: " from the market onto your pitch (use ↗ for Analytics)." },
+          { bold: "🔥 Hot badges", text: " flag debaters performing above their usual average lately." },
+        ],
+        nextLabel: "Next: Captain →",
+        selectors: [".f-pitch-mkt-btn", ".f-market-panel", "#market-mount"],
+      },
+      {
+        id: "captain_rule",
+        kicker: "2 / 4 · CAPTAIN",
+        title: "Pick your 2× Captain",
+        bullets: [
+          { bold: "Double points:", text: " your Captain earns 2× points every tournament." },
+          { bold: "Beware!", text: " People who have been to WSDC (★) or are going to be (☆) cannot be Captains." },
+          { bold: "Pick a strong non-WSDC debater", text: " here to maximize your score." },
+        ],
+        nextLabel: "Next: Substitutes →",
         selectors: [".f-formation-captain-row", "#pitch-mount"],
       },
       {
-        id: "draft_budget",
-        kicker: "QUICK GUIDE · 2 OF 3",
-        title: "100.0M Salary Cap",
-        body:
-          "Build all 5 slots within 100.0M. Top-rated stars cost more, so mix heavy hitters with affordable value picks.",
-        selectors: [".f-tel-budget-wide", ".f-telemetry-strip-v2", "#pitch-mount"],
+        id: "subs_rule",
+        kicker: "3 / 4 · SUBSTITUTES",
+        title: "Build a varied bench",
+        bullets: [
+          { bold: "Swap your roster anytime:", text: " your 2 substitutes let you rotate starters freely." },
+          { bold: "Auto-Sub safety net:", text: " nobody attends every tournament — build a varied pool of subs so you always have a full team!" },
+        ],
+        nextLabel: "Next: Salary Cap →",
+        selectors: [".f-bench-tray", "#pitch-mount"],
       },
       {
-        id: "draft_market",
-        kicker: "QUICK GUIDE · 3 OF 3",
-        title: "Tap or Drag Any Row · 'Hot' Form",
-        body:
-          "Tap anywhere on a debater row to draft instantly — or drag any row onto a specific slot (tap ↗ for full Analytics). '🔥 Hot' badges highlight debaters outperforming their own average lately.",
-        selectors: [".f-pitch-mkt-btn", ".f-market-panel", "#market-mount"],
+        id: "salary_cap",
+        kicker: "4 / 4 · SALARY CAP",
+        title: "Stay under 100.0M",
+        bullets: [
+          { bold: "100.0M total budget", text: " across all 5 debaters." },
+          { bold: "Balance your squad:", text: " top stars cost more, so pair them with high-value sleepers." },
+          { bold: "Hit SAVE at the bottom", text: " once all 5 slots are filled to unlock the rest of Fantasy!" },
+        ],
+        nextLabel: "Finish my team →",
+        selectors: [".f-tel-budget-wide", ".f-telemetry-strip-v2", "#pitch-mount"],
       },
     ];
   }
@@ -499,21 +525,42 @@ export function getSpotlightSteps(phase, { hasLeague = false } = {}) {
   return [
     {
       id: "hub_tournament",
-      kicker: "UNLOCKED · 1 OF 2",
-      title: "Next Tournament & Lock Timer",
-      body:
-        "Your squad is saved! Here is the next scheduled tournament and its lock deadline — you can freely reorder or adjust before lock.",
+      kicker: "1 / 3 · UNLOCKED",
+      title: "Your team is locked in!",
+      bullets: [
+        { bold: "Next Tournament:", text: " track the upcoming event and its lock countdown right here." },
+        { bold: "Reordering is free", text: " before lock; you get 1 Free Transfer per split (−8 pts extra)." },
+      ],
+      nextLabel: "Next: Pick'ems →",
       selectors: ["#tournament-hero-mount .f-event-hero", "#tournament-hero-mount"],
     },
     {
-      id: "hub_tabs",
-      kicker: "UNLOCKED · 2 OF 2",
-      title: "Pick'ems & Friend Leagues",
-      body: hasLeague
-        ? "Switch to Pick'ems to make auto-saved weekend predictions (+1 Free Transfer for #1 in your league), and track your friends in the League tab."
-        : "Switch to Pick'ems for auto-saved weekend predictions (+1 Free Transfer for #1), and join or create a Friend League to compete together!",
-      selectors: [".f-tabs"],
-      showLeagueCta: !hasLeague,
+      id: "hub_pickems_practice",
+      kicker: "2 / 3 · TRY PICK'EMS",
+      title: "Predict weekend drama",
+      samplePickem: {
+        prompt: "WILL THERE BE A TEAM WITH A PERFECT 5-0 SCORE THIS TOURNAMENT?",
+        options: ["Yes", "No"],
+      },
+      bullets: [
+        { bold: "Win +1 Free Transfer:", text: " finish #1 in your league's Pick'ems (0 direct Fantasy points)." },
+        { bold: "Auto-saves instantly:", text: " try a sample question below!" },
+      ],
+      nextLabel: "Next: Leagues →",
+      selectors: ['[data-tab-btn="pickems"]', ".f-tabs"],
+    },
+    {
+      id: "hub_league",
+      kicker: "3 / 3 · FRIEND LEAGUES",
+      title: "Head into your League",
+      bullets: [
+        { bold: "Compete with friends:", text: " create a private league or join one with a 6-character code." },
+        { bold: "Live scorecards:", text: " compare lineups, standings, and Pick'em accuracy after every tournament." },
+      ],
+      showLeagueCta: true,
+      leagueCtaLabel: hasLeague ? "Go to My League →" : "Create or Join a League →",
+      nextLabel: "Explore on my own",
+      selectors: ['[data-tab-btn="league"]', ".f-tabs"],
     },
   ];
 }
@@ -525,6 +572,9 @@ export function renderSpotlightTour(
     phase = 1,
     stepIndex = 0,
     hasLeague = false,
+    draftedCount = 0,
+    samplePickemChoice = null,
+    onSamplePickemSelect,
     onNext,
     onBack,
     onSkip,
@@ -534,6 +584,10 @@ export function renderSpotlightTour(
   if (!overlayEl) return;
 
   const cleanupListeners = () => {
+    if (overlayEl._rafId) {
+      window.cancelAnimationFrame(overlayEl._rafId);
+      overlayEl._rafId = 0;
+    }
     if (overlayEl._repositionHandler) {
       window.removeEventListener("resize", overlayEl._repositionHandler);
       window.removeEventListener("scroll", overlayEl._repositionHandler, true);
@@ -548,6 +602,7 @@ export function renderSpotlightTour(
   if (!active) {
     cleanupListeners();
     overlayEl.classList.add("hidden");
+    overlayEl.classList.remove("is-interactive");
     clear(overlayEl);
     return;
   }
@@ -555,26 +610,27 @@ export function renderSpotlightTour(
   const steps = getSpotlightSteps(phase, { hasLeague });
   const idx = Math.max(0, Math.min(steps.length - 1, Number(stepIndex) || 0));
   const step = steps[idx];
-  const isLast = idx === steps.length - 1;
+  const isInteractive = Boolean(step.interactive);
 
   overlayEl.classList.remove("hidden");
+  overlayEl.classList.toggle("is-interactive", isInteractive);
   clear(overlayEl);
 
-  const backdrop = el("div", "f-tour-backdrop");
+  const backdrop = el("div", `f-tour-backdrop${isInteractive ? " is-passthrough" : ""}`);
   overlayEl.appendChild(backdrop);
 
-  const spotlight = el("div", "f-tour-spotlight");
+  const spotlight = el("div", `f-tour-spotlight${isInteractive ? " is-interactive" : ""}`);
   spotlight.setAttribute("aria-hidden", "true");
   overlayEl.appendChild(spotlight);
 
-  const card = el("div", "f-tour-card");
+  const card = el("div", `f-tour-card${step.centered ? " is-welcome" : ""}`);
   card.setAttribute("role", "dialog");
-  card.setAttribute("aria-modal", "true");
+  card.setAttribute("aria-modal", isInteractive ? "false" : "true");
   card.setAttribute("aria-label", step.title);
 
   const head = el("div", "f-tour-card-head");
   head.appendChild(el("span", "f-eyebrow mono is-lime", step.kicker));
-  const skipBtn = el("button", "f-tour-skip mono", "Skip");
+  const skipBtn = el("button", "f-tour-skip mono", "Skip guide");
   skipBtn.type = "button";
   skipBtn.addEventListener("click", () => {
     sfx.pick();
@@ -584,13 +640,59 @@ export function renderSpotlightTour(
   card.appendChild(head);
 
   card.appendChild(el("h3", "f-tour-title", step.title));
-  card.appendChild(el("p", "f-tour-body", step.body));
+  if (Array.isArray(step.bullets) && step.bullets.length > 0) {
+    card.appendChild(buildBulletList(step.bullets, "f-tour-bullets"));
+  }
+
+  // Interactive "Try drafting a debater!" status badge
+  if (step.interactiveKind === "draft_one") {
+    const done = draftedCount >= 1;
+    const status = el(
+      "div",
+      `f-tour-try-pill mono${done ? " is-done" : ""}`,
+      done
+        ? `✓ Nice pick! (${draftedCount}/5 drafted) — continue whenever you're ready.`
+        : "→ Try tapping or dragging a debater onto your pitch!"
+    );
+    card.appendChild(status);
+  }
+
+  // Interactive Sample Pick'em inside Phase 2 Step 1
+  if (step.samplePickem) {
+    const box = el("div", "f-tour-sample-pk");
+    box.appendChild(el("div", "f-tour-sample-label mono", "SAMPLE PICK'EM"));
+    box.appendChild(el("div", "f-tour-sample-q", step.samplePickem.prompt));
+    const optsRow = el("div", "f-tour-sample-opts");
+    step.samplePickem.options.forEach((opt) => {
+      const selected = samplePickemChoice === opt;
+      const b = el("button", `f-tour-sample-btn${selected ? " is-selected" : ""}`);
+      b.type = "button";
+      if (selected) b.appendChild(svgIcon("check", 13));
+      b.appendChild(el("span", "", opt));
+      b.addEventListener("click", () => {
+        sfx.pick();
+        if (onSamplePickemSelect) onSamplePickemSelect(opt);
+      });
+      optsRow.appendChild(b);
+    });
+    box.appendChild(optsRow);
+    if (samplePickemChoice) {
+      box.appendChild(
+        el(
+          "div",
+          "f-tour-sample-done mono",
+          `✓ Picked "${samplePickemChoice}" — real Pick'ems auto-save just like this!`
+        )
+      );
+    }
+    card.appendChild(box);
+  }
 
   if (step.showLeagueCta && onOpenLeague) {
-    const lgBtn = el("button", "f-btn f-btn-secondary f-tour-league-cta");
+    const lgBtn = el("button", "f-btn f-btn-primary f-tour-league-cta");
     lgBtn.type = "button";
     lgBtn.appendChild(svgIcon("users", 14));
-    lgBtn.appendChild(el("span", "", "Create or Join Friend League"));
+    lgBtn.appendChild(el("span", "", step.leagueCtaLabel || "Create or Join a League →"));
     lgBtn.addEventListener("click", () => {
       sfx.pick();
       onOpenLeague();
@@ -615,10 +717,11 @@ export function renderSpotlightTour(
     });
     btns.appendChild(backBtn);
   }
+  const primaryNext = !step.showLeagueCta;
   const nextBtn = el(
     "button",
-    "f-btn f-btn-primary f-tour-next",
-    isLast ? (phase === 1 ? "Start Drafting →" : "Got It ✓") : "Next →"
+    `f-btn ${primaryNext ? "f-btn-primary" : "f-btn-secondary"} f-tour-next`,
+    step.nextLabel || "Next →"
   );
   nextBtn.type = "button";
   nextBtn.addEventListener("click", () => {
@@ -631,94 +734,110 @@ export function renderSpotlightTour(
 
   overlayEl.appendChild(card);
 
+  // Synchronous zero-lag positioning using GPU transform: translate3d (NO CSS transition on scroll!)
   const positionElements = (shouldScroll = false) => {
-    const target = resolveVisibleTarget(step.selectors);
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const margin = 14;
+    const cardW = Math.min(step.centered ? 420 : 365, vw - margin * 2);
+    card.style.width = `${cardW}px`;
+
+    const target = step.centered ? null : resolveVisibleTarget(step.selectors);
 
     if (!target) {
       spotlight.classList.add("is-hidden");
-      backdrop.classList.add("is-solid");
-      card.style.left = "50%";
-      card.style.top = "50%";
-      card.style.transform = "translate(-50%, -50%)";
+      backdrop.classList.toggle("is-solid", !isInteractive);
+      const cardH = card.offsetHeight || 220;
+      const cx = Math.max(margin, (vw - cardW) / 2);
+      const cy = Math.max(margin, (vh - cardH) / 2);
+      card.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0)`;
       return;
     }
 
     if (shouldScroll) {
       const r0 = target.getBoundingClientRect();
       if (r0.top < 72 || r0.bottom > vh - 120) {
-        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        target.scrollIntoView({ behavior: "auto", block: "center" });
       }
     }
 
     const rect = target.getBoundingClientRect();
-    const pad = 8;
-    const sx = Math.max(4, rect.left - pad);
-    const sy = Math.max(4, rect.top - pad);
-    const sw = Math.min(vw - sx - 4, rect.width + pad * 2);
-    const sh = Math.min(vh - sy - 4, rect.height + pad * 2);
+    const pad = 6;
+    const offscreen = rect.bottom <= 0 || rect.top >= vh || rect.right <= 0 || rect.left >= vw;
+    const sx = rect.left - pad;
+    const sy = rect.top - pad;
+    const sw = Math.max(24, rect.width + pad * 2);
+    const sh = Math.max(24, rect.height + pad * 2);
 
-    spotlight.classList.remove("is-hidden");
-    backdrop.classList.remove("is-solid");
-    spotlight.style.left = `${sx.toFixed(1)}px`;
-    spotlight.style.top = `${sy.toFixed(1)}px`;
-    spotlight.style.width = `${Math.max(24, sw).toFixed(1)}px`;
-    spotlight.style.height = `${Math.max(24, sh).toFixed(1)}px`;
-
-    // Measure card and position cleanly without overflowing viewport
-    card.style.transform = "none";
-    const cardW = Math.min(350, vw - margin * 2);
-    card.style.width = `${cardW}px`;
-    const cardH = card.offsetHeight || 190;
-
-    const spaceBelow = vh - (sy + sh) - margin;
-    const spaceAbove = sy - margin;
-    const spaceRight = vw - (sx + sw) - margin;
-    const spaceLeft = sx - margin;
-
-    let cx;
-    let cy;
-    if (spaceBelow >= cardH + 12) {
-      cy = sy + sh + 12;
-      cx = Math.max(margin, Math.min(vw - cardW - margin, sx + sw / 2 - cardW / 2));
-    } else if (spaceAbove >= cardH + 12) {
-      cy = sy - cardH - 12;
-      cx = Math.max(margin, Math.min(vw - cardW - margin, sx + sw / 2 - cardW / 2));
-    } else if (spaceLeft >= cardW + 14) {
-      cx = sx - cardW - 14;
-      cy = Math.max(margin, Math.min(vh - cardH - margin, sy + sh / 2 - cardH / 2));
-    } else if (spaceRight >= cardW + 14) {
-      cx = sx + sw + 14;
-      cy = Math.max(margin, Math.min(vh - cardH - margin, sy + sh / 2 - cardH / 2));
+    if (offscreen) {
+      spotlight.classList.add("is-hidden");
+      backdrop.classList.toggle("is-solid", !isInteractive);
     } else {
-      cx = Math.max(margin, (vw - cardW) / 2);
-      cy = Math.max(margin, vh - cardH - margin - 64);
+      spotlight.classList.remove("is-hidden");
+      backdrop.classList.remove("is-solid");
+      spotlight.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`;
+      spotlight.style.width = `${sw.toFixed(1)}px`;
+      spotlight.style.height = `${sh.toFixed(1)}px`;
     }
 
-    card.style.left = `${cx.toFixed(1)}px`;
-    card.style.top = `${cy.toFixed(1)}px`;
+    const cardH = card.offsetHeight || 210;
+
+    // For interactive step 1 (drafting from market), dock the guide card cleanly on the opposite side or bottom-left so it never blocks the Market rows or Pitch!
+    let cx;
+    let cy;
+    if (isInteractive && vw >= 1040) {
+      // Market is on the right -> anchor card bottom-left neatly below/beside pitch
+      cx = margin + 6;
+      cy = Math.max(76, Math.min(vh - cardH - margin, vh - cardH - 84));
+    } else if (offscreen) {
+      cx = Math.max(margin, (vw - cardW) / 2);
+      cy = Math.max(72, Math.min(vh - cardH - margin, (vh - cardH) / 2));
+    } else {
+      const clampedTop = Math.max(4, sy);
+      const clampedBot = Math.min(vh - 4, sy + sh);
+      const spaceBelow = vh - clampedBot - margin;
+      const spaceAbove = clampedTop - margin;
+      const spaceLeft = sx - margin;
+      const spaceRight = vw - (sx + sw) - margin;
+
+      if (spaceBelow >= cardH + 12) {
+        cy = clampedBot + 12;
+        cx = Math.max(margin, Math.min(vw - cardW - margin, sx + sw / 2 - cardW / 2));
+      } else if (spaceAbove >= cardH + 12) {
+        cy = clampedTop - cardH - 12;
+        cx = Math.max(margin, Math.min(vw - cardW - margin, sx + sw / 2 - cardW / 2));
+      } else if (spaceLeft >= cardW + 14) {
+        cx = sx - cardW - 14;
+        cy = Math.max(72, Math.min(vh - cardH - margin, clampedTop + (clampedBot - clampedTop) / 2 - cardH / 2));
+      } else if (spaceRight >= cardW + 14) {
+        cx = sx + sw + 14;
+        cy = Math.max(72, Math.min(vh - cardH - margin, clampedTop + (clampedBot - clampedTop) / 2 - cardH / 2));
+      } else {
+        cx = Math.max(margin, (vw - cardW) / 2);
+        cy = Math.max(72, vh - cardH - margin - 64);
+      }
+    }
+
+    card.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0)`;
   };
 
   positionElements(true);
-  window.setTimeout(() => positionElements(false), 260);
 
   cleanupListeners();
   overlayEl._repositionHandler = () => positionElements(false);
-  window.addEventListener("resize", overlayEl._repositionHandler);
-  window.addEventListener("scroll", overlayEl._repositionHandler, true);
+  window.addEventListener("resize", overlayEl._repositionHandler, { passive: true });
+  window.addEventListener("scroll", overlayEl._repositionHandler, { passive: true, capture: true });
 
   overlayEl._keyHandler = (ev) => {
     if (overlayEl.classList.contains("hidden")) return;
     if (ev.key === "Escape") {
       ev.preventDefault();
       if (onSkip) onSkip();
-    } else if (ev.key === "ArrowRight" || ev.key === "Enter") {
+    } else if (ev.key === "ArrowRight" && !isInteractive && idx < steps.length - 1 && onNext) {
       ev.preventDefault();
       sfx.pick();
-      if (onNext) onNext();
-    } else if (ev.key === "ArrowLeft" && idx > 0 && onBack) {
+      onNext();
+    } else if (ev.key === "ArrowLeft" && !isInteractive && idx > 0 && onBack) {
       ev.preventDefault();
       sfx.pick();
       onBack();
