@@ -9,7 +9,7 @@ import {
   friendlyEventLabel,
   svgIcon,
 } from "./ui_dom.js?v=10";
-import { sfx } from "./ui_motion.js?v=10";
+import { sfx } from "./ui_motion.js?v=11";
 
 /**
  * Renders Tab 2: Free Transfer Reward Card, Tap-to-Pick Question Cards with crowd splits,
@@ -27,8 +27,12 @@ export function renderPickemsView(
     winnerUids = [],
     collusionVoided = false,
     tiebreakerApplied = false,
-    onSelectAnswer,    // (questionId, optionValue) => void (triggers re-render)
-    onTiebreakerInput, // (questionId, rawValue) => void (no DOM rebuild — keeps input focus!)
+    pickemSaveState = "idle", // "idle" | "saving" | "saved" | "error"
+    hasSquadSaved = true,
+    onGoToSquad,
+    onSelectAnswer,    // (questionId, optionValue) => void (auto-saves immediately)
+    onTiebreakerInput, // (questionId, rawValue) => void (debounced auto-save, keeps input focus!)
+    onTiebreakerBlur,  // () => void (flush pending tiebreaker save)
   }
 ) {
   clear(mountEl);
@@ -115,17 +119,55 @@ export function renderPickemsView(
       "f-section-sub",
       locked
         ? "Picks are locked for this tournament."
-        : "Tap your predictions below — changes save together with your squad via the save bar."
+        : "Tap your predictions below — every pick auto-saves immediately."
     )
   );
   qHead.appendChild(qHeadLeft);
 
   if (questions.length > 0) {
+    const qHeadRight = el("div", "f-pickem-head-pills");
+    if (!locked && pickemSaveState && pickemSaveState !== "idle") {
+      const saveLabel =
+        pickemSaveState === "saving"
+          ? "Saving…"
+          : pickemSaveState === "saved"
+            ? "Saved ✓"
+            : "Save failed";
+      const savePill = el(
+        "span",
+        `f-pickem-save-pill mono is-${pickemSaveState}`,
+        saveLabel
+      );
+      savePill.dataset.pickemSavePill = "1";
+      qHeadRight.appendChild(savePill);
+    }
     const prog = el("div", "f-pickem-progress mono", `${answeredCount} / ${questions.length} picked`);
     if (answeredCount === questions.length) prog.classList.add("is-complete");
-    qHead.appendChild(prog);
+    qHeadRight.appendChild(prog);
+    qHead.appendChild(qHeadRight);
   }
   qPanel.appendChild(qHead);
+
+  if (!locked && !hasSquadSaved && answeredCount > 0) {
+    const nudge = el("div", "f-pickem-squad-nudge");
+    nudge.appendChild(
+      el(
+        "span",
+        "",
+        "Your Pick'ems are saved and count for the +1 Free Transfer prize. Don't forget to draft your 5-debater squad before lock!"
+      )
+    );
+    if (onGoToSquad) {
+      const goBtn = el("button", "f-mini-btn f-mini-accent", "Draft Squad →");
+      goBtn.type = "button";
+      goBtn.addEventListener("click", () => {
+        sfx.pick();
+        onGoToSquad();
+      });
+      nudge.appendChild(goBtn);
+    }
+    qPanel.appendChild(nudge);
+  }
 
   if (questions.length === 0) {
     qPanel.appendChild(
@@ -239,6 +281,10 @@ export function renderPickemsView(
         } else if (onSelectAnswer) {
           onSelectAnswer(tb.id, cleanVal);
         }
+      });
+      tbInput.addEventListener("blur", () => {
+        if (locked) return;
+        if (onTiebreakerBlur) onTiebreakerBlur();
       });
       tbCard.appendChild(tbInput);
       qList.appendChild(tbCard);

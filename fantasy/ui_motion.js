@@ -369,6 +369,7 @@ export function attachShieldDrag(handleEl, {
   onDropOnSocket,  // (source, target) => void
   onEdgeSell,      // (source) => void  (left or right viewport edge)
   onReject,        // (reason: string) => void
+  ignoreSelector = "a, input, select, textarea, [data-no-drag], .f-slot-action-rail, .f-slot-breakdown-pop",
   disabled = false,
 }) {
   if (!handleEl || !debater || disabled) return;
@@ -380,10 +381,13 @@ export function attachShieldDrag(handleEl, {
     return;
   }
 
+  handleEl.setAttribute("draggable", "false");
+  handleEl.addEventListener("dragstart", (ev) => ev.preventDefault());
+
   handleEl.addEventListener("pointerdown", (downEvent) => {
     if (downEvent.pointerType === "touch") return;
     if (downEvent.button !== 0 && downEvent.pointerType === "mouse") return;
-    if (downEvent.target && downEvent.target.closest("button")) return;
+    if (ignoreSelector && downEvent.target && downEvent.target.closest(ignoreSelector)) return;
 
     const startX = downEvent.clientX;
     const startY = downEvent.clientY;
@@ -466,6 +470,12 @@ export function attachShieldDrag(handleEl, {
 
     const startDrag = () => {
       dragging = true;
+      try {
+        const sel = window.getSelection && window.getSelection();
+        if (sel && sel.rangeCount > 0) sel.removeAllRanges();
+      } catch (_err) {
+        // Ignore
+      }
       sfx.pickup();
       document.body.classList.add("f-is-dragging-shield");
       handleEl.classList.add("is-drag-source");

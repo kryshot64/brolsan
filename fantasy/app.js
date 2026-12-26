@@ -43,6 +43,7 @@ import {
 import {
   clear,
   debaterSparkColor,
+  el,
   formatCountdown,
   formatFantasyPoints,
   friendlyEventLabel,
@@ -58,7 +59,7 @@ import {
   triggerSocketImpact,
   triggerSocketRejectFlash,
   triggerSquadCompleteWave,
-} from "./ui_motion.js?v=10";
+} from "./ui_motion.js?v=11";
 import {
   renderAuthGate,
   renderLeagueProfileModal,
@@ -70,8 +71,13 @@ import {
   renderPitchView,
   renderStickySaveBar,
   resolveFormationOrder,
-} from "./ui_pitch.js?v=10";
-import { renderMarketPanel } from "./ui_market.js?v=10";
+} from "./ui_pitch.js?v=11";
+import { renderMarketPanel } from "./ui_market.js?v=11";
+import {
+  getSpotlightSteps,
+  renderRulesCarouselModal,
+  renderSpotlightTour,
+} from "./ui_tutorial.js?v=1";
 
 // Lazy-loaded non-initial UI modules (keeps initial JS critical path lean)
 let _shareCardModPromise = null;
@@ -84,7 +90,7 @@ let _pickemsMod = null;
 let _pickemsModPromise = null;
 function loadPickemsModule() {
   if (!_pickemsModPromise) {
-    _pickemsModPromise = import("./ui_pickems.js?v=10").then((m) => {
+    _pickemsModPromise = import("./ui_pickems.js?v=11").then((m) => {
       _pickemsMod = m;
       return m;
     });
@@ -117,6 +123,27 @@ function loadRevealModule() {
 }
 
 const REVEAL_STORAGE_PREFIX = "karticky_reveal_seen_v1:";
+const INITIAL_DRAFT_DONE_PREFIX = "bz_fantasy_initial_draft_done_v1:";
+const TOUR_SEEN_PREFIX = "bz_fantasy_tour_seen_v1:";
+
+function hasLocalFlag(prefix, uid, suffix = "") {
+  if (!uid) return false;
+  try {
+    return window.localStorage.getItem(`${prefix}${uid}${suffix}`) === "1";
+  } catch (_err) {
+    return false;
+  }
+}
+
+function setLocalFlag(prefix, uid, suffix = "") {
+  if (!uid) return;
+  try {
+    window.localStorage.setItem(`${prefix}${uid}${suffix}`, "1");
+  } catch (_err) {
+    // Ignore storage errors
+  }
+}
+
 function hasSeenMatchdayRevealLocal(uid, eventId) {
   if (!uid || !eventId) return true;
   try {
@@ -280,7 +307,10 @@ const state = {
   subs: [null, null],
   captainId: null,
   pickemAnswers: {},
+  savedEntryRoster: { starters: [null, null, null], subs: [null, null], captain_id: null },
   hasSavedEntryForEvent: false,
+  hasSavedSquadForEvent: false,
+  pickemSaveState: "idle", // "idle" | "saving" | "saved" | "error"
   savedSnapshot: null,
   savedRosterSig: "",
   savedPickemsSig: "",
@@ -290,13 +320,19 @@ const state = {
   hydrating: false,
   liveLoaded: false,
   debatersGeneratedAt: null,
-  onboardingSkipped: false,
+  hasCompletedInitialDraft: true,
+  onboardingSkipped: true,
   onboardingStep: 1,
   onboardingCreatedLeague: null,
   pendingInviteCode: "",
   onboardingBusy: false,
   onboardingError: "",
   accountModalOpen: false,
+  rulesModalOpen: false,
+  rulesPage: 0,
+  tourActive: false,
+  tourPhase: 1,
+  tourStep: 0,
   savingEntry: false,
   justSaved: false,
 
@@ -322,6 +358,8 @@ const state = {
 let toastTimer = null;
 let justSavedTimer = null;
 let countdownTimer = null;
+let pickemDebounceTimer = null;
+let pickemSaveSeq = 0;
 let debatersLoadPromise = null;
 let authSeq = 0;
 
@@ -491,7 +529,7 @@ function getDirtyStatus() {
   const rosterChanged = rosterSignature() !== state.savedRosterSig;
   const pickemsChanged = pickemsSignature() !== state.savedPickemsSig;
   return {
-    isDirty: rosterChanged || pickemsChanged,
+    isDirty: rosterChanged,
     rosterChanged,
     pickemsChanged,
   };
@@ -504,7 +542,6 @@ function discardUnsavedChanges() {
     state.starters = Array.isArray(snap.starters) ? [...snap.starters] : [null, null, null];
     state.subs = Array.isArray(snap.subs) ? [...snap.subs] : [null, null];
     state.captainId = snap.captainId || null;
-    state.pickemAnswers = snap.pickemAnswers ? { ...snap.pickemAnswers } : {};
     sfx.pick();
     renderAll();
   } catch (_err) {
@@ -513,10 +550,26 @@ function discardUnsavedChanges() {
 }
 
 function shouldShowOnboarding() {
+  return false;
+}
+
+function isInitialDraftMode() {
+  if (!state.user || state.hydrating) return false;
+  if (state.hasCompletedInitialDraft) return false;
+  const ev = getSelectedEvent();
+  if (ev && (isEventLocked(ev) || isEventEvaluated(ev.event_id))) return false;
+  return true;
+}
+
+function userHasAnyCompiledReceipt() {
   if (!state.user) return false;
-  if (state.onboardingCreatedLeague) return true;
-  if (state.leagues.length > 0) return false;
-  return !state.onboardingSkipped;
+  const lg = getSelectedLeagueCompiled();
+  if (!lg || !lg.receipts) return false;
+  for (const evRecs of Object.values(lg.receipts)) {
+    const rec = evRecs && evRecs[state.user.uid];
+    if (rec && rec.valid_entry) return true;
+  }
+  return false;
 }
 
 function firstNonStarStarter(starters) {
@@ -658,7 +711,10 @@ function applyLoadedEntry(entry) {
   state.subs = [null, null];
   state.captainId = null;
   state.pickemAnswers = {};
+  state.savedEntryRoster = { starters: [null, null, null], subs: [null, null], captain_id: null };
   state.hasSavedEntryForEvent = false;
+  state.hasSavedSquadForEvent = false;
+  state.pickemSaveState = "idle";
   state.targetSlot = null;
   state.activeActionSlot = null;
 
@@ -680,7 +736,12 @@ function applyLoadedEntry(entry) {
       state.starters = [draft.starters[0] || null, draft.starters[1] || null, draft.starters[2] || null];
       state.subs = [draft.subs[0] || null, draft.subs[1] || null];
       state.captainId = draft.captain_id || firstNonStarStarter(state.starters);
-      state.hasSavedEntryForEvent = [...state.starters, ...state.subs].filter(Boolean).length === 5;
+      const isComplete = [...state.starters, ...state.subs].filter(Boolean).length === 5;
+      state.hasSavedEntryForEvent = isComplete;
+      state.hasSavedSquadForEvent = isComplete;
+      if (isComplete) {
+        state.savedEntryRoster = { starters: [...state.starters], subs: [...state.subs], captain_id: state.captainId };
+      }
     } else {
       const { prevRoster } = getMyPreviousRosterAndTransfers();
       if (prevRoster && prevRoster.length === 5) {
@@ -688,28 +749,21 @@ function applyLoadedEntry(entry) {
         state.subs = prevRoster.slice(3, 5);
         state.captainId = firstNonStarStarter(state.starters);
         state.hasSavedEntryForEvent = true;
+        state.hasSavedSquadForEvent = true;
       } else if (draft && Array.isArray(draft.starters) && Array.isArray(draft.subs)) {
         state.starters = [draft.starters[0] || null, draft.starters[1] || null, draft.starters[2] || null];
         state.subs = [draft.subs[0] || null, draft.subs[1] || null];
         state.captainId = draft.captain_id || firstNonStarStarter(state.starters);
-        state.hasSavedEntryForEvent = [...state.starters, ...state.subs].filter(Boolean).length === 5;
+        const isComplete = [...state.starters, ...state.subs].filter(Boolean).length === 5;
+        state.hasSavedEntryForEvent = isComplete;
+        state.hasSavedSquadForEvent = isComplete;
       }
     }
     snapshotSavedState();
     return;
   }
 
-  if (entry && entry.payload) {
-    const p = entry.payload;
-    const st = Array.isArray(p.starters) ? p.starters : [];
-    const sb = Array.isArray(p.subs) ? p.subs : [];
-    state.starters = [st[0] || null, st[1] || null, st[2] || null];
-    state.subs = [sb[0] || null, sb[1] || null];
-    state.captainId = p.captain_id || firstNonStarStarter(state.starters);
-    state.pickemAnswers =
-      p.pickem_answers && typeof p.pickem_answers === "object" ? { ...p.pickem_answers } : {};
-    state.hasSavedEntryForEvent = true;
-  } else {
+  const populateFallbackRoster = () => {
     const draft = state.draftSquad || (state.profile && state.profile.draft_squad);
     const latestEvalId = getLatestEvaluatedEventId();
     const usePostEvalDraft = Boolean(
@@ -736,6 +790,38 @@ function applyLoadedEntry(entry) {
         state.captainId = draft.captain_id || firstNonStarStarter(state.starters);
       }
     }
+  };
+
+  if (entry && entry.payload) {
+    const p = entry.payload;
+    const st = Array.isArray(p.starters) ? p.starters : [];
+    const sb = Array.isArray(p.subs) ? p.subs : [];
+    const normSt = [st[0] || null, st[1] || null, st[2] || null];
+    const normSb = [sb[0] || null, sb[1] || null];
+    const filledInEntry = [...normSt, ...normSb].filter(Boolean).length;
+
+    state.pickemAnswers =
+      p.pickem_answers && typeof p.pickem_answers === "object" ? { ...p.pickem_answers } : {};
+    state.savedEntryRoster = {
+      starters: normSt,
+      subs: normSb,
+      captain_id: p.captain_id || firstNonStarStarter(normSt),
+    };
+
+    if (filledInEntry > 0) {
+      state.starters = [...normSt];
+      state.subs = [...normSb];
+      state.captainId = p.captain_id || firstNonStarStarter(state.starters);
+      state.hasSavedSquadForEvent = filledInEntry === 5;
+      state.hasSavedEntryForEvent = filledInEntry === 5;
+    } else {
+      // Pick'ems-only entry saved before drafting: keep Pick'ems & offer fallback roster if any
+      state.hasSavedSquadForEvent = false;
+      state.hasSavedEntryForEvent = false;
+      populateFallbackRoster();
+    }
+  } else {
+    populateFallbackRoster();
   }
   snapshotSavedState();
 }
@@ -809,6 +895,26 @@ async function loadFantasyStateForUser(user, seq) {
     });
     state.leagues = leaguesRaw;
 
+    // Auto-join Friend League seamlessly if visitor arrived via an invite link (?join=CODE)
+    if (state.pendingInviteCode && state.leagues.length === 0) {
+      const codeToJoin = state.pendingInviteCode;
+      try {
+        const joinedLg = await joinLeague(codeToJoin, user.uid);
+        if (seq !== authSeq) return;
+        state.leagues = await listMyLeagues(user.uid);
+        if (seq !== authSeq) return;
+        clearPendingInviteCode();
+        if (joinedLg) {
+          setToast(`Joined "${joinedLg.name}"!`, "ok");
+        }
+      } catch (err) {
+        clearPendingInviteCode();
+        setToast(`Could not auto-join league ${codeToJoin}: ${err.message}`, "warn");
+      }
+    } else if (state.pendingInviteCode) {
+      clearPendingInviteCode();
+    }
+
     if (
       state.leagues.length > 0 &&
       !state.leagues.some((l) => l.invite_code === state.selectedLeagueCode)
@@ -870,10 +976,37 @@ async function loadFantasyStateForUser(user, seq) {
 
     state.hydrating = false;
     state.liveLoaded = true;
+
+    const hasDraftFive = Boolean(
+      state.draftSquad &&
+        Array.isArray(state.draftSquad.starters) &&
+        Array.isArray(state.draftSquad.subs) &&
+        [...state.draftSquad.starters, ...state.draftSquad.subs].filter(Boolean).length === 5
+    );
+    const alreadyOnboarded =
+      state.hasSavedSquadForEvent ||
+      hasDraftFive ||
+      userHasAnyCompiledReceipt() ||
+      hasLocalFlag(INITIAL_DRAFT_DONE_PREFIX, user.uid);
+    state.hasCompletedInitialDraft = alreadyOnboarded;
+    if (alreadyOnboarded) {
+      setLocalFlag(INITIAL_DRAFT_DONE_PREFIX, user.uid);
+    } else {
+      state.activeTab = "roster";
+    }
+
     writeBootCache();
     hideBootSkeleton();
     maybeTriggerUnseenMatchdayReveal();
     renderAll();
+
+    // Auto-start Phase 1 active spotlight tour for brand-new drafters
+    if (isInitialDraftMode() && !hasLocalFlag(TOUR_SEEN_PREFIX, user.uid, ":p1")) {
+      window.setTimeout(() => {
+        if (!state.user || !isInitialDraftMode()) return;
+        startSpotlightTour(1);
+      }, 220);
+    }
   } catch (err) {
     if (seq !== authSeq) return;
     state.hydrating = false;
@@ -1172,8 +1305,24 @@ function handleSaveClick() {
   executeEntrySave();
 }
 
+function completeInitialDraftAndStartPhase2() {
+  if (!state.user) return;
+  const uid = state.user.uid;
+  state.hasCompletedInitialDraft = true;
+  setLocalFlag(INITIAL_DRAFT_DONE_PREFIX, uid);
+  setLocalFlag(TOUR_SEEN_PREFIX, uid, ":p1");
+  state.tourActive = false;
+  if (!hasLocalFlag(TOUR_SEEN_PREFIX, uid, ":p2")) {
+    window.setTimeout(() => {
+      if (!state.user || state.hasCompletedInitialDraft !== true) return;
+      startSpotlightTour(2);
+    }, 360);
+  }
+}
+
 async function executeDraftSquadSave() {
   if (!state.user) return;
+  const wasInitial = isInitialDraftMode();
   state.savingEntry = true;
   renderSaveBarAndModals();
   try {
@@ -1183,13 +1332,25 @@ async function executeDraftSquadSave() {
       captain_id: state.captainId,
       after_event_id: getLatestEvaluatedEventId(),
     });
+    state.savedEntryRoster = {
+      starters: [...state.starters],
+      subs: [...state.subs],
+      captain_id: state.captainId,
+    };
     state.hasSavedEntryForEvent = true;
+    state.hasSavedSquadForEvent = true;
     state.savingEntry = false;
     snapshotSavedState();
+    if (wasInitial) completeInitialDraftAndStartPhase2();
     writeBootCache();
     sfx.save();
     triggerSavedCelebration();
-    setToast("Draft saved — confirm entry once a tournament opens.", "ok");
+    setToast(
+      wasInitial
+        ? "First squad drafted! Tournaments, Pick'ems & Leagues are now unlocked."
+        : "Draft saved — confirm entry once a tournament opens.",
+      "ok"
+    );
     renderAll();
   } catch (err) {
     state.savingEntry = false;
@@ -1202,6 +1363,7 @@ async function executeDraftSquadSave() {
 async function executeEntrySave() {
   const ev = getSelectedEvent();
   if (!state.user || !ev) return;
+  const wasInitial = isInitialDraftMode();
   state.savingEntry = true;
   renderSaveBarAndModals();
   try {
@@ -1211,13 +1373,25 @@ async function executeEntrySave() {
       captain_id: state.captainId,
       pickem_answers: state.pickemAnswers,
     });
+    state.savedEntryRoster = {
+      starters: [...state.starters],
+      subs: [...state.subs],
+      captain_id: state.captainId,
+    };
     state.hasSavedEntryForEvent = true;
+    state.hasSavedSquadForEvent = true;
     state.savingEntry = false;
     snapshotSavedState();
+    if (wasInitial) completeInitialDraftAndStartPhase2();
     writeBootCache();
     sfx.save();
     triggerSavedCelebration();
-    setToast(`Locked in for ${friendlyEventLabel(ev)}!`, "ok");
+    setToast(
+      wasInitial
+        ? `First squad locked in for ${friendlyEventLabel(ev)}! Pick'ems & Leagues unlocked.`
+        : `Locked in for ${friendlyEventLabel(ev)}!`,
+      "ok"
+    );
     renderAll();
   } catch (err) {
     state.savingEntry = false;
@@ -1225,6 +1399,184 @@ async function executeEntrySave() {
     setToast(`Couldn't save right now: ${err.message}`, "error");
     renderSaveBarAndModals();
   }
+}
+
+function updatePickemSavePillDom(saveState) {
+  const pill = document.querySelector("[data-pickem-save-pill]");
+  if (!pill) return;
+  pill.classList.remove("is-saving", "is-saved", "is-error");
+  pill.classList.add(`is-${saveState}`);
+  pill.textContent =
+    saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved ✓" : "Save failed";
+}
+
+async function autoSavePickems({ silent = false } = {}) {
+  const ev = getSelectedEvent();
+  if (!state.user || !ev || isEventLocked(ev)) return;
+  const seq = ++pickemSaveSeq;
+  state.pickemSaveState = "saving";
+  if (silent) {
+    updatePickemSavePillDom("saving");
+  } else {
+    renderPickemsTab();
+  }
+  try {
+    const baseRoster = state.savedEntryRoster || {
+      starters: [null, null, null],
+      subs: [null, null],
+      captain_id: null,
+    };
+    await saveMyEntry(ev.event_id, state.user.uid, {
+      starters: baseRoster.starters,
+      subs: baseRoster.subs,
+      captain_id: baseRoster.captain_id,
+      pickem_answers: { ...state.pickemAnswers },
+    });
+    if (seq !== pickemSaveSeq) return;
+    state.savedPickemsSig = pickemsSignature();
+    state.pickemSaveState = "saved";
+    if (silent) {
+      updatePickemSavePillDom("saved");
+    } else {
+      renderPickemsTab();
+    }
+    renderTabBadges();
+  } catch (err) {
+    if (seq !== pickemSaveSeq) return;
+    state.pickemSaveState = "error";
+    if (silent) {
+      updatePickemSavePillDom("error");
+    } else {
+      renderPickemsTab();
+    }
+    setToast(`Couldn't auto-save Pick'ems: ${err.message}`, "error");
+  }
+}
+
+function scheduleTiebreakerAutoSave() {
+  if (pickemDebounceTimer) window.clearTimeout(pickemDebounceTimer);
+  state.pickemSaveState = "saving";
+  updatePickemSavePillDom("saving");
+  pickemDebounceTimer = window.setTimeout(() => {
+    pickemDebounceTimer = null;
+    autoSavePickems({ silent: true });
+  }, 600);
+}
+
+function flushTiebreakerAutoSave() {
+  if (pickemDebounceTimer) {
+    window.clearTimeout(pickemDebounceTimer);
+    pickemDebounceTimer = null;
+    autoSavePickems({ silent: true });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Active Spotlight Tour & Visual Rules Carousel Controllers
+// ---------------------------------------------------------------------------
+
+function startSpotlightTour(phase) {
+  state.tourPhase = phase;
+  state.tourStep = 0;
+  state.tourActive = true;
+  renderTourOverlay();
+}
+
+function finishSpotlightTour() {
+  if (state.user) {
+    setLocalFlag(TOUR_SEEN_PREFIX, state.user.uid, state.tourPhase === 1 ? ":p1" : ":p2");
+  }
+  state.tourActive = false;
+  renderTourOverlay();
+}
+
+function renderTourOverlay() {
+  const overlayEl = $("tour-overlay");
+  if (!overlayEl) return;
+  renderSpotlightTour(overlayEl, {
+    active: Boolean(state.tourActive && state.user && !state.rulesModalOpen && !state.accountModalOpen),
+    phase: state.tourPhase,
+    stepIndex: state.tourStep,
+    hasLeague: state.leagues.length > 0,
+    onNext: () => {
+      const steps = getSpotlightSteps(state.tourPhase, { hasLeague: state.leagues.length > 0 });
+      if (state.tourStep < steps.length - 1) {
+        state.tourStep += 1;
+        renderTourOverlay();
+      } else {
+        finishSpotlightTour();
+      }
+    },
+    onBack: () => {
+      if (state.tourStep > 0) {
+        state.tourStep -= 1;
+        renderTourOverlay();
+      }
+    },
+    onSkip: () => finishSpotlightTour(),
+    onOpenLeague: () => {
+      finishSpotlightTour();
+      state.accountModalOpen = true;
+      renderSaveBarAndModals();
+    },
+  });
+}
+
+function renderRulesModal() {
+  renderRulesCarouselModal($("rules-modal"), {
+    isOpen: Boolean(state.rulesModalOpen),
+    page: state.rulesPage,
+    canReplayTour: Boolean(state.user),
+    onPageChange: (nextPage) => {
+      state.rulesPage = nextPage;
+      renderRulesModal();
+    },
+    onClose: () => {
+      state.rulesModalOpen = false;
+      renderRulesModal();
+    },
+    onReplayTour: () => {
+      state.rulesModalOpen = false;
+      renderRulesModal();
+      const targetPhase = isInitialDraftMode() ? 1 : 2;
+      if (targetPhase === 1 && state.activeTab !== "roster") switchTab("roster");
+      window.setTimeout(() => startSpotlightTour(targetPhase), 80);
+    },
+  });
+}
+
+function renderInitialDraftBanner() {
+  const mount = $("initial-draft-banner");
+  if (!mount) return;
+  if (!isInitialDraftMode()) {
+    mount.classList.add("hidden");
+    clear(mount);
+    return;
+  }
+  mount.classList.remove("hidden");
+  clear(mount);
+
+  const card = el("section", "f-init-draft-banner");
+  const left = el("div", "f-init-draft-copy");
+  left.appendChild(el("span", "f-eyebrow mono is-lime", "STEP 1 · INITIAL DRAFT"));
+  left.appendChild(el("h1", "f-init-draft-title", "Draft Your First 5-Debater Squad"));
+  left.appendChild(
+    el(
+      "p",
+      "f-init-draft-sub",
+      "Pick 3 Starters (1 Captain 2×) + 2 Bench Auto-Subs within 100.0M. Tournaments, Pick'ems & Leagues unlock right after!"
+    )
+  );
+  card.appendChild(left);
+
+  const guideBtn = el("button", "f-btn f-btn-secondary f-init-guide-btn", "? Quick Guide");
+  guideBtn.type = "button";
+  guideBtn.addEventListener("click", () => {
+    sfx.pick();
+    startSpotlightTour(1);
+  });
+  card.appendChild(guideBtn);
+  mount.appendChild(card);
 }
 
 // ---------------------------------------------------------------------------
@@ -1353,7 +1705,24 @@ function renderAll() {
   hubEl.classList.toggle("is-hydrating", Boolean(state.hydrating));
   hubEl.setAttribute("aria-busy", state.hydrating ? "true" : "false");
 
-  renderTournamentHero();
+  const initialDraft = isInitialDraftMode();
+  hubEl.classList.toggle("is-initial-draft", initialDraft);
+  if (initialDraft && state.activeTab !== "roster") {
+    state.activeTab = "roster";
+    document.querySelectorAll("[data-tab-panel]").forEach((panel) => {
+      panel.classList.toggle("hidden", panel.dataset.tabPanel !== "roster");
+    });
+  }
+
+  const heroMount = $("tournament-hero-mount");
+  const tabsNav = document.querySelector(".f-tabs");
+  if (heroMount) heroMount.classList.toggle("hidden", initialDraft);
+  if (tabsNav) tabsNav.classList.toggle("hidden", initialDraft);
+
+  renderInitialDraftBanner();
+  if (!initialDraft) {
+    renderTournamentHero();
+  }
   renderTabBadges();
   if (state.activeTab === "roster") {
     renderRosterAndMarket();
@@ -1363,6 +1732,8 @@ function renderAll() {
     renderLeagueTab();
   }
   renderSaveBarAndModals();
+  renderRulesModal();
+  renderTourOverlay();
   renderMatchdayRevealOverlay();
 }
 
@@ -1478,6 +1849,7 @@ function renderRosterAndMarket() {
     transferCount: diff.transferCount,
     paidSwaps,
     estPenalty,
+    hideFreeTransfers: isInitialDraftMode(),
     activeTargetSlot: state.targetSlot,
     activeActionSlot: state.activeActionSlot,
     showOpenMarketBtn: compact,
@@ -1669,16 +2041,22 @@ function renderPickemsTab() {
     winnerUids: (evPk && evPk.winners) || [],
     collusionVoided: Boolean(evPk && evPk.collusion_voided),
     tiebreakerApplied: Boolean(evPk && evPk.tiebreaker_applied),
+    pickemSaveState: state.pickemSaveState,
+    hasSquadSaved: Boolean(state.hasSavedSquadForEvent),
+    onGoToSquad: () => switchTab("roster"),
     onSelectAnswer: (qid, val) => {
       state.pickemAnswers[qid] = val;
       renderPickemsTab();
       renderTabBadges();
-      renderSaveBarAndModals();
+      autoSavePickems({ silent: false });
     },
     onTiebreakerInput: (qid, val) => {
       state.pickemAnswers[qid] = val;
       renderTabBadges();
-      renderSaveBarAndModals();
+      scheduleTiebreakerAutoSave();
+    },
+    onTiebreakerBlur: () => {
+      flushTiebreakerAutoSave();
     },
   });
 }
@@ -1924,14 +2302,13 @@ function renderSaveBarAndModals() {
 
   const filledCount = [...state.starters, ...state.subs].filter(Boolean).length;
   const isSavedClean =
-    state.hasSavedEntryForEvent && !dirty.isDirty && filledCount === 5 && check.valid;
+    state.hasSavedSquadForEvent && !dirty.rosterChanged && filledCount === 5 && check.valid;
   const showSaveBar =
     Boolean(state.user) &&
     !state.hydrating &&
     !shouldShowOnboarding() &&
     !locked &&
-    (state.activeTab === "roster" ||
-      (state.activeTab === "pickems" && (dirty.pickemsChanged || filledCount === 5)));
+    state.activeTab === "roster";
 
   renderStickySaveBar($("sticky-save-bar"), {
     visible: showSaveBar,
@@ -1942,13 +2319,13 @@ function renderSaveBarAndModals() {
     justSaved: state.justSaved,
     isDraftOnly: !ev,
     rosterChanged: dirty.rosterChanged,
-    pickemsChanged: dirty.pickemsChanged,
+    pickemsChanged: false,
     freeTransfers,
     transferCount: diff.transferCount,
     paidSwaps,
     estPenalty,
     saving: state.savingEntry,
-    onDiscard: dirty.isDirty ? discardUnsavedChanges : null,
+    onDiscard: dirty.rosterChanged ? discardUnsavedChanges : null,
     onSaveClick: handleSaveClick,
   });
 
@@ -2031,6 +2408,12 @@ function renderSaveBarAndModals() {
 }
 
 function switchTab(tabName) {
+  if (state.activeTab === "pickems" && tabName !== "pickems") {
+    flushTiebreakerAutoSave();
+  }
+  if (isInitialDraftMode() && tabName !== "roster") {
+    tabName = "roster";
+  }
   state.activeTab = tabName;
   state.activeActionSlot = null;
   if (tabName !== "league") state.scorecardSheetOpen = false;
@@ -2136,9 +2519,13 @@ function bindStaticEvents() {
 
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    const rulesModal = $("rules-modal");
-    if (rulesModal && !rulesModal.classList.contains("hidden")) {
-      rulesModal.classList.add("hidden");
+    if (state.rulesModalOpen) {
+      state.rulesModalOpen = false;
+      renderRulesModal();
+      return;
+    }
+    if (state.tourActive) {
+      finishSpotlightTour();
       return;
     }
     if (state.accountModalOpen) {
@@ -2175,10 +2562,19 @@ function bindStaticEvents() {
     }
   });
 
-  $("btn-open-rules").addEventListener("click", () => $("rules-modal").classList.remove("hidden"));
-  $("btn-close-rules").addEventListener("click", () => $("rules-modal").classList.add("hidden"));
+  $("btn-open-rules").addEventListener("click", () => {
+    sfx.pick();
+    state.rulesPage = 0;
+    state.rulesModalOpen = true;
+    renderRulesModal();
+    renderTourOverlay();
+  });
   $("rules-modal").addEventListener("click", (e) => {
-    if (e.target === $("rules-modal")) $("rules-modal").classList.add("hidden");
+    if (e.target === $("rules-modal")) {
+      state.rulesModalOpen = false;
+      renderRulesModal();
+      renderTourOverlay();
+    }
   });
 
   let lastCompact = isCompactViewport();
@@ -2303,7 +2699,14 @@ async function boot() {
         state.leagues = [];
         state.events = [];
         state.compiled = null;
-        state.onboardingSkipped = false;
+        state.hasCompletedInitialDraft = true;
+        state.hasSavedSquadForEvent = false;
+        state.hasSavedEntryForEvent = false;
+        state.savedEntryRoster = { starters: [null, null, null], subs: [null, null], captain_id: null };
+        state.pickemSaveState = "idle";
+        state.tourActive = false;
+        state.rulesModalOpen = false;
+        state.onboardingSkipped = true;
         state.onboardingCreatedLeague = null;
         hideBootSkeleton();
         renderAll();

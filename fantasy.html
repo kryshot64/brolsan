@@ -22,11 +22,12 @@
   <link rel="modulepreload" href="./fantasy/api.js?v=10" />
   <link rel="modulepreload" href="./fantasy/pricing.js?v=10" />
   <link rel="modulepreload" href="./fantasy/ui_dom.js?v=10" />
-  <link rel="modulepreload" href="./fantasy/ui_motion.js?v=10" />
-  <link rel="modulepreload" href="./fantasy/ui_pitch.js?v=10" />
-  <link rel="modulepreload" href="./fantasy/ui_market.js?v=10" />
+  <link rel="modulepreload" href="./fantasy/ui_motion.js?v=11" />
+  <link rel="modulepreload" href="./fantasy/ui_pitch.js?v=11" />
+  <link rel="modulepreload" href="./fantasy/ui_market.js?v=11" />
   <link rel="modulepreload" href="./fantasy/ui_onboarding.js?v=11" />
-  <link rel="stylesheet" href="./fantasy/fantasy.css?v=12" />
+  <link rel="modulepreload" href="./fantasy/ui_tutorial.js?v=1" />
+  <link rel="stylesheet" href="./fantasy/fantasy.css?v=13" />
 </head>
 <body class="f-body f-pw-locked">
   <!-- Full-Viewport Password Gate (blocks direct URL access until unlocked) -->
@@ -261,7 +262,7 @@
             appLoaded = true;
             var mod = document.createElement("script");
             mod.type = "module";
-            mod.src = "./fantasy/app.js?v=12";
+            mod.src = "./fantasy/app.js?v=13";
             document.body.appendChild(mod);
           }
 
@@ -327,6 +328,9 @@
 
     <!-- Authenticated Fantasy Hub -->
     <section id="fantasy-hub" class="f-hub hidden">
+      <!-- Focused Initial Draft Banner (shown only before first 5-debater squad is saved) -->
+      <div id="initial-draft-banner" class="hidden"></div>
+
       <!-- Loud Current Tournament Proclamation Banner + Friend League Selector -->
       <div id="tournament-hero-mount"></div>
 
@@ -398,61 +402,11 @@
   <!-- Matchday Reveal Ceremony Overlay (1x per newly scored event, skippable) -->
   <div id="matchday-reveal-modal" class="f-reveal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Matchday Reveal"></div>
 
-  <!-- Transparent Scoring & Safeguards Reference Modal -->
-  <div id="rules-modal" class="f-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Scoring and Rules">
-    <div class="f-modal-card f-modal-wide">
-      <div class="f-modal-head">
-        <div>
-          <div class="f-eyebrow mono">BUZERNAT FANTASY · v4.0</div>
-          <h2 class="f-modal-title">Transparent Scoring &amp; Rules</h2>
-        </div>
-        <button id="btn-close-rules" class="f-mini-btn" type="button">Close</button>
-      </div>
-      <div class="f-rules-grid">
-        <div class="f-rule-block">
-          <h3>5-Debater Squad (100M Cap)</h3>
-          <p>Draft <strong>1 Captain (2×)</strong> + <strong>2 Starters</strong> + <strong>2 Auto-Subs</strong> from active debaters with ≥ 2 prior tournaments. Only <strong>non-WSDC-starred</strong> debaters can wear the Captain armband. If a starter plays fewer than 2 rounds, your 1st available sub steps in automatically.</p>
-        </div>
-        <div class="f-rule-block">
-          <h3>Transfers &amp; Lock</h3>
-          <p>Lineups lock server-side at the tournament deadline. Reordering your 5 debaters is always free. You get <strong>1 Free Transfer</strong> per split; extra swaps cost <strong>−8 pts</strong>.</p>
-        </div>
-        <div class="f-rule-block f-rule-block-wide">
-          <h3>Per-Starter Scoring Breakdown</h3>
-          <div class="f-rules-stat-pills mono">
-            <span><strong>Attendance:</strong> +2 (≥ 2 rounds)</span>
-            <span><strong>Round Wins:</strong> +1 KP/WSDC (+1.5 1st / +0.75 2nd BP)</span>
-          </div>
-          <table class="f-rules-table mono" aria-label="Speaker performance points vs tournament average">
-            <thead>
-              <tr>
-                <th>Speaker Tier (vs. Tournament Avg)</th>
-                <th>Z-Score</th>
-                <th>Points</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr><td>Below Average</td><td>&lt; 0.00σ</td><td>0</td></tr>
-              <tr><td>Above Average</td><td>0.00 – 0.49σ</td><td>+1</td></tr>
-              <tr><td>Solid Speaker</td><td>0.50 – 0.99σ</td><td>+2</td></tr>
-              <tr><td>Strong Speaker</td><td>1.00 – 1.49σ</td><td>+3</td></tr>
-              <tr><td>Top Speaker</td><td>1.50 – 1.99σ</td><td>+5</td></tr>
-              <tr><td>Elite Speaker</td><td>2.00 – 2.49σ</td><td>+7</td></tr>
-              <tr><td>Historic Speaker</td><td>≥ 2.50σ</td><td>+9</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="f-rule-block">
-          <h3>Split Finales</h3>
-          <p><strong>Winter Tryouts:</strong> +20 National Team · +10 EuroSDC Backup · +5 Attendee (Captain 2× applies). <strong>Summer EuroSDC</strong> scores 1.5×; <strong>WSDC</strong> scores 2.0×.</p>
-        </div>
-        <div class="f-rule-block">
-          <h3>Pick'ems &amp; Free Transfers</h3>
-          <p>Pick'ems give <strong>0 direct Fantasy points</strong>. Finishing #1 in your friend league's Pick'ems banks <strong>+1 Free Transfer</strong> for the split. Numeric tiebreakers break ties; unanimous identical ballots in 3+ player leagues void the bonus transfer.</p>
-        </div>
-      </div>
-    </div>
-  </div>
+  <!-- Visual Paginated Rules / Guide Carousel Modal (rendered by ui_tutorial.js) -->
+  <div id="rules-modal" class="f-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Buzernat Fantasy Guide"></div>
+
+  <!-- 2-Phase Active Spotlight Coach-Mark Tour Overlay -->
+  <div id="tour-overlay" class="f-tour-overlay hidden"></div>
 
   <!-- Fantasy app module is dynamically loaded only after passing #fantasy-pw-gate -->
 </body>

@@ -16,7 +16,7 @@ import {
   renderShieldToken,
   svgIcon,
 } from "./ui_dom.js?v=10";
-import { attachSheetSwipeDismiss, attachShieldDrag, sfx } from "./ui_motion.js?v=10";
+import { attachSheetSwipeDismiss, attachShieldDrag, sfx } from "./ui_motion.js?v=11";
 
 export function renderMarketPanel(
   mountEl,
@@ -78,13 +78,13 @@ export function renderMarketPanel(
     contextTitle = `Draft ${slotLabel}`;
     coachText = isSheetMode && emptyCount > 0
       ? `${remaining.toFixed(1)}M left · ~${avgBudgetPerSlot(remaining, emptyCount).toFixed(1)}M/slot`
-      : "Pick or drag onto your pitch";
+      : "Tap or drag any row onto your pitch";
   } else if (squadFullNoTarget) {
     coachText = "Squad 5/5 full · Select a shield on your pitch to swap";
   } else {
     coachText = isSheetMode
       ? `${remaining.toFixed(1)}M left · ~${avgBudgetPerSlot(remaining, emptyCount).toFixed(1)}M/slot`
-      : `${emptyCount} slot${emptyCount === 1 ? "" : "s"} open · Pick or drag`;
+      : `${emptyCount} slot${emptyCount === 1 ? "" : "s"} open · Tap or drag any row`;
   }
 
   if (isSheetMode) {
@@ -382,19 +382,16 @@ export function renderMarketPanel(
     const shortfall = Math.round((deb._price - availableForPick) * 10) / 10;
     const isOverBudget = !alreadyIn && shortfall > 0.01;
     const starred = hasGoldStar(deb);
+    const canPick = !locked && !alreadyIn && !isOverBudget && !(emptyCount === 0 && !replacingDeb);
+    const canDrag = !locked && !alreadyIn && !isSheetMode;
 
     const row = el(
       "div",
-      `f-mkt-row${alreadyIn ? " is-in-squad" : ""}${isOverBudget ? " is-unaffordable" : ""}`
+      `f-mkt-row${alreadyIn ? " is-in-squad" : ""}${isOverBudget ? " is-unaffordable" : ""}${canPick ? " is-pickable" : ""}${canDrag ? " is-draggable" : ""}`
     );
 
-    const left = el("div", "f-mkt-left");
-    const shield = renderShieldToken(deb, {
-      size: "sm",
-      interactive: !locked && !alreadyIn && !isSheetMode,
-    });
-    if (!locked && !alreadyIn && !isSheetMode) {
-      attachShieldDrag(shield, {
+    if (canDrag) {
+      attachShieldDrag(row, {
         debater: deb,
         source: { kind: "market", debaterId: deb.id },
         scopeRoot: dragScopeRoot || document,
@@ -405,15 +402,50 @@ export function renderMarketPanel(
         disabled: locked,
       });
     }
+
+    if (canPick) {
+      row.setAttribute("role", "button");
+      row.tabIndex = 0;
+      row.title = replacingDeb
+        ? `Click to swap in ${deb.display_name}, or drag onto any slot`
+        : `Click to draft ${deb.display_name}, or drag onto any slot`;
+      row.addEventListener("click", (ev) => {
+        if (ev.target && ev.target.closest("[data-no-drag], a[href]")) return;
+        const endedAt = Number(row.dataset.dragEndedAt || 0);
+        if (endedAt && Date.now() - endedAt < 250) return;
+        if (onPickDebater) onPickDebater(deb.id, targetSlot);
+      });
+      row.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          if (ev.target && ev.target.closest("[data-no-drag], a[href]")) return;
+          ev.preventDefault();
+          if (onPickDebater) onPickDebater(deb.id, targetSlot);
+        }
+      });
+    }
+
+    const left = el("div", "f-mkt-left");
+    const shield = renderShieldToken(deb, {
+      size: "sm",
+      interactive: canDrag,
+    });
     left.appendChild(shield);
 
     const info = el("div", "f-mkt-info");
-    const nameLink = el("a", "f-mkt-name f-mkt-name-link", deb.display_name);
-    nameLink.href = `./index.html#debater=${encodeURIComponent(deb.id)}`;
-    nameLink.target = "_blank";
-    nameLink.rel = "noopener noreferrer";
-    nameLink.title = `Open ${deb.display_name} in Analytics`;
-    info.appendChild(nameLink);
+    const nameRow = el("div", "f-mkt-name-row");
+    nameRow.appendChild(el("span", "f-mkt-name", deb.display_name));
+
+    const profileLink = el("a", "f-mkt-profile-btn");
+    profileLink.href = `./index.html#debater=${encodeURIComponent(deb.id)}`;
+    profileLink.target = "_blank";
+    profileLink.rel = "noopener noreferrer";
+    profileLink.dataset.noDrag = "1";
+    profileLink.title = `Open ${deb.display_name} in Analytics`;
+    profileLink.setAttribute("aria-label", `Open ${deb.display_name} in Analytics`);
+    profileLink.appendChild(svgIcon("external", 11));
+    profileLink.addEventListener("click", (ev) => ev.stopPropagation());
+    nameRow.appendChild(profileLink);
+    info.appendChild(nameRow);
     const formBadge = formatFormBadge(computeRecentForm(deb));
     const hasFilledWsdc = Math.floor(Number((deb && deb.wsdc_count) || 0)) >= 1;
     const pendingEuro =
@@ -481,15 +513,11 @@ export function renderMarketPanel(
     right.appendChild(priceWrap);
 
     const pickBtn = el(
-      "button",
-      `f-mini-btn${alreadyIn ? "" : !isOverBudget ? " f-mini-accent" : ""}`,
+      "span",
+      `f-mini-btn f-mkt-action-pill${alreadyIn ? " is-owned" : canPick ? " f-mini-accent" : " is-disabled"}`,
       alreadyIn ? (isSheetMode ? "Owned" : "In Squad") : replacingDeb ? "Swap" : "+ Draft"
     );
-    pickBtn.type = "button";
-    pickBtn.disabled = locked || alreadyIn || isOverBudget || (emptyCount === 0 && !replacingDeb);
-    pickBtn.addEventListener("click", () => {
-      if (onPickDebater) onPickDebater(deb.id, targetSlot);
-    });
+    pickBtn.setAttribute("aria-hidden", "true");
     right.appendChild(pickBtn);
 
     row.appendChild(right);

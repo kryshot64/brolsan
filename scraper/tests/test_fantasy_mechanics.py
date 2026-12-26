@@ -913,3 +913,61 @@ def test_multi_event_free_transfers_and_minus_8_deduction_in_standings():
     assert st["u1"]["free_transfers_remaining"] == 0
     assert st["u2"]["total_points"] == 40.0  # 12 + 12 + 4 + 12
     assert st["u2"]["free_transfers_remaining"] == 0
+
+
+def test_pickems_only_entry_before_drafting_wins_free_transfer():
+    debs_list = [_deb(f"d{i}", 76, tourns=3) for i in range(1, 6)]
+    speeches_data = {"tournaments": [], "by_debater": {}}
+    season_cfg = {
+        "budget": 100.0,
+        "free_transfers_per_split": 1,
+        "extra_transfer_cost": 8.0,
+        "min_draft_tournaments": 2,
+        "splits": {
+            "winter": {
+                "label": "Winter",
+                "events": [
+                    {
+                        "event_id": "e1_pk_only",
+                        "tournament_name": "T1",
+                        "format": "KP",
+                        "lock_at": "2026-10-01T14:00:00Z",
+                        "weight": 1.0,
+                        "pickems": [
+                            {"id": "q1", "prompt": "Final before 22:00?", "options": ["Yes", "No"], "correct_option": "Yes"},
+                        ],
+                    }
+                ],
+            }
+        },
+    }
+    # u1 submitted ONLY Pick'ems (empty starters/subs) before drafting; u2 missed the Pick'em
+    entries = [
+        {
+            "uid": "u1",
+            "event_id": "e1_pk_only",
+            "payload": {"starters": [None, None, None], "subs": [None, None], "captain_id": None, "pickem_answers": {"q1": "Yes"}},
+        },
+        {
+            "uid": "u2",
+            "event_id": "e1_pk_only",
+            "payload": {"starters": ["d1", "d2", "d3"], "subs": ["d4", "d5"], "captain_id": "d1", "pickem_answers": {"q1": "No"}},
+        },
+    ]
+    leagues = {"L1": {"name": "Pickem Pre-Draft", "member_uids": ["u1", "u2"]}}
+    compiled = compile_split(
+        "winter",
+        season_config=season_cfg,
+        entries=entries,
+        leagues=leagues,
+        managers_by_uid={"u1": {"display_name": "U1"}, "u2": {"display_name": "U2"}},
+        debaters_data={"debaters": debs_list},
+        speeches_data=speeches_data,
+    )
+    lg = compiled["leagues"]["L1"]
+    assert lg["pickems"]["e1_pk_only"]["winners"] == ["u1"]
+    assert lg["receipts"]["e1_pk_only"]["u1"]["valid_entry"] is False
+    assert lg["receipts"]["e1_pk_only"]["u1"]["banked_free_transfer_won"] is True
+    st = {row["uid"]: row for row in lg["standings"]}
+    assert st["u1"]["free_transfers_remaining"] == 2  # 1 initial + 1 won from Pick'ems!
+    assert st["u2"]["free_transfers_remaining"] == 1

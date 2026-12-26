@@ -35,7 +35,7 @@ import {
   attachShieldDrag,
   attachShieldHoverTilt,
   sfx,
-} from "./ui_motion.js?v=10";
+} from "./ui_motion.js?v=11";
 
 let prevRemainingBudget = null;
 
@@ -223,6 +223,7 @@ export function renderPitchView(
     transferCount = 0,
     paidSwaps = 0,
     estPenalty = 0,
+    hideFreeTransfers = false,
     activeTargetSlot = null,
     activeActionSlot = null,
     showOpenMarketBtn = false,
@@ -261,7 +262,7 @@ export function renderPitchView(
 
   // 1. Telemetry Strip: Shown ONLY while drafting is open (hidden when Locked or Evaluated!)
   if (!locked && !isEvaluated) {
-    const kpiStrip = el("div", "f-telemetry-strip-v2");
+    const kpiStrip = el("div", `f-telemetry-strip-v2${hideFreeTransfers ? " is-single" : ""}`);
 
     const budgetKpi = el("div", "f-tel-card f-tel-budget-wide");
     const budgetTop = el("div", "f-tel-top");
@@ -295,30 +296,32 @@ export function renderPitchView(
     budgetKpi.appendChild(budgetValRow);
     kpiStrip.appendChild(budgetKpi);
 
-    const freeUsed = Math.min(transferCount, freeTransfers);
-    const freeLeftAfter = Math.max(0, freeTransfers - freeUsed);
-    const ftTone = paidSwaps > 0 ? " is-penalty" : transferCount > 0 ? " is-using-free" : "";
-    const ftKpi = el("div", `f-tel-card f-tel-ft${ftTone}`);
-    ftKpi.appendChild(el("span", "f-tel-lbl", paidSwaps > 0 ? "Transfer Hit" : "Free Transfers"));
-    if (paidSwaps > 0) {
-      ftKpi.appendChild(el("div", "f-tel-val mono is-over", `−${formatFantasyPoints(estPenalty)} pts`));
-      ftKpi.appendChild(
-        el(
-          "span",
-          "f-tel-foot mono",
-          freeUsed > 0 ? `${freeUsed} free · ${paidSwaps} paid` : `${paidSwaps} paid swap${paidSwaps === 1 ? "" : "s"}`
-        )
-      );
-    } else if (transferCount > 0) {
-      ftKpi.appendChild(el("div", "f-tel-val mono is-lime", `${freeLeftAfter} left`));
-      ftKpi.appendChild(el("span", "f-tel-foot mono", `Using ${freeUsed} free`));
-    } else {
-      ftKpi.appendChild(el("div", "f-tel-val mono", `${freeTransfers} free`));
-      ftKpi.appendChild(
-        el("span", "f-tel-foot", freeTransfers > 0 ? "Extra −8 pts" : "Swaps −8 pts")
-      );
+    if (!hideFreeTransfers) {
+      const freeUsed = Math.min(transferCount, freeTransfers);
+      const freeLeftAfter = Math.max(0, freeTransfers - freeUsed);
+      const ftTone = paidSwaps > 0 ? " is-penalty" : transferCount > 0 ? " is-using-free" : "";
+      const ftKpi = el("div", `f-tel-card f-tel-ft${ftTone}`);
+      ftKpi.appendChild(el("span", "f-tel-lbl", paidSwaps > 0 ? "Transfer Hit" : "Free Transfers"));
+      if (paidSwaps > 0) {
+        ftKpi.appendChild(el("div", "f-tel-val mono is-over", `−${formatFantasyPoints(estPenalty)} pts`));
+        ftKpi.appendChild(
+          el(
+            "span",
+            "f-tel-foot mono",
+            freeUsed > 0 ? `${freeUsed} free · ${paidSwaps} paid` : `${paidSwaps} paid swap${paidSwaps === 1 ? "" : "s"}`
+          )
+        );
+      } else if (transferCount > 0) {
+        ftKpi.appendChild(el("div", "f-tel-val mono is-lime", `${freeLeftAfter} left`));
+        ftKpi.appendChild(el("span", "f-tel-foot mono", `Using ${freeUsed} free`));
+      } else {
+        ftKpi.appendChild(el("div", "f-tel-val mono", `${freeTransfers} free`));
+        ftKpi.appendChild(
+          el("span", "f-tel-foot", freeTransfers > 0 ? "Extra −8 pts" : "Swaps −8 pts")
+        );
+      }
+      kpiStrip.appendChild(ftKpi);
     }
-    kpiStrip.appendChild(ftKpi);
 
     mountEl.appendChild(kpiStrip);
   } else if (hasResults) {
@@ -557,7 +560,8 @@ export function renderPitchView(
       });
       if (canDragHere) {
         attachShieldHoverTilt(token);
-        attachShieldDrag(token, {
+        bodyTrigger.classList.add("is-draggable");
+        attachShieldDrag(bodyTrigger, {
           debater: deb,
           source: { kind: "slot", group, idx, debaterId: deb.id, isCaptain: isCaptainSlot },
           scopeRoot: dragScopeRoot || mountEl,
