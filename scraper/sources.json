@@ -36,7 +36,32 @@
       ]
     }
   ],
-  "pending_special_events": [],
+  "pending_special_events": [
+    {
+      "name": "WSDC 2027",
+      "year": 2027,
+      "special_event": "wsdc",
+      "speakers": [
+        "jan-cetl",
+        "jonas-houdek",
+        "krystof-olsa",
+        "petr-kosicka",
+        "petr-kramar"
+      ]
+    },
+    {
+      "name": "EuroSDC 2027",
+      "year": 2027,
+      "special_event": "eurosdc",
+      "speakers": [
+        "jakub-novak",
+        "julie-domanska",
+        "tadeas-navratil",
+        "vit-zetek",
+        "zuzana-stachovska"
+      ]
+    }
+  ],
   "tabbycat": [
     {
       "name": "WSDC 2026",
