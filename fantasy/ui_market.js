@@ -16,7 +16,7 @@ import {
   renderShieldToken,
   svgIcon,
 } from "./ui_dom.js?v=10";
-import { attachSheetSwipeDismiss, attachShieldDrag, sfx } from "./ui_motion.js?v=11";
+import { attachSheetSwipeDismiss, attachShieldDrag, sfx } from "./ui_motion.js?v=12";
 
 export function renderMarketPanel(
   mountEl,
@@ -323,12 +323,17 @@ export function renderMarketPanel(
   }
 
   const avgPerSlot =
-    !replacingDeb && emptyCount >= 2 && remaining > 0 ? avgBudgetPerSlot(remaining, emptyCount) : null;
-  const showFitAvg = avgPerSlot !== null && avgPerSlot < availableForPick - 0.05;
+    !replacingDeb && emptyCount >= 1 && remaining > 0 ? avgBudgetPerSlot(remaining, emptyCount) : null;
+  const showFitAvg =
+    avgPerSlot !== null &&
+    (emptyCount >= 2 ? avgPerSlot < availableForPick - 0.05 : Boolean(filters.fitAvgOnly));
   if (fitAvgWrap) fitAvgWrap.classList.toggle("hidden", !showFitAvg);
   if (fitAvgChk) fitAvgChk.checked = Boolean(filters.fitAvgOnly);
   if (fitAvgLblText && avgPerSlot !== null) {
-    fitAvgLblText.textContent = `≤ ${avgPerSlot.toFixed(1)}M avg`;
+    fitAvgLblText.textContent =
+      emptyCount === 1
+        ? `≤ ${avgPerSlot.toFixed(1)}M left`
+        : `≤ ${avgPerSlot.toFixed(1)}M avg`;
   }
 
   const q = normalizeSearch(filters.query || "");

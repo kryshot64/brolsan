@@ -13,7 +13,7 @@ import {
   svgEl,
   svgIcon,
 } from "./ui_dom.js?v=10";
-import { attachShieldHoverTilt, sfx } from "./ui_motion.js?v=11";
+import { attachShieldHoverTilt, sfx } from "./ui_motion.js?v=12";
 
 function buildGoogleGIcon() {
   const svg = svgEl("svg", {

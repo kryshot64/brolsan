@@ -35,7 +35,7 @@ import {
   attachShieldDrag,
   attachShieldHoverTilt,
   sfx,
-} from "./ui_motion.js?v=11";
+} from "./ui_motion.js?v=12";
 
 let prevRemainingBudget = null;
 

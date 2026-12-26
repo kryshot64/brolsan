@@ -40,7 +40,7 @@ import {
   triggerSocketImpact,
   triggerSocketRejectFlash,
   triggerSquadCompleteWave,
-} from "./ui_motion.js?v=11";
+} from "./ui_motion.js?v=12";
 import {
   renderAuthGate,
   renderLeagueProfileModal,
@@ -52,12 +52,12 @@ import {
   renderPitchView,
   renderStickySaveBar,
   resolveFormationOrder,
-} from "./ui_pitch.js?v=11";
-import { renderMarketPanel } from "./ui_market.js?v=11";
+} from "./ui_pitch.js?v=12";
+import { renderMarketPanel } from "./ui_market.js?v=12";
 import { renderPickemsView } from "./ui_pickems.js?v=11";
-import { renderLeagueView } from "./ui_league.js?v=10";
+import { renderLeagueView } from "./ui_league.js?v=11";
 import { shareH2HCard, shareScorecardCard, shareSquadCard } from "./share_card.js?v=10";
-import { renderMatchdayReveal } from "./ui_reveal.js?v=10";
+import { renderMatchdayReveal } from "./ui_reveal.js?v=11";
 
 const TEST_PASSWORD = "brolsan";
 const PINNED_STORAGE_KEY = "karticky_pinned_debater_id";

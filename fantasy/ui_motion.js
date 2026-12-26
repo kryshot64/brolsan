@@ -367,25 +367,20 @@ export function attachShieldDrag(handleEl, {
   scopeRoot,
   canDropOnSocket, // (target: { group, idx }) => { ok: boolean, reason?: string }
   onDropOnSocket,  // (source, target) => void
-  onEdgeSell,      // (source) => void  (left or right viewport edge)
+  onEdgeSell,      // (source) => void  (drop onto red Market sell zone)
   onReject,        // (reason: string) => void
   ignoreSelector = "a, input, select, textarea, [data-no-drag], .f-slot-action-rail, .f-slot-breakdown-pop",
   disabled = false,
 }) {
   if (!handleEl || !debater || disabled) return;
-  if (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(pointer: coarse)").matches
-  ) {
-    return;
-  }
 
   handleEl.setAttribute("draggable", "false");
   handleEl.addEventListener("dragstart", (ev) => ev.preventDefault());
 
   handleEl.addEventListener("pointerdown", (downEvent) => {
-    if (downEvent.pointerType === "touch") return;
+    const isTouch = downEvent.pointerType === "touch";
+    // Keep vertical scrolling smooth inside mobile market sheet (tapping a row drafts immediately)
+    if (isTouch && source.kind === "market") return;
     if (downEvent.button !== 0 && downEvent.pointerType === "mouse") return;
     if (ignoreSelector && downEvent.target && downEvent.target.closest(ignoreSelector)) return;
 
@@ -393,6 +388,8 @@ export function attachShieldDrag(handleEl, {
     const startY = downEvent.clientY;
     const pointerId = downEvent.pointerId;
     let dragging = false;
+    let cancelledBeforeDrag = false;
+    let holdTimer = 0;
     let rafId = 0;
 
     let cursorX = startX;
@@ -403,13 +400,15 @@ export function attachShieldDrag(handleEl, {
     let rotZ = 0;
 
     let ghost = null;
-    let trashDock = null;
-    let hoveredTrash = false;
+    let sellZoneEl = null;
+    let sellZoneHitTarget = null;
+    let sellMarketPanel = null;
+    let hoveredSell = false;
     let hoveredSocket = null;
     let hoveredMeta = null;
     let hoveredCheck = { ok: false };
 
-    const showTrashDock = source.kind === "slot" && Boolean(onEdgeSell);
+    const showSellZone = source.kind === "slot" && Boolean(onEdgeSell);
 
     const getSockets = () => {
       const root = (typeof scopeRoot === "function" ? scopeRoot() : scopeRoot) || document;
@@ -441,11 +440,11 @@ export function attachShieldDrag(handleEl, {
       });
     };
 
-    const isInsideTrashDock = (x, y) => {
-      if (!trashDock) return false;
-      const rect = trashDock.getBoundingClientRect();
+    const isInsideSellZone = (x, y) => {
+      if (!sellZoneHitTarget) return false;
+      const rect = sellZoneHitTarget.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return false;
-      return x >= rect.left - 24 && x <= rect.right + 24 && y >= rect.top - 22 && y <= rect.bottom + 24;
+      return x >= rect.left - 12 && x <= rect.right + 12 && y >= rect.top - 12 && y <= rect.bottom + 12;
     };
 
     const findMagneticSocket = (x, y) => {
@@ -468,8 +467,54 @@ export function attachShieldDrag(handleEl, {
       return best;
     };
 
+    const mountSellZone = (layer) => {
+      const mktPanel = document.querySelector("#market-mount:not(.is-sheet-mode) .f-market-panel");
+      const mktRect = mktPanel ? mktPanel.getBoundingClientRect() : null;
+      const refundTxt = debater && typeof debater._price === "number" ? `+${debater._price.toFixed(1)}M REFUND` : "";
+
+      if (mktPanel && mktRect && mktRect.width > 120 && mktRect.height > 120) {
+        // Desktop: turn the entire Market panel red as the Drop-to-Sell zone!
+        sellMarketPanel = mktPanel;
+        mktPanel.classList.add("is-sell-target");
+        sellZoneEl = el("div", "f-market-sell-overlay");
+        const inner = el("div", "f-market-sell-inner");
+        const ico = el("div", "f-market-sell-ico");
+        ico.appendChild(svgIcon("close", 28));
+        inner.appendChild(ico);
+        inner.appendChild(el("div", "f-market-sell-title mono", "DROP HERE TO SELL"));
+        if (refundTxt) {
+          inner.appendChild(el("div", "f-market-sell-sub mono", refundTxt));
+        }
+        sellZoneEl.appendChild(inner);
+        mktPanel.appendChild(sellZoneEl);
+        sellZoneHitTarget = mktPanel;
+        window.requestAnimationFrame(() => sellZoneEl && sellZoneEl.classList.add("is-visible"));
+      } else {
+        // Mobile / Compact viewport: slide up a matching full-width red Market Sell Zone
+        sellZoneEl = el("div", "f-mobile-sell-zone");
+        const ico = el("span", "f-market-sell-ico is-sm");
+        ico.appendChild(svgIcon("close", 20));
+        sellZoneEl.appendChild(ico);
+        const copy = el("div", "f-mobile-sell-copy");
+        copy.appendChild(el("span", "f-market-sell-title mono", "DROP HERE TO SELL"));
+        if (refundTxt) {
+          copy.appendChild(el("span", "f-market-sell-sub mono", refundTxt));
+        }
+        sellZoneEl.appendChild(copy);
+        layer.appendChild(sellZoneEl);
+        sellZoneHitTarget = sellZoneEl;
+        window.requestAnimationFrame(() => sellZoneEl && sellZoneEl.classList.add("is-visible"));
+      }
+    };
+
     const startDrag = () => {
+      if (dragging || cancelledBeforeDrag) return;
       dragging = true;
+      try {
+        handleEl.setPointerCapture(pointerId);
+      } catch (_err) {
+        // Ignore
+      }
       try {
         const sel = window.getSelection && window.getSelection();
         if (sel && sel.rangeCount > 0) sel.removeAllRanges();
@@ -482,12 +527,8 @@ export function attachShieldDrag(handleEl, {
 
       const layer = getFxLayer();
 
-      if (showTrashDock) {
-        trashDock = el("div", "f-drag-trash-dock");
-        trashDock.appendChild(svgIcon("close", 18));
-        trashDock.appendChild(el("span", "f-drag-trash-label mono", "DROP HERE TO REMOVE"));
-        layer.appendChild(trashDock);
-        window.requestAnimationFrame(() => trashDock && trashDock.classList.add("is-visible"));
+      if (showSellZone) {
+        mountSellZone(layer);
       }
 
       ghost = el("div", "f-drag-ghost");
@@ -513,10 +554,11 @@ export function attachShieldDrag(handleEl, {
         let targetX = cursorX;
         let targetY = cursorY;
 
-        hoveredTrash = isInsideTrashDock(cursorX, cursorY);
-        if (trashDock) trashDock.classList.toggle("is-hot", hoveredTrash);
+        hoveredSell = isInsideSellZone(cursorX, cursorY);
+        if (sellZoneEl) sellZoneEl.classList.toggle("is-hot", hoveredSell);
+        if (sellMarketPanel) sellMarketPanel.classList.toggle("is-sell-hot", hoveredSell);
 
-        if (hoveredTrash) {
+        if (hoveredSell) {
           if (hoveredSocket) {
             hoveredSocket.classList.remove("is-drop-over", "is-drop-invalid");
             delete hoveredSocket.dataset.dodge;
@@ -524,11 +566,6 @@ export function attachShieldDrag(handleEl, {
             hoveredSocket = null;
             hoveredMeta = null;
             hoveredCheck = { ok: false };
-          }
-          if (trashDock) {
-            const tr = trashDock.getBoundingClientRect();
-            targetX = cursorX + (tr.left + tr.width / 2 - cursorX) * 0.25;
-            targetY = cursorY + (tr.top + tr.height / 2 - cursorY) * 0.25;
           }
         } else {
           // Magnetic pull toward nearest shield-shaped hole
@@ -587,7 +624,7 @@ export function attachShieldDrag(handleEl, {
         const targetRot = prefersReducedMotion() ? 0 : Math.max(-12, Math.min(12, velX * 0.92));
         rotZ += (targetRot - rotZ) * 0.22;
 
-        const scale = hoveredTrash ? 0.92 : hoveredSocket && hoveredCheck.ok ? 1.04 : 1.09;
+        const scale = hoveredSell ? 0.92 : hoveredSocket && hoveredCheck.ok ? 1.04 : 1.09;
         ghost.style.transform =
           `translate3d(${posX.toFixed(1)}px, ${posY.toFixed(1)}px, 0) ` +
           `translate(-50%, -50%) rotate(${rotZ.toFixed(2)}deg) scale(${scale})`;
@@ -610,14 +647,19 @@ export function attachShieldDrag(handleEl, {
       handleEl.classList.remove("is-drag-source");
       clearHoverStates();
 
-      if (trashDock) {
-        const d = trashDock;
+      if (sellMarketPanel) {
+        sellMarketPanel.classList.remove("is-sell-target", "is-sell-hot");
+        sellMarketPanel = null;
+      }
+      if (sellZoneEl) {
+        const d = sellZoneEl;
         d.classList.remove("is-visible", "is-hot");
         window.setTimeout(() => {
           if (d.parentNode) d.parentNode.removeChild(d);
         }, 180);
-        trashDock = null;
+        sellZoneEl = null;
       }
+      sellZoneHitTarget = null;
 
       if (!ghost) return;
       const g = ghost;
@@ -647,16 +689,37 @@ export function attachShieldDrag(handleEl, {
       }
     };
 
+    const onTouchMoveGuard = (ev) => {
+      if (dragging && ev.cancelable) ev.preventDefault();
+    };
+
+    if (isTouch) {
+      // Brief press-and-hold (160ms) starts smooth touch drag without hijacking vertical page scroll
+      holdTimer = window.setTimeout(() => {
+        holdTimer = 0;
+        if (!cancelledBeforeDrag && !dragging) {
+          startDrag();
+        }
+      }, 160);
+      window.addEventListener("touchmove", onTouchMoveGuard, { passive: false });
+    }
+
     const onMove = (ev) => {
       if (ev.pointerId !== pointerId) return;
       cursorX = ev.clientX;
       cursorY = ev.clientY;
-      if (!dragging && Math.hypot(cursorX - startX, cursorY - startY) >= 6) {
-        try {
-          handleEl.setPointerCapture(pointerId);
-        } catch (_err) {
-          // Ignore
+      const dist = Math.hypot(cursorX - startX, cursorY - startY);
+      if (isTouch) {
+        if (!dragging && dist >= 10) {
+          // User started scrolling before hold elapsed -> cancel drag so page scrolls freely
+          cancelledBeforeDrag = true;
+          if (holdTimer) {
+            window.clearTimeout(holdTimer);
+            holdTimer = 0;
+          }
+          return;
         }
+      } else if (!dragging && dist >= 6) {
         startDrag();
       }
       if (dragging) ev.preventDefault();
@@ -664,13 +727,20 @@ export function attachShieldDrag(handleEl, {
 
     const onUp = (ev) => {
       if (ev.pointerId !== pointerId) return;
+      if (holdTimer) {
+        window.clearTimeout(holdTimer);
+        holdTimer = 0;
+      }
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
+      if (isTouch) {
+        window.removeEventListener("touchmove", onTouchMoveGuard);
+      }
 
       if (!dragging) return;
 
-      if (hoveredTrash && onEdgeSell) {
+      if (hoveredSell && onEdgeSell) {
         cleanupDragVisuals(null);
         onEdgeSell(source);
       } else if (hoveredSocket && hoveredMeta && hoveredCheck.ok && !hoveredCheck.same) {

@@ -25,7 +25,7 @@ import {
   sfx,
   staggerReveal,
   triggerHeroCelebration,
-} from "./ui_motion.js?v=11";
+} from "./ui_motion.js?v=12";
 
 const TRYOUTS_LABELS = {
   nt_selected: "National Team",

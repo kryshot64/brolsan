@@ -13,7 +13,7 @@ import {
   speakerTierLabel,
   svgIcon,
 } from "./ui_dom.js?v=10";
-import { animateNumber, prefersReducedMotion, sfx, spawnTierSparks } from "./ui_motion.js?v=11";
+import { animateNumber, prefersReducedMotion, sfx, spawnTierSparks } from "./ui_motion.js?v=12";
 
 const REVEAL_STORAGE_PREFIX = "karticky_reveal_seen_v1:";
 
