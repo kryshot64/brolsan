@@ -51,16 +51,6 @@ import {
   svgIcon,
 } from "./ui_dom.js";
 import {
-  shareH2HCard,
-  shareScorecardCard,
-  shareSquadCard,
-} from "./share_card.js";
-import {
-  hasSeenMatchdayReveal,
-  markMatchdayRevealSeen,
-  renderMatchdayReveal,
-} from "./ui_reveal.js";
-import {
   captureSocketRects,
   playFlipSwaps,
   sfx,
@@ -81,8 +71,59 @@ import {
   resolveFormationOrder,
 } from "./ui_pitch.js";
 import { renderMarketPanel } from "./ui_market.js";
-import { renderPickemsView } from "./ui_pickems.js";
-import { renderLeagueView } from "./ui_league.js";
+
+// Lazy-loaded non-initial UI modules (keeps initial JS critical path lean)
+let _shareCardModPromise = null;
+function loadShareCardModule() {
+  if (!_shareCardModPromise) _shareCardModPromise = import("./share_card.js");
+  return _shareCardModPromise;
+}
+
+let _pickemsMod = null;
+let _pickemsModPromise = null;
+function loadPickemsModule() {
+  if (!_pickemsModPromise) {
+    _pickemsModPromise = import("./ui_pickems.js").then((m) => {
+      _pickemsMod = m;
+      return m;
+    });
+  }
+  return _pickemsModPromise;
+}
+
+let _leagueMod = null;
+let _leagueModPromise = null;
+function loadLeagueModule() {
+  if (!_leagueModPromise) {
+    _leagueModPromise = import("./ui_league.js").then((m) => {
+      _leagueMod = m;
+      return m;
+    });
+  }
+  return _leagueModPromise;
+}
+
+let _revealMod = null;
+let _revealModPromise = null;
+function loadRevealModule() {
+  if (!_revealModPromise) {
+    _revealModPromise = import("./ui_reveal.js").then((m) => {
+      _revealMod = m;
+      return m;
+    });
+  }
+  return _revealModPromise;
+}
+
+const REVEAL_STORAGE_PREFIX = "karticky_reveal_seen_v1:";
+function hasSeenMatchdayRevealLocal(uid, eventId) {
+  if (!uid || !eventId) return true;
+  try {
+    return window.localStorage.getItem(`${REVEAL_STORAGE_PREFIX}${uid}:${eventId}`) === "1";
+  } catch (_err) {
+    return false;
+  }
+}
 
 const $ = (id) => document.getElementById(id);
 const PINNED_STORAGE_KEY = "karticky_pinned_debater_id";
@@ -544,31 +585,8 @@ function chooseDefaultEvent(events) {
     const udt = parseEventUnlockDate(e);
     return Boolean(ldt && nowMs >= ldt.getTime() && udt && nowMs < udt.getTime());
   });
-  const upcoming = state.events.find((e) => !isEventLocked(e));
-  const chosen = inWeekend || upcoming || state.events[state.events.length - 1] || null;
-  if (chosen) {
-    state.activeSplit = chosen.split || "winter";
-    state.selectedEventId = chosen.event_id;
-    state.selectedScorecardEventId = chosen.event_id;
-  } else {
-    // Check compiled snapshots if no events scheduled yet
-    let compSummer = null;
-    try {
-      compSummer = await getCompiledSplit("summer");
-    } catch (_err) {
-      compSummer = null;
-    }
-    const summerDropMs = Date.parse("2027-01-09T23:59:00+01:00");
-    state.activeSplit =
-      (compSummer && (compSummer.event_order || []).length > 0) || Date.now() >= summerDropMs
-        ? "summer"
-        : "winter";
-    state.selectedEventId = null;
-    state.selectedScorecardEventId = null;
-  }
-
-  await loadCompiledForSelectedLeague();
-  await loadEntryForSelectedEvent();
+  const upcoming = events.find((e) => !isEventLocked(e));
+  return inWeekend || upcoming || events[events.length - 1] || null;
 }
 
 function applyLoadedEntry(entry) {
@@ -737,7 +755,10 @@ async function loadFantasyStateForUser(user, seq) {
       if (seq !== authSeq) return;
       if (isBrandNewProfile && savedProfile) state.profile = savedProfile;
 
-      const useSummer = Boolean(compSummer && (compSummer.event_order || []).length > 0);
+      const summerDropMs = Date.parse("2027-01-09T23:59:00+01:00");
+      const useSummer = Boolean(
+        (compSummer && (compSummer.event_order || []).length > 0) || Date.now() >= summerDropMs
+      );
       state.activeSplit = useSummer ? "summer" : "winter";
       const chosenMeta = useSummer ? compSummer : compWinter;
       let compLeague = null;
@@ -1233,9 +1254,13 @@ function renderAll() {
 
   renderTournamentHero();
   renderTabBadges();
-  renderRosterAndMarket();
-  renderPickemsTab();
-  renderLeagueTab();
+  if (state.activeTab === "roster") {
+    renderRosterAndMarket();
+  } else if (state.activeTab === "pickems") {
+    renderPickemsTab();
+  } else if (state.activeTab === "league") {
+    renderLeagueTab();
+  }
   renderSaveBarAndModals();
   renderMatchdayRevealOverlay();
 }
@@ -1362,6 +1387,7 @@ function renderRosterAndMarket() {
     },
     onShareSquad: async () => {
       try {
+        const { shareSquadCard } = await loadShareCardModule();
         const check = validateRoster({
           starters: state.starters,
           subs: state.subs,
@@ -1457,12 +1483,22 @@ function renderRosterAndMarket() {
 }
 
 function renderPickemsTab() {
+  if (!_pickemsMod) {
+    loadPickemsModule()
+      .then(() => {
+        if (state.activeTab === "pickems" && state.user && !shouldShowOnboarding()) {
+          renderPickemsTab();
+        }
+      })
+      .catch((err) => setToast(`Could not load Pick'ems view: ${err.message}`, "error"));
+    return;
+  }
   const ev = getSelectedEvent();
   const locked = ev ? isEventLocked(ev) : false;
   const lg = getSelectedLeagueCompiled();
   const evPk = lg && lg.pickems && ev && lg.pickems[ev.event_id];
 
-  renderPickemsView($("pickems-mount"), {
+  _pickemsMod.renderPickemsView($("pickems-mount"), {
     event: ev,
     locked,
     pickemAnswers: state.pickemAnswers,
@@ -1492,7 +1528,7 @@ function maybeTriggerUnseenMatchdayReveal() {
       const rec = lg.receipts[eid] && lg.receipts[eid][state.user.uid];
       return Boolean(rec && rec.valid_entry);
     });
-  if (latestScored && !hasSeenMatchdayReveal(state.user.uid, latestScored)) {
+  if (latestScored && !hasSeenMatchdayRevealLocal(state.user.uid, latestScored)) {
     state.revealEventId = latestScored;
   }
 }
@@ -1503,13 +1539,31 @@ function renderMatchdayRevealOverlay() {
   const lg = getSelectedLeagueCompiled();
   const evId = state.revealEventId;
   if (!evId || !lg || !state.user) {
-    renderMatchdayReveal(modal, { isOpen: false });
+    if (_revealMod) {
+      _revealMod.renderMatchdayReveal(modal, { isOpen: false });
+    } else {
+      modal.classList.add("hidden");
+    }
     return;
   }
   const rec = lg.receipts && lg.receipts[evId] && lg.receipts[evId][state.user.uid];
   if (!rec || !rec.valid_entry) {
     state.revealEventId = null;
-    renderMatchdayReveal(modal, { isOpen: false });
+    if (_revealMod) {
+      _revealMod.renderMatchdayReveal(modal, { isOpen: false });
+    } else {
+      modal.classList.add("hidden");
+    }
+    return;
+  }
+  if (!_revealMod) {
+    loadRevealModule()
+      .then(() => {
+        if (state.revealEventId === evId) renderMatchdayRevealOverlay();
+      })
+      .catch(() => {
+        state.revealEventId = null;
+      });
     return;
   }
   const standings = lg.standings || [];
@@ -1531,12 +1585,12 @@ function renderMatchdayRevealOverlay() {
   }
   const lgMeta = getSelectedLeagueMeta();
   const dismiss = () => {
-    markMatchdayRevealSeen(state.user.uid, evId);
+    _revealMod.markMatchdayRevealSeen(state.user.uid, evId);
     state.revealEventId = null;
     renderMatchdayRevealOverlay();
   };
 
-  renderMatchdayReveal(modal, {
+  _revealMod.renderMatchdayReveal(modal, {
     isOpen: true,
     receipt: rec,
     eventLabel,
@@ -1552,10 +1606,10 @@ function renderMatchdayRevealOverlay() {
       state.selectedScorecardEventId = evId;
       state.selectedManagerUid = state.user.uid;
       switchTab("league");
-      renderLeagueTab();
     },
     onShare: async () => {
       try {
+        const { shareScorecardCard } = await loadShareCardModule();
         const mode = await shareScorecardCard({
           receipt: rec,
           eventLabel,
@@ -1579,18 +1633,27 @@ function renderMatchdayRevealOverlay() {
 }
 
 function renderLeagueTab() {
+  const scBackdrop = $("scorecard-sheet-backdrop");
+  const sheetMode = isLeagueSheetViewport();
+  if (scBackdrop) {
+    scBackdrop.classList.toggle("hidden", !(sheetMode && state.scorecardSheetOpen && state.activeTab === "league"));
+  }
+  if (!_leagueMod) {
+    loadLeagueModule()
+      .then(() => {
+        if (state.activeTab === "league" && state.user && !shouldShowOnboarding()) {
+          renderLeagueTab();
+        }
+      })
+      .catch((err) => setToast(`Could not load League view: ${err.message}`, "error"));
+    return;
+  }
   const lgMeta = getSelectedLeagueMeta();
   const lgCompiled = getSelectedLeagueCompiled();
   const compiledEvents = (state.compiled && state.compiled.events) || state.events;
   const eventOrder = (state.compiled && state.compiled.event_order) || [];
-  const sheetMode = isLeagueSheetViewport();
 
-  const scBackdrop = $("scorecard-sheet-backdrop");
-  if (scBackdrop) {
-    scBackdrop.classList.toggle("hidden", !(sheetMode && state.scorecardSheetOpen && state.activeTab === "league"));
-  }
-
-  renderLeagueView($("league-mount"), {
+  _leagueMod.renderLeagueView($("league-mount"), {
     splitId: state.activeSplit,
     leagueMeta: lgMeta,
     compiledLeague: lgCompiled,
@@ -1631,6 +1694,7 @@ function renderLeagueTab() {
     },
     onShareH2H: async ({ myReceipt, rivalReceipt, myRow, rivalRow, eventLabel }) => {
       try {
+        const { shareH2HCard } = await loadShareCardModule();
         const mode = await shareH2HCard({
           myReceipt,
           rivalReceipt,
@@ -1651,6 +1715,7 @@ function renderLeagueTab() {
     },
     onShareScorecard: async ({ receipt, eventLabel, mgrRow, rankDelta, isMvp }) => {
       try {
+        const { shareScorecardCard } = await loadShareCardModule();
         const mode = await shareScorecardCard({
           receipt,
           eventLabel,
@@ -1815,6 +1880,11 @@ function switchTab(tabName) {
   });
   const scBackdrop = $("scorecard-sheet-backdrop");
   if (scBackdrop && tabName !== "league") scBackdrop.classList.add("hidden");
+  if (state.user && !shouldShowOnboarding()) {
+    if (tabName === "roster") renderRosterAndMarket();
+    else if (tabName === "pickems") renderPickemsTab();
+    else if (tabName === "league") renderLeagueTab();
+  }
   renderSaveBarAndModals();
 }
 

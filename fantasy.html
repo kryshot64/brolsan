@@ -10,11 +10,23 @@
   <title>Buzernat Fantasy</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./ico.ico?v=3" type="image/x-icon" />
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
+  <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=17" />
-  <link rel="stylesheet" href="./fantasy/fantasy.css?v=5" />
+  <link rel="preload" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800;900&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet" /></noscript>
+  <link rel="preload" href="./data/fantasy_debaters.json" as="fetch" crossorigin />
+  <link rel="modulepreload" href="./fantasy/firebase.js" />
+  <link rel="modulepreload" href="./fantasy/api.js" />
+  <link rel="modulepreload" href="./fantasy/pricing.js" />
+  <link rel="modulepreload" href="./fantasy/ui_dom.js" />
+  <link rel="modulepreload" href="./fantasy/ui_motion.js" />
+  <link rel="modulepreload" href="./fantasy/ui_pitch.js" />
+  <link rel="modulepreload" href="./fantasy/ui_market.js" />
+  <link rel="modulepreload" href="./fantasy/ui_onboarding.js" />
+  <link rel="stylesheet" href="./fantasy/fantasy.css?v=6" />
 </head>
 <body class="f-body">
   <header class="f-topbar">
@@ -225,6 +237,6 @@
     </div>
   </div>
 
-  <script type="module" src="./fantasy/app.js?v=6"></script>
+  <script type="module" src="./fantasy/app.js?v=7"></script>
 </body>
 </html>

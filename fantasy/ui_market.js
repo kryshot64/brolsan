@@ -356,14 +356,16 @@ export function renderMarketPanel(
     : `${pool.length} active debaters`;
 
   clear(listEl);
+  listEl.scrollTop = 0;
   if (pool.length === 0) {
+    listEl._mktPager = null;
     listEl.appendChild(
       el("div", "f-empty f-market-empty", "No active debaters match. Try clearing your search or price filters.")
     );
     return;
   }
 
-  pool.forEach((deb) => {
+  const buildRow = (deb) => {
     const alreadyIn = inRoster.has(deb.id);
     const shortfall = Math.round((deb._price - availableForPick) * 10) / 10;
     const isOverBudget = !alreadyIn && shortfall > 0.01;
@@ -449,6 +451,38 @@ export function renderMarketPanel(
     right.appendChild(pickBtn);
 
     row.appendChild(right);
-    listEl.appendChild(row);
-  });
+    return row;
+  };
+
+  const BATCH_SIZE = 40;
+  const pager = { pool, cursor: 0, buildRow };
+  const appendNextBatch = () => {
+    if (pager.cursor >= pager.pool.length) return;
+    const end = Math.min(pager.pool.length, pager.cursor + BATCH_SIZE);
+    const frag = document.createDocumentFragment();
+    for (let i = pager.cursor; i < end; i += 1) {
+      frag.appendChild(pager.buildRow(pager.pool[i]));
+    }
+    pager.cursor = end;
+    listEl.appendChild(frag);
+  };
+  pager.appendNextBatch = appendNextBatch;
+  listEl._mktPager = pager;
+
+  if (!listEl._mktScrollBound) {
+    listEl._mktScrollBound = true;
+    listEl.addEventListener(
+      "scroll",
+      () => {
+        const activePager = listEl._mktPager;
+        if (!activePager || activePager.cursor >= activePager.pool.length) return;
+        if (listEl.scrollTop + listEl.clientHeight >= listEl.scrollHeight - 320) {
+          activePager.appendNextBatch();
+        }
+      },
+      { passive: true }
+    );
+  }
+
+  appendNextBatch();
 }

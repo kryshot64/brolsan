@@ -1,5 +1,199 @@
 /* Buzernat v4.0 Fantasy Debate — Matte Dark Swiss Broadcast × Tactile Shield Board
-   Strict matte dark mode (#0C0F14 / #13171F / #1A202B), 1px hairlines, ZERO neon glow. */
+   Strict matte dark mode (#0C0F14 / #13171F / #1A202B), 1px hairlines, ZERO neon glow.
+   Standalone stylesheet (decoupled from 89 KB Analytics styles.css). */
+
+:root {
+  /* Matte charcoal surfaces (no pure #000000) */
+  --bg: #0C0F14;
+  --bg-panel: #13171F;
+  --bg-elevated: #1A202B;
+  --hairline: rgba(232, 234, 237, 0.09);
+  --hairline-strong: rgba(232, 234, 237, 0.18);
+
+  /* Off-white text hierarchy (no pure #FFFFFF glare) */
+  --text: #E8EAED;
+  --text-secondary: #9AA3B0;
+  --text-muted: #6E7785;
+  --text-on-accent: #0B0E13;
+
+  /* Czech debate logo triad */
+  --brand-lime: #d1d626;
+  --brand-orange: #d88230;
+  --brand-blue: #23a3dd;
+
+  /* Typography */
+  --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-crest: "Outfit", system-ui, sans-serif;
+
+  /* Nested radii */
+  --radius-outer: 10px;
+  --radius-control: 6px;
+  --radius-tag: 4px;
+  --radius-bar: 2px;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.tabular,
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--brand-blue);
+  outline-offset: 2px;
+}
+
+/* Pixel-locked shared topbar & triad rule (matches Analytics header) */
+.brand-rule {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 100%;
+  height: 2px;
+}
+
+.brand-rule-seg {
+  display: block;
+  height: 2px;
+}
+
+.seg-lime { background: var(--brand-lime); }
+.seg-orange { background: var(--brand-orange); }
+.seg-blue { background: var(--brand-blue); }
+
+.bz-topbar-inner {
+  width: 100%;
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 0 20px;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 480px) {
+  .bz-topbar-inner {
+    padding: 8px 14px;
+  }
+}
+
+.bz-mode-group {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.bz-brand-wordmark {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  line-height: 1;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font-family: var(--font-crest);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.bz-brand-wordmark:hover {
+  color: var(--brand-lime);
+}
+
+.bz-mode-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--bg);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-control);
+}
+
+.bz-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 11px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.bz-mode-btn:hover {
+  color: var(--text);
+  background: var(--bg-elevated);
+}
+
+.bz-mode-btn.is-active.mode-analytics {
+  background: var(--brand-blue);
+  color: var(--text-on-accent);
+  font-weight: 700;
+}
+
+.bz-mode-btn.is-active.mode-fantasy {
+  background: var(--brand-lime);
+  color: var(--text-on-accent);
+  font-weight: 700;
+}
 
 .f-body {
   background: var(--bg);
@@ -4962,6 +5156,11 @@
 @media (max-width: 1039px) {
   .f-skel-market { display: none; }
   .f-skel-tabs { grid-template-columns: repeat(3, 1fr); }
+}
+
+.f-mkt-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 58px;
 }
 
 .f-hub.is-hydrating {
