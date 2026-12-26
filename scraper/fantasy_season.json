@@ -39,7 +39,35 @@
         {
           "event_id": "tryouts_test_2027_01",
           "split": "winter",
-          "pickems": [],
+          "pickems": [
+            {
+              "id": "q1",
+              "prompt": "Budou 4 returning members?",
+              "options": [
+                "Yes",
+                "No"
+              ],
+              "correct_option": null
+            },
+            {
+              "id": "q2",
+              "prompt": "Bude rozhodnutí před 22:00?",
+              "options": [
+                "Yes",
+                "No"
+              ],
+              "correct_option": null
+            },
+            {
+              "id": "q3",
+              "prompt": "Pojedou všichni NT members jako debatéři na eurosdc?",
+              "options": [
+                "Yes",
+                "No"
+              ],
+              "correct_option": null
+            }
+          ],
           "manual_bonuses": {
             "nt_selected": [],
             "eurosdc_backups": [],
@@ -51,7 +79,12 @@
           "kind": "tryouts",
           "lock_at": "2027-01-08T19:00:00Z",
           "unlock_at": "2027-01-09T19:00:00Z",
-          "weight": 1.0
+          "weight": 1.0,
+          "pickem_tiebreaker": {
+            "id": "tb",
+            "prompt": "Kolik lidí se bude účastnit tryouts?",
+            "actual_value": null
+          }
         }
       ]
     },
