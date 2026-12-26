@@ -203,6 +203,18 @@ def stage_pages(root_dir: Path = Path("."), output_dir: Path = Path("_site")) ->
             encoding="utf-8",
         )
         staged.append("data/fantasy_debaters.json")
+        # Inject slim dataset preload into staged fantasy.html only (zero 404s in local repo dev)
+        staged_fhtml = out / "fantasy.html"
+        if staged_fhtml.is_file():
+            fhtml_txt = staged_fhtml.read_text(encoding="utf-8")
+            preload_tag = '  <link rel="preload" href="./data/fantasy_debaters.json" as="fetch" crossorigin />\n'
+            if preload_tag.strip() not in fhtml_txt and 'rel="modulepreload"' in fhtml_txt:
+                fhtml_txt = fhtml_txt.replace(
+                    '  <link rel="modulepreload"',
+                    preload_tag + '  <link rel="modulepreload"',
+                    1,
+                )
+                staged_fhtml.write_text(fhtml_txt, encoding="utf-8")
 
     for rel_dir in OPTIONAL_DIRS:
         src_dir = root / rel_dir

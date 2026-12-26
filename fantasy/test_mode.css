@@ -177,27 +177,27 @@
   }
 }
 
-/* Discreet Floating Restore Pill (Native View Only) */
+/* Discreet Floating Restore Pill (Native View Only — parked below topbar so it NEVER overlaps SAVE!) */
 .tm-restore-pill {
   position: fixed;
-  right: 16px;
-  bottom: 16px;
+  right: 14px;
+  top: 62px;
   z-index: 48;
   appearance: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 11px;
+  padding: 5px 10px;
   border-radius: 999px;
   border: 1px solid var(--hairline-strong);
-  background: rgba(19, 23, 31, 0.9);
+  background: rgba(19, 23, 31, 0.92);
   backdrop-filter: blur(6px);
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   cursor: pointer;
-  opacity: 0.58;
+  opacity: 0.62;
   transition: opacity 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
 
@@ -214,10 +214,11 @@
 
 @media (max-width: 640px) {
   .tm-restore-pill {
-    bottom: 84px;
+    top: auto;
+    bottom: 132px;
     right: 10px;
-    padding: 5px 10px;
-    font-size: 10.5px;
+    padding: 4px 9px;
+    font-size: 10px;
   }
 }
 

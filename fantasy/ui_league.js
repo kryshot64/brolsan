@@ -11,39 +11,27 @@ import {
   clear,
   copyTextWithFallback,
   el,
+  formatFantasyPoints,
   friendlyEventLabel,
   friendlySplitLabel,
   humanizeSlug,
   renderShieldToken,
+  speakerTierLabel,
   svgIcon,
-} from "./ui_dom.js";
+} from "./ui_dom.js?v=10";
 import {
   animateNumber,
   attachSheetSwipeDismiss,
   sfx,
   staggerReveal,
   triggerHeroCelebration,
-} from "./ui_motion.js";
+} from "./ui_motion.js?v=10";
 
 const TRYOUTS_LABELS = {
   nt_selected: "National Team",
   eurosdc_backups: "EuroSDC Backup",
   attendees: "Tryouts Attendee",
 };
-
-function speakerZPillLabel(pts, zVal, compact = false) {
-  const zTxt =
-    typeof zVal === "number" && Number.isFinite(zVal)
-      ? ` (${zVal >= 0 ? "+" : ""}${zVal.toFixed(2)}σ vs. avg)`
-      : " vs. avg";
-  if (compact) return `+${pts}${zTxt}`;
-  if (pts >= 9) return `+${pts} Historic${zTxt}`;
-  if (pts >= 7) return `+${pts} Elite${zTxt}`;
-  if (pts >= 5) return `+${pts} Top${zTxt}`;
-  if (pts >= 3) return `+${pts} Strong${zTxt}`;
-  if (pts >= 2) return `+${pts} Solid${zTxt}`;
-  return `+${pts} Above Avg${zTxt}`;
-}
 
 function friendlyNameForId(debId, debatersById) {
   const d = debatersById && debatersById.get(debId);
@@ -215,7 +203,7 @@ export function renderLeagueView(
             "div",
             "f-rivalry-headline",
             lead > 0.005
-              ? `Leading ${runnerUp.display_name} by +${lead.toFixed(2)} pts`
+              ? `Leading ${runnerUp.display_name} by +${formatFantasyPoints(lead)} pts`
               : `Tied for #1 with ${runnerUp.display_name}!`
           )
         );
@@ -226,7 +214,7 @@ export function renderLeagueView(
           el(
             "div",
             "f-rivalry-headline",
-            `${gap.toFixed(2)} pts behind ${rival.display_name}`
+            `${formatFantasyPoints(gap)} pts behind ${rival.display_name}`
           )
         );
       }
@@ -238,7 +226,7 @@ export function renderLeagueView(
       } else if (typeof myDelta === "number" && myDelta < 0) {
         chaseSub.appendChild(el("span", "f-delta-down", `▼ Down ${Math.abs(myDelta)} spot${Math.abs(myDelta) === 1 ? "" : "s"} last event`));
       } else {
-        chaseSub.appendChild(el("span", "", `${Number(myRow.total_points || 0).toFixed(2)} pts · ${myRow.free_transfers_remaining} FT banked`));
+        chaseSub.appendChild(el("span", "", `${formatFantasyPoints(myRow.total_points)} pts · ${myRow.free_transfers_remaining} FT banked`));
       }
       chaseCard.appendChild(chaseSub);
       rivalryStrip.appendChild(chaseCard);
@@ -258,14 +246,14 @@ export function renderLeagueView(
       mvpCard.appendChild(mKicker);
 
       mvpCard.appendChild(
-        el("div", "f-rivalry-headline", `${mvpObj.display_name} · ${Number(mvpObj.points || 0).toFixed(2)} pts`)
+        el("div", "f-rivalry-headline", `${mvpObj.display_name} · ${formatFantasyPoints(mvpObj.points)} pts`)
       );
       if (mvpObj.top_debater_name) {
         mvpCard.appendChild(
           el(
             "div",
             "f-rivalry-sub mono",
-            `Carried by ${mvpObj.top_debater_name} (+${mvpObj.top_debater_points}) · Tap to inspect`
+            `Carried by ${mvpObj.top_debater_name} (+${formatFantasyPoints(mvpObj.top_debater_points)}) · Tap to inspect`
           )
         );
       }
@@ -365,7 +353,8 @@ export function renderLeagueView(
 
       const subLine = el("div", "f-st-sub mono");
       if (lastPts !== null) {
-        subLine.appendChild(el("span", lastPts > 0 ? "is-last-pos" : "", `+${lastPts.toFixed(1)} last`));
+        const lastSign = lastPts > 0 ? "+" : "";
+        subLine.appendChild(el("span", lastPts > 0 ? "is-last-pos" : "", `${lastSign}${formatFantasyPoints(lastPts)} last`));
         subLine.appendChild(el("span", "f-dot-sep", "·"));
       }
       subLine.appendChild(el("span", "", `${row.free_transfers_remaining} FT`));
@@ -393,7 +382,7 @@ export function renderLeagueView(
       card.appendChild(rowLeft);
 
       const rowRight = el("div", "f-st-right");
-      rowRight.appendChild(el("div", "f-st-pts mono", Number(row.total_points || 0).toFixed(2)));
+      rowRight.appendChild(el("div", "f-st-pts mono", formatFantasyPoints(row.total_points)));
       rowRight.appendChild(el("div", "f-st-pts-lbl mono", "PTS"));
       card.appendChild(rowRight);
 
@@ -458,7 +447,8 @@ export function renderLeagueView(
           : "MATCHDAY SCORECARD"
     )
   );
-  scTitleGroup.appendChild(
+  const scNameLine = el("div", "f-sc-manager-line");
+  scNameLine.appendChild(
     el(
       "h2",
       "f-sc-manager-name",
@@ -469,6 +459,10 @@ export function renderLeagueView(
           : "Select a Manager"
     )
   );
+  if (!showH2H && rec && rec.banked_free_transfer_won) {
+    scNameLine.appendChild(el("span", "f-tag-pill tone-lime mono", "Won +1 FT"));
+  }
+  scTitleGroup.appendChild(scNameLine);
   scHead.appendChild(scTitleGroup);
 
   const scHeadRight = el("div", "f-sc-head-right");
@@ -595,18 +589,50 @@ export function renderLeagueView(
     return;
   }
 
-  // Event Modifiers / Token Strip
+  // Event Modifiers Strip (only show non-trivial metadata + on-demand math toggle)
   const metaStrip = el("div", "f-sc-badges");
   if (availableEvIds.length <= 1) {
     metaStrip.appendChild(el("span", "f-tag-pill tone-neutral mono", friendlyEventLabel(activeEvId, events)));
   }
-  metaStrip.appendChild(
-    el("span", "f-tag-pill tone-neutral mono", `Weight ${Number(rec.event_weight || 1)}×`)
-  );
-  if (rec.banked_free_transfer_won) {
-    metaStrip.appendChild(el("span", "f-tag-pill tone-lime mono", "Won +1 Free Transfer"));
+  const evWeightNum = Number(rec.event_weight || 1);
+  if (evWeightNum !== 1) {
+    metaStrip.appendChild(el("span", "f-tag-pill tone-blue mono", `Weight ${evWeightNum}×`));
   }
-  rightCol.appendChild(metaStrip);
+  const tMeta = rec.transfers;
+  const tPen = Number(rec.transfer_penalty || (tMeta && tMeta.penalty_points) || 0);
+  const tCount = Number((tMeta && tMeta.transfer_count) || 0);
+  if (tPen > 0) {
+    metaStrip.appendChild(
+      el(
+        "span",
+        "f-tag-pill tone-orange mono",
+        tCount > 0
+          ? `${tCount} swap${tCount === 1 ? "" : "s"} · −${formatFantasyPoints(tPen)} pts`
+          : `−${formatFantasyPoints(tPen)} transfer hit`
+      )
+    );
+  } else if (tCount > 0) {
+    metaStrip.appendChild(
+      el(
+        "span",
+        "f-tag-pill tone-neutral mono",
+        `${tCount} free transfer${tCount === 1 ? "" : "s"}`
+      )
+    );
+  }
+  if (!showH2H && rec.valid_entry) {
+    const mathToggle = el("button", "f-mini-btn f-math-toggle-btn mono", "Show σ math");
+    mathToggle.type = "button";
+    mathToggle.setAttribute("aria-pressed", "false");
+    mathToggle.addEventListener("click", () => {
+      const on = rightCol.classList.toggle("is-showing-math");
+      mathToggle.setAttribute("aria-pressed", on ? "true" : "false");
+      mathToggle.textContent = on ? "Hide σ math" : "Show σ math";
+      sfx.pick();
+    });
+    metaStrip.appendChild(mathToggle);
+  }
+  if (metaStrip.childElementCount > 0) rightCol.appendChild(metaStrip);
 
   if (!rec.valid_entry) {
     const errWrap = el("div", "f-inline-alert is-error");
@@ -635,7 +661,7 @@ export function renderLeagueView(
     );
     const bLeft = el("div", "f-h2h-side");
     bLeft.appendChild(el("span", "f-h2h-who mono", "YOU"));
-    bLeft.appendChild(el("strong", `f-h2h-score mono${myWon || tied ? " is-lime" : ""}`, myPts.toFixed(2)));
+    bLeft.appendChild(el("strong", `f-h2h-score mono${myWon || tied ? " is-lime" : ""}`, formatFantasyPoints(myPts)));
     banner.appendChild(bLeft);
 
     const bMid = el("div", "f-h2h-verdict");
@@ -643,14 +669,18 @@ export function renderLeagueView(
       el(
         "span",
         `f-tag-pill mono ${myWon ? "tone-lime" : tied ? "tone-blue" : "tone-orange"}`,
-        tied ? "DEAD HEAT" : myWon ? `YOU +${margin.toFixed(2)}` : `${mgrRow.display_name.split(" ")[0]} +${Math.abs(margin).toFixed(2)}`
+        tied
+          ? "DEAD HEAT"
+          : myWon
+            ? `YOU +${formatFantasyPoints(margin)}`
+            : `${mgrRow.display_name.split(" ")[0]} +${formatFantasyPoints(Math.abs(margin))}`
       )
     );
     banner.appendChild(bMid);
 
     const bRight = el("div", "f-h2h-side is-right");
     bRight.appendChild(el("span", "f-h2h-who mono", mgrRow.display_name));
-    bRight.appendChild(el("strong", `f-h2h-score mono${!myWon && !tied ? " is-orange" : ""}`, rvPts.toFixed(2)));
+    bRight.appendChild(el("strong", `f-h2h-score mono${!myWon && !tied ? " is-orange" : ""}`, formatFantasyPoints(rvPts)));
     banner.appendChild(bRight);
     rightCol.appendChild(banner);
 
@@ -681,7 +711,7 @@ export function renderLeagueView(
         const sub = el("div", "f-h2h-item-tags mono");
         if (isCap) sub.appendChild(el("span", "is-cap", `${s.multiplier || 2}× C`));
         if (shared) sub.appendChild(el("span", "is-sh", "Shared"));
-        if (!shared && !isCap) sub.appendChild(el("span", "is-swing", "Swing"));
+        if (!shared && !isCap) sub.appendChild(el("span", "is-swing", "Unique"));
         meta.appendChild(sub);
         item.appendChild(meta);
 
@@ -689,7 +719,7 @@ export function renderLeagueView(
           el(
             "div",
             `f-h2h-item-pts mono${Number(s.final_points) > 0 ? " is-pos" : ""}`,
-            `${Number(s.final_points) > 0 ? "+" : ""}${s.final_points}`
+            `${Number(s.final_points) > 0 ? "+" : ""}${formatFantasyPoints(s.final_points)}`
           )
         );
         col.appendChild(item);
@@ -771,19 +801,34 @@ export function renderLeagueView(
       }
       const zTooltip =
         typeof s.tournament_z === "number"
-          ? `Speaker score compared strictly to this tournament's average (${s.tournament_z >= 0 ? "+" : ""}${s.tournament_z.toFixed(2)}σ vs. tournament mean)`
-          : "Speaker score compared strictly to this tournament's average";
+          ? `Speaker score vs. tournament field avg: ${s.tournament_z >= 0 ? "+" : ""}${s.tournament_z.toFixed(2)}σ`
+          : "Speaker score vs. tournament field avg";
       if (Number(s.speaker_perf) > 0) {
-        addPill(
-          speakerZPillLabel(Number(s.speaker_perf), s.tournament_z, isSheetMode),
-          Number(s.speaker_perf) >= 3 ? "lime" : "blue",
-          zTooltip
+        const spPill = el(
+          "span",
+          `f-pts-pill tone-${Number(s.speaker_perf) >= 3 ? "lime" : "blue"} mono`
         );
-      } else if (typeof s.tournament_z === "number") {
-        addPill(`0 (${s.tournament_z.toFixed(2)}σ vs. avg)`, "muted", zTooltip);
+        spPill.title = zTooltip;
+        spPill.appendChild(el("span", "", speakerTierLabel(Number(s.speaker_perf), isSheetMode)));
+        if (typeof s.tournament_z === "number" && Number.isFinite(s.tournament_z)) {
+          spPill.appendChild(
+            el(
+              "span",
+              "f-math-inline",
+              ` (${s.tournament_z >= 0 ? "+" : ""}${s.tournament_z.toFixed(2)}σ)`
+            )
+          );
+        }
+        pills.appendChild(spPill);
+      } else if (typeof s.tournament_z === "number" && Number.isFinite(s.tournament_z)) {
+        const spZero = el("span", "f-pts-pill tone-muted mono");
+        spZero.title = zTooltip;
+        spZero.appendChild(el("span", "", "Below Avg"));
+        spZero.appendChild(el("span", "f-math-inline", ` (${s.tournament_z.toFixed(2)}σ)`));
+        pills.appendChild(spZero);
       }
       if (Number(s.round_wins) > 0) {
-        addPill(isSheetMode ? `+${s.round_wins} W` : `+${s.round_wins} Wins`, "neutral");
+        addPill(isSheetMode ? `+${formatFantasyPoints(s.round_wins)} W` : `+${formatFantasyPoints(s.round_wins)} Wins`, "neutral");
       }
       if (Number(s.tryouts_bonus) > 0) {
         const tLbl = (s.tryouts_tier && TRYOUTS_LABELS[s.tryouts_tier]) || "Tryouts";
@@ -804,11 +849,11 @@ export function renderLeagueView(
       el(
         "div",
         `f-sc-deb-pts mono${Number(s.final_points) > 0 ? " is-pos" : ""}`,
-        `${Number(s.final_points) > 0 ? "+" : ""}${s.final_points}`
+        `${Number(s.final_points) > 0 ? "+" : ""}${formatFantasyPoints(s.final_points)}`
       )
     );
     if (isCap && Number(s.base_points) > 0) {
-      scoreCol.appendChild(el("div", "f-sc-deb-math mono", `${s.base_points} × ${s.multiplier}×`));
+      scoreCol.appendChild(el("div", "f-sc-deb-math mono", `${formatFantasyPoints(s.base_points)} × ${s.multiplier}×`));
     }
     rowTop.appendChild(scoreCol);
 
@@ -841,13 +886,19 @@ export function renderLeagueView(
     rightCol.appendChild(benchNote);
   }
 
-  // Final Math Summary Bar (with dramatic rolling point counter)
+  // Final Math Summary Bar (hide redundant × 1× math; format cleanly)
   const eqBar = el("div", "f-sc-equation");
   const eqLeft = el("div", "f-sc-eq-formula mono");
   const pen = Number(rec.transfer_penalty || 0);
-  eqLeft.textContent =
-    `Squad ${rec.raw_squad_points} × ${rec.event_weight}× = ${Number(rec.weighted_points).toFixed(2)}` +
-    (pen > 0 ? ` − ${pen.toFixed(2)} transfer penalty` : "");
+  const wVal = Number(rec.event_weight || 1);
+  if (wVal === 1 && pen === 0) {
+    eqLeft.textContent = "Matchday Total";
+  } else {
+    eqLeft.textContent =
+      `Squad ${formatFantasyPoints(rec.raw_squad_points)}` +
+      (wVal !== 1 ? ` × ${wVal}× = ${formatFantasyPoints(rec.weighted_points)}` : "") +
+      (pen > 0 ? ` − ${formatFantasyPoints(pen)} transfer penalty` : "");
+  }
   eqBar.appendChild(eqLeft);
 
   const eqTotal = el("div", "f-sc-eq-total mono");
@@ -855,11 +906,11 @@ export function renderLeagueView(
   const scKey = `${activeEvId}:${targetUid}`;
   const isNewReveal = scKey !== lastScorecardKey;
   if (isNewReveal && finalVal > 0) {
-    animateNumber(eqTotal, 0, finalVal, (v) => `${v.toFixed(2)} pts`, 420);
+    animateNumber(eqTotal, 0, finalVal, (v) => `${formatFantasyPoints(v)} pts`, 420);
   } else if (lastScorecardTotal !== null && lastScorecardTotal !== finalVal) {
-    animateNumber(eqTotal, lastScorecardTotal, finalVal, (v) => `${v.toFixed(2)} pts`, 320);
+    animateNumber(eqTotal, lastScorecardTotal, finalVal, (v) => `${formatFantasyPoints(v)} pts`, 320);
   } else {
-    eqTotal.textContent = `${finalVal.toFixed(2)} pts`;
+    eqTotal.textContent = `${formatFantasyPoints(finalVal)} pts`;
   }
   lastScorecardTotal = finalVal;
   lastScorecardKey = scKey;

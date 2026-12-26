@@ -21,17 +21,18 @@ import {
   normalizeSearch,
   priceFromOvr,
   validateRoster,
-} from "./pricing.js";
+} from "./pricing.js?v=10";
 import {
   clear,
   debaterSparkColor,
   el,
   formatCountdown,
+  formatFantasyPoints,
   friendlyEventLabel,
   friendlySplitLabel,
   parseEventLockDate,
   svgIcon,
-} from "./ui_dom.js";
+} from "./ui_dom.js?v=10";
 import {
   captureSocketRects,
   playFlipSwaps,
@@ -39,24 +40,24 @@ import {
   triggerSocketImpact,
   triggerSocketRejectFlash,
   triggerSquadCompleteWave,
-} from "./ui_motion.js";
+} from "./ui_motion.js?v=10";
 import {
   renderAuthGate,
   renderLeagueProfileModal,
   renderOnboardingFlow,
-} from "./ui_onboarding.js";
+} from "./ui_onboarding.js?v=10";
 import {
   renderCurrentTournamentBanner,
   renderMobileSlotActionSheet,
   renderPitchView,
   renderStickySaveBar,
   resolveFormationOrder,
-} from "./ui_pitch.js";
-import { renderMarketPanel } from "./ui_market.js";
-import { renderPickemsView } from "./ui_pickems.js";
-import { renderLeagueView } from "./ui_league.js";
-import { shareH2HCard, shareScorecardCard, shareSquadCard } from "./share_card.js";
-import { renderMatchdayReveal } from "./ui_reveal.js";
+} from "./ui_pitch.js?v=10";
+import { renderMarketPanel } from "./ui_market.js?v=10";
+import { renderPickemsView } from "./ui_pickems.js?v=10";
+import { renderLeagueView } from "./ui_league.js?v=10";
+import { shareH2HCard, shareScorecardCard, shareSquadCard } from "./share_card.js?v=10";
+import { renderMatchdayReveal } from "./ui_reveal.js?v=10";
 
 const TEST_PASSWORD = "brolsan";
 const PINNED_STORAGE_KEY = "karticky_pinned_debater_id";
@@ -246,8 +247,7 @@ function useMobileSlotSheet() {
 function isDragEnabled() {
   if (typeof window === "undefined") return false;
   const coarse = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
-  if (coarse) return false;
-  return sim.testDeckHidden ? window.innerWidth >= 1040 : window.innerWidth >= 940;
+  return !coarse;
 }
 
 function activeMgr() {
@@ -333,7 +333,8 @@ function restoreManagerFromSaved(mgr) {
 
 function loadManagerEditorForEvent(mgr, ev) {
   if (!ev) {
-    const d = mgr.draftSquad;
+    const latestPrior = getLatestSavedRosterForManager(mgr);
+    const d = mgr.draftEditedAfterEval ? mgr.draftSquad : latestPrior || mgr.draftSquad;
     mgr.starters = [d.starters[0] || null, d.starters[1] || null, d.starters[2] || null];
     mgr.subs = [d.subs[0] || null, d.subs[1] || null];
     mgr.captainId = d.captainId || firstNonStarStarter(mgr.starters);
@@ -388,6 +389,7 @@ function saveManagerEditorState(mgr) {
       subs: [...mgr.subs],
       captainId: mgr.captainId,
     };
+    mgr.draftEditedAfterEval = true;
     mgr.hasSavedEntry = true;
     snapshotManagerSaved(mgr);
     return { mode: "draft" };
@@ -921,6 +923,13 @@ function compileSimulatedSplit(splitId = sim.activeSplit) {
         validation_errors: [],
         roster_ids: all5,
         captain_id: scored.effCap,
+        transfers: {
+          transfer_count: diff.transferCount,
+          free_used: freeUsed,
+          paid_transfers: paid,
+          penalty_points: penalty,
+          remaining_free_transfers: acc.freeTransfers,
+        },
         raw_squad_points: scored.squadRaw,
         event_weight: ev.weight,
         weighted_points: weighted,
@@ -1105,9 +1114,10 @@ function scheduleFakeTournament({
     perf: {},
   };
 
-  // Carry over each manager's latest valid roster into the new tournament
+  // Carry over each manager's latest valid roster (or post-eval Draft Mode edits!) into the new tournament
   Object.values(sim.managers).forEach((m) => {
-    const prior = getLatestSavedRosterForManager(m) || m.draftSquad;
+    const prior = m.draftEditedAfterEval ? m.draftSquad : getLatestSavedRosterForManager(m) || m.draftSquad;
+    m.draftEditedAfterEval = false;
     const all5 = [...prior.starters, ...prior.subs].filter(Boolean);
     if (all5.length === 5) {
       ev.entries[m.uid] = {
@@ -1849,16 +1859,41 @@ function renderLeftSharedUI(compiled) {
   onbWrap.classList.add("hidden");
   hubWrap.classList.remove("hidden");
 
-  // 1. Current Tournament Hero Banner (1:1 with fantasy.html including league chip + event dropdown!)
+  // 1. Current Tournament Hero Banner (1:1 slim unified Hero with fantasy.html)
+  const isEvaluated = Boolean(ev && ev.status === "evaluated");
+  const myRecForEv =
+    isEvaluated && compiledLeague && compiledLeague.receipts && compiledLeague.receipts[ev.event_id]
+      ? compiledLeague.receipts[ev.event_id][mgr.uid] || null
+      : null;
+  const myStandingRow =
+    compiledLeague && (compiledLeague.standings || []).find((s) => s.uid === mgr.uid);
+  const hasOpenSimEvent = splitEvents.some((e) => e.status === "scheduled");
+  const allowDraftMode = splitEvents.length > 0 && !hasOpenSimEvent;
+
+  const enterSimDraftMode = () => {
+    sim.selectedEventId = null;
+    sim.activeActionSlot = null;
+    sim.targetSlot = null;
+    syncAllManagersToSelectedEvent();
+    renderAll();
+  };
+
   renderCurrentTournamentBanner($("tm-tournament-hero"), {
     splitId: sim.activeSplit,
     event: ev,
-    events: splitEvents,
+    events: splitEvents.map((e) => ({ ...e, _evaluated: e.status === "evaluated" })),
     selectedEventId: sim.selectedEventId,
     locked,
-    league: sim.league,
+    isEvaluated,
+    evaluatedPoints: myRecForEv && myRecForEv.valid_entry ? myRecForEv.final_points : null,
+    allowDraftMode,
     onSelectEvent: (nextEvId) => {
-      if (!nextEvId || nextEvId === sim.selectedEventId) return;
+      if (!nextEvId) return;
+      if (nextEvId === "__draft__") {
+        enterSimDraftMode();
+        return;
+      }
+      if (nextEvId === sim.selectedEventId) return;
       sim.selectedEventId = nextEvId;
       const chosen = getSelectedEvent();
       if (chosen) {
@@ -1866,10 +1901,6 @@ function renderLeftSharedUI(compiled) {
         if (chosen.status === "evaluated") sim.selectedScorecardEventId = chosen.event_id;
       }
       syncAllManagersToSelectedEvent();
-      renderAll();
-    },
-    onManageLeague: () => {
-      sim.accountModalOpen = true;
       renderAll();
     },
   });
@@ -1919,21 +1950,42 @@ function renderLeftSharedUI(compiled) {
   const leagueSheetMode = useLeagueSheetMode();
   const mobileSlotSheet = useMobileSlotSheet();
   const { prevRoster, freeTransfers } = getPrevRosterAndTransfersForEvent(mgr, sim.selectedEventId);
+  const liveDiff = computeTransferDiff(prevRoster, [...mgr.starters, ...mgr.subs].filter(Boolean));
+  const livePaidSwaps = Math.max(0, liveDiff.transferCount - freeTransfers);
+  const liveEstPenalty = livePaidSwaps * EXTRA_TRANSFER_COST;
+  const canExitSimToDraft = Boolean(ev && (locked || isEvaluated) && !hasOpenSimEvent);
+
+  if (workspaceRoot) {
+    workspaceRoot.classList.toggle("is-single-col", locked || isEvaluated);
+  }
 
   renderPitchView(pitchRoot, {
     event: ev,
     locked,
+    isEvaluated,
+    eventReceipt: myRecForEv,
+    myRank: myStandingRow ? myStandingRow.rank : null,
     starters: mgr.starters,
     subs: mgr.subs,
     captainId: mgr.captainId,
     debatersById: sim.debatersById,
     freeTransfers,
+    transferCount: liveDiff.transferCount,
+    paidSwaps: livePaidSwaps,
+    estPenalty: liveEstPenalty,
     activeTargetSlot: sim.targetSlot,
     activeActionSlot: sim.activeActionSlot,
     showOpenMarketBtn: marketSheetMode,
     useMobileSlotSheet: mobileSlotSheet,
     enableDrag: isDragEnabled(),
     dragScopeRoot: marketSheetMode ? pitchRoot : workspaceRoot,
+    onEnterDraftMode: canExitSimToDraft ? enterSimDraftMode : null,
+    onViewScorecard: () => {
+      if (ev) sim.selectedScorecardEventId = ev.event_id;
+      sim.selectedScorecardUid = mgr.uid;
+      if (leagueSheetMode) sim.scorecardSheetOpen = true;
+      switchTmTab("league");
+    },
     onSelectSlot: (slot) => {
       sim.activeActionSlot = null;
       sim.targetSlot = { group: slot.group, idx: slot.idx };
@@ -2031,17 +2083,32 @@ function renderLeftSharedUI(compiled) {
     },
   });
 
-  // Mobile Slot Action Sheet (<= 640px)
+  // Mobile Slot Action Sheet (<= 640px) — supports both Edit actions & Evaluated Breakdown
   const activeSlotDebId = sim.activeActionSlot
     ? getSlotVal(mgr, sim.activeActionSlot.group, sim.activeActionSlot.idx)
     : null;
   const activeSlotDeb = activeSlotDebId ? sim.debatersById.get(activeSlotDebId) : null;
+  let activeRecItem = null;
+  if (isEvaluated && myRecForEv && myRecForEv.valid_entry && activeSlotDebId) {
+    const stM = (myRecForEv.starters || []).find((s) => s.debater_id === activeSlotDebId);
+    if (stM) activeRecItem = { kind: "starter", ...stM };
+    else {
+      const sbM = (myRecForEv.subs || []).find((sb) => sb.debater_id === activeSlotDebId);
+      if (sbM) activeRecItem = { kind: "sub", ...sbM };
+    }
+  }
   renderMobileSlotActionSheet($("tm-slot-action-sheet"), $("tm-slot-sheet-backdrop"), {
     isOpen: Boolean(
-      mobileSlotSheet && !locked && sim.activeActionSlot && activeSlotDeb && !sim.marketSheetOpen
+      mobileSlotSheet &&
+        (!locked || isEvaluated) &&
+        sim.activeActionSlot &&
+        activeSlotDeb &&
+        !sim.marketSheetOpen
     ),
     slot: sim.activeActionSlot,
     debater: activeSlotDeb,
+    receiptItem: activeRecItem,
+    isEvaluated,
     onClose: () => {
       sim.activeActionSlot = null;
       renderAll();
@@ -2082,56 +2149,64 @@ function renderLeftSharedUI(compiled) {
     },
   });
 
-  // Market Mount (Docked side-by-side in Desktop Native View, Sheet in Compact / Splitscreen)
+  // Market Mount (Hidden when Locked/Evaluated; Docked side-by-side in Desktop Native View, Sheet in Compact)
   const mktMount = $("tm-market-mount");
-  $("tm-sheet-backdrop").classList.toggle("hidden", !(marketSheetMode && sim.marketSheetOpen));
-  mktMount.classList.toggle("is-sheet-mode", marketSheetMode);
+  const hideMkt = locked || isEvaluated;
+  if (hideMkt) {
+    sim.marketSheetOpen = false;
+    mktMount.classList.add("hidden");
+    $("tm-sheet-backdrop").classList.add("hidden");
+  } else {
+    mktMount.classList.remove("hidden");
+    $("tm-sheet-backdrop").classList.toggle("hidden", !(marketSheetMode && sim.marketSheetOpen));
+    mktMount.classList.toggle("is-sheet-mode", marketSheetMode);
 
-  renderMarketPanel(mktMount, {
-    debaters: sim.debaters,
-    debatersById: sim.debatersById,
-    starters: mgr.starters,
-    subs: mgr.subs,
-    locked,
-    targetSlot: sim.targetSlot,
-    isTargetingCaptain,
-    filters: sim.marketFilters,
-    isSheetMode: marketSheetMode,
-    isSheetOpen: sim.marketSheetOpen,
-    dragScopeRoot: marketSheetMode ? pitchRoot : workspaceRoot,
-    onFilterChange: (patch) => {
-      sim.marketFilters = { ...sim.marketFilters, ...patch };
-      renderAll();
-    },
-    onPickDebater: (debId, slot) => {
-      const deb = sim.debatersById.get(debId);
-      let target = slot || findNextEmptySlot(mgr);
-      if (!target) {
-        setTmToast("Squad is full — click any debater in your lineup to swap them.", "warn");
-        return;
-      }
-      if (!slot && deb && hasGoldStar(deb) && target.group === "starter" && target.idx === capSlotIdx) {
-        const altS = mgr.starters.findIndex((s, i) => s === null && i !== capSlotIdx);
-        if (altS !== -1) target = { group: "starter", idx: altS };
-        else {
-          const altB = mgr.subs.indexOf(null);
-          if (altB !== -1) target = { group: "sub", idx: altB };
+    renderMarketPanel(mktMount, {
+      debaters: sim.debaters,
+      debatersById: sim.debatersById,
+      starters: mgr.starters,
+      subs: mgr.subs,
+      locked,
+      targetSlot: sim.targetSlot,
+      isTargetingCaptain,
+      filters: sim.marketFilters,
+      isSheetMode: marketSheetMode,
+      isSheetOpen: sim.marketSheetOpen,
+      dragScopeRoot: marketSheetMode ? pitchRoot : workspaceRoot,
+      onFilterChange: (patch) => {
+        sim.marketFilters = { ...sim.marketFilters, ...patch };
+        renderAll();
+      },
+      onPickDebater: (debId, slot) => {
+        const deb = sim.debatersById.get(debId);
+        let target = slot || findNextEmptySlot(mgr);
+        if (!target) {
+          setTmToast("Squad is full — click any debater in your lineup to swap them.", "warn");
+          return;
         }
-      }
-      handleSimDrop({ kind: "market", debaterId: debId }, target);
-    },
-    onClearTargetSlot: () => {
-      sim.targetSlot = null;
-      renderAll();
-    },
-    onCloseSheet: () => {
-      sim.marketSheetOpen = false;
-      renderAll();
-    },
-    onCanDropOnSocket: canDropSim,
-    onDropOnSocket: handleSimDrop,
-    onRejectDrag: (reason) => setTmToast(reason, "warn"),
-  });
+        if (!slot && deb && hasGoldStar(deb) && target.group === "starter" && target.idx === capSlotIdx) {
+          const altS = mgr.starters.findIndex((s, i) => s === null && i !== capSlotIdx);
+          if (altS !== -1) target = { group: "starter", idx: altS };
+          else {
+            const altB = mgr.subs.indexOf(null);
+            if (altB !== -1) target = { group: "sub", idx: altB };
+          }
+        }
+        handleSimDrop({ kind: "market", debaterId: debId }, target);
+      },
+      onClearTargetSlot: () => {
+        sim.targetSlot = null;
+        renderAll();
+      },
+      onCloseSheet: () => {
+        sim.marketSheetOpen = false;
+        renderAll();
+      },
+      onCanDropOnSocket: canDropSim,
+      onDropOnSocket: handleSimDrop,
+      onRejectDrag: (reason) => setTmToast(reason, "warn"),
+    });
+  }
 
   // 4. Tab 2: Pick'ems & Trophy Card
   const evPk = compiledLeague && compiledLeague.pickems && ev && compiledLeague.pickems[ev.event_id];
@@ -2148,6 +2223,41 @@ function renderLeftSharedUI(compiled) {
     onSelectAnswer: (qid, val) => {
       mgr.pickemAnswers[qid] = val;
       renderAll();
+    },
+    onTiebreakerInput: (qid, val) => {
+      mgr.pickemAnswers[qid] = val;
+      const dty = getManagerDirty(mgr);
+      const chk = validateRoster({
+        starters: mgr.starters,
+        subs: mgr.subs,
+        captainId: mgr.captainId,
+        debatersById: sim.debatersById,
+      });
+      const fCnt = [...mgr.starters, ...mgr.subs].filter(Boolean).length;
+      const clean = mgr.hasSavedEntry && !dty.isDirty && fCnt === 5 && chk.valid;
+      renderStickySaveBar($("tm-save-bar"), {
+        visible: !locked && (sim.activeTab === "roster" || (sim.activeTab === "pickems" && (dty.pickemsChanged || fCnt === 5))),
+        rosterValid: chk.valid,
+        rosterError: chk.errors[0] || "",
+        filledCount: fCnt,
+        isSavedClean: clean,
+        isDraftOnly: !ev,
+        rosterChanged: dty.rosterChanged,
+        pickemsChanged: dty.pickemsChanged,
+        onDiscard: dty.isDirty
+          ? () => {
+              restoreManagerFromSaved(mgr);
+              sfx.pick();
+              renderAll();
+            }
+          : null,
+        onSaveClick: () => {
+          const res = saveManagerEditorState(mgr);
+          sfx.save();
+          setTmToast(`Saved squad & Pick'ems for ${friendlyEventLabel(res.event)}!`, "ok");
+          renderAll();
+        },
+      });
     },
   });
 
@@ -2260,6 +2370,9 @@ function renderLeftSharedUI(compiled) {
     filledCount,
     isSavedClean,
     isDraftOnly: !ev,
+    rosterChanged: dirty.rosterChanged,
+    pickemsChanged: dirty.pickemsChanged,
+    freeTransfers,
     transferCount: diff.transferCount,
     paidSwaps,
     estPenalty,
@@ -2361,13 +2474,23 @@ function renderLeftSharedUI(compiled) {
         const lead = Math.max(0, myStRow.total_points - standings[1].total_points);
         rivalTxt =
           lead > 0.005
-            ? `Leading ${standings[1].display_name} by +${lead.toFixed(2)} pts`
+            ? `Leading ${standings[1].display_name} by +${formatFantasyPoints(lead)} pts`
             : `Tied for #1 with ${standings[1].display_name}!`;
       } else if (myStIdx > 0) {
         const gap = Math.max(0, standings[myStIdx - 1].total_points - myStRow.total_points);
-        rivalTxt = `${gap.toFixed(2)} pts behind ${standings[myStIdx - 1].display_name}`;
+        rivalTxt = `${formatFantasyPoints(gap)} pts behind ${standings[myStIdx - 1].display_name}`;
       }
     }
+
+    const revEvPk = compiledLeague && compiledLeague.pickems && compiledLeague.pickems[revEvId];
+    const myPk = revEvPk && revEvPk.by_uid && revEvPk.by_uid[mgr.uid];
+    const revPickemResult = myPk
+      ? {
+          correct: Number(myPk.correct || 0),
+          total: Number(myPk.total || 0),
+          wonTransfer: Array.isArray(revEvPk.winners) && revEvPk.winners.includes(mgr.uid) && !revEvPk.collusion_voided,
+        }
+      : null;
 
     renderMatchdayReveal($("tm-reveal-modal"), {
       isOpen: true,
@@ -2378,6 +2501,7 @@ function renderLeftSharedUI(compiled) {
       rankDelta: myStRow ? myStRow.rank_delta : null,
       isMvp: Boolean(revMvp && revMvp.uid === mgr.uid),
       rivalCallout: rivalTxt,
+      pickemResult: revPickemResult,
       debatersById: sim.debatersById,
       onClose: () => {
         sim.revealEventId = null;
@@ -2786,7 +2910,10 @@ function startSimCountdownTicker() {
     const pill = document.querySelector("[data-lock-countdown]");
     if (pill) {
       pill.classList.toggle("is-urgent", diff <= 24 * 3600 * 1000);
-      pill.textContent = `Locks in ${formatCountdown(lockDt)}`;
+      const shortDt = pill.dataset.lockShort;
+      pill.textContent = shortDt
+        ? `Locks in ${formatCountdown(lockDt)} · ${shortDt}`
+        : `Locks in ${formatCountdown(lockDt)}`;
     }
   }, 1000);
 }
@@ -2811,6 +2938,40 @@ function bindControls() {
   $("btn-tm-hide-deck").addEventListener("click", () => setTestDeckHidden(true));
   $("btn-tm-hide-deck-side").addEventListener("click", () => setTestDeckHidden(true));
   $("tm-restore-pill").addEventListener("click", () => setTestDeckHidden(false));
+
+  // Escape key closes any open modal or sheet cleanly
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const rulesModal = $("tm-rules-modal");
+    if (rulesModal && !rulesModal.classList.contains("hidden")) {
+      rulesModal.classList.add("hidden");
+      return;
+    }
+    if (sim.accountModalOpen) {
+      sim.accountModalOpen = false;
+      renderAll();
+      return;
+    }
+    if (sim.revealEventId) {
+      sim.revealEventId = null;
+      renderAll();
+      return;
+    }
+    if (sim.scorecardSheetOpen) {
+      sim.scorecardSheetOpen = false;
+      renderAll();
+      return;
+    }
+    if (sim.marketSheetOpen) {
+      sim.marketSheetOpen = false;
+      renderAll();
+      return;
+    }
+    if (sim.activeActionSlot) {
+      sim.activeActionSlot = null;
+      renderAll();
+    }
+  });
 
   // Keyboard shortcut: Shift+T toggles Native Display Mode cleanly
   document.addEventListener("keydown", (e) => {

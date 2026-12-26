@@ -7,14 +7,16 @@
  * Strict safe DOM APIs only (createElement / textContent).
  */
 
-import { DEFAULT_BUDGET, computeRecentForm, hasGoldStar, normalizeSearch } from "./pricing.js";
+import { DEFAULT_BUDGET, computeRecentForm, hasGoldStar, normalizeSearch } from "./pricing.js?v=10";
 import {
+  avgBudgetPerSlot,
   clear,
   el,
+  formatFormBadge,
   renderShieldToken,
   svgIcon,
-} from "./ui_dom.js";
-import { attachSheetSwipeDismiss, attachShieldDrag, sfx } from "./ui_motion.js";
+} from "./ui_dom.js?v=10";
+import { attachSheetSwipeDismiss, attachShieldDrag, sfx } from "./ui_motion.js?v=10";
 
 export function renderMarketPanel(
   mountEl,
@@ -58,29 +60,31 @@ export function renderMarketPanel(
   const availableForPick =
     Math.round((remaining + (replacingDeb ? replacingDeb._price : 0)) * 10) / 10;
 
+  const squadFullNoTarget = emptyCount === 0 && !replacingDeb;
+
   let contextTitle = "Draft Market";
   let coachText = "";
   if (replacingDeb) {
     contextTitle = isTargetingCaptain
-      ? `Swapping Captain (${replacingDeb.display_name})`
-      : `Swapping ${replacingDeb.display_name}`;
-    coachText = `${availableForPick.toFixed(1)}M available (${replacingDeb._price.toFixed(1)}M refund + ${Math.max(0, remaining).toFixed(1)}M bank)`;
+      ? `Swap Captain (${replacingDeb.display_name})`
+      : `Swap ${replacingDeb.display_name}`;
+    coachText = `${availableForPick.toFixed(1)}M available (${replacingDeb._price.toFixed(1)}M refund)`;
   } else if (targetSlot) {
     const slotLabel = isTargetingCaptain
       ? "Captain (2×)"
       : targetSlot.group === "starter"
         ? "Starter"
         : `${targetSlot.idx === 0 ? "1st" : "2nd"} Sub`;
-    contextTitle = `Drafting ${slotLabel}`;
-    coachText =
-      emptyCount > 0
-        ? `${remaining.toFixed(1)}M left · ~${(Math.max(0, remaining) / emptyCount).toFixed(1)}M avg/slot`
-        : `${remaining.toFixed(1)}M remaining`;
+    contextTitle = `Draft ${slotLabel}`;
+    coachText = isSheetMode && emptyCount > 0
+      ? `${remaining.toFixed(1)}M left · ~${avgBudgetPerSlot(remaining, emptyCount).toFixed(1)}M/slot`
+      : "Pick or drag onto your pitch";
+  } else if (squadFullNoTarget) {
+    coachText = "Squad 5/5 full · Select a shield on your pitch to swap";
   } else {
-    coachText =
-      emptyCount > 0
-        ? `${remaining.toFixed(1)}M left · ~${(Math.max(0, remaining) / emptyCount).toFixed(1)}M avg/slot`
-        : `Squad 5/5 full · Click any debater to Swap`;
+    coachText = isSheetMode
+      ? `${remaining.toFixed(1)}M left · ~${avgBudgetPerSlot(remaining, emptyCount).toFixed(1)}M/slot`
+      : `${emptyCount} slot${emptyCount === 1 ? "" : "s"} open · Pick or drag`;
   }
 
   if (isSheetMode) {
@@ -98,11 +102,13 @@ export function renderMarketPanel(
   let countEl = mountEl.querySelector("[data-market-count]");
   let coachEl = mountEl.querySelector("[data-market-coach]");
   let titleEl = mountEl.querySelector("[data-market-title]");
+  let budgetStripEl = mountEl.querySelector("[data-mkt-budget-strip]");
   let budgetValEl = mountEl.querySelector("[data-mkt-budget-val]");
   let budgetSwapEl = mountEl.querySelector("[data-mkt-budget-swap]");
   let budgetBarEl = mountEl.querySelector("[data-mkt-budget-fill]");
   let capNoteEl = mountEl.querySelector("[data-captain-filter-note]");
   let clearTargetBtn = mountEl.querySelector("[data-clear-target]");
+  let affordWrap = mountEl.querySelector("[data-afford-wrap]");
   let affordChk = mountEl.querySelector("[data-afford-chk]");
   let affordLblText = mountEl.querySelector("[data-afford-lbl]");
   let fitAvgWrap = mountEl.querySelector("[data-fit-avg-wrap]");
@@ -136,7 +142,7 @@ export function renderMarketPanel(
     head.appendChild(headLeft);
 
     const headRight = el("div", "f-market-head-actions");
-    clearTargetBtn = el("button", "f-mini-btn hidden", "Clear target");
+    clearTargetBtn = el("button", "f-mini-btn hidden", "Clear");
     clearTargetBtn.type = "button";
     clearTargetBtn.dataset.clearTarget = "1";
     clearTargetBtn.addEventListener("click", () => {
@@ -157,8 +163,9 @@ export function renderMarketPanel(
     head.appendChild(headRight);
     panel.appendChild(head);
 
-    // Pinned Live Budget Strip (always stays at the top while scrolling debaters!)
-    const budgetStrip = el("div", "f-mkt-budget-pinned");
+    // Pinned Live Budget Strip — ONLY inside Mobile bottom sheet (Desktop already shows Budget beside it!)
+    budgetStripEl = el("div", `f-mkt-budget-pinned${isSheetMode ? "" : " hidden"}`);
+    budgetStripEl.dataset.mktBudgetStrip = "1";
     const budgetRow = el("div", "f-mkt-budget-row");
     const budgetLeft = el("div", "f-mkt-budget-left");
     budgetLeft.appendChild(el("span", "f-mkt-budget-lbl mono", "BUDGET LEFT"));
@@ -170,19 +177,19 @@ export function renderMarketPanel(
     budgetSwapEl = el("span", "f-mkt-budget-swap mono hidden", "");
     budgetSwapEl.dataset.mktBudgetSwap = "1";
     budgetRow.appendChild(budgetSwapEl);
-    budgetStrip.appendChild(budgetRow);
+    budgetStripEl.appendChild(budgetRow);
 
     const track = el("div", "f-budget-track f-mkt-budget-track");
     budgetBarEl = el("div", "f-budget-fill");
     budgetBarEl.dataset.mktBudgetFill = "1";
     track.appendChild(budgetBarEl);
-    budgetStrip.appendChild(track);
-    panel.appendChild(budgetStrip);
+    budgetStripEl.appendChild(track);
+    panel.appendChild(budgetStripEl);
 
     capNoteEl = el(
       "div",
       "f-captain-filter-banner mono hidden",
-      "Captain rule: WSDC-starred debaters are filtered out (only non-starred debaters can captain)."
+      "Captain slot: non-WSDC-starred debaters only"
     );
     capNoteEl.dataset.captainFilterNote = "1";
     panel.appendChild(capNoteEl);
@@ -226,7 +233,8 @@ export function renderMarketPanel(
     const tickerRow = el("div", "f-market-ticker-row");
     const tickerChecks = el("div", "f-market-ticker-checks");
 
-    const affordLbl = el("label", "f-afford-ticker mono");
+    affordWrap = el("label", "f-afford-ticker mono");
+    affordWrap.dataset.affordWrap = "1";
     affordChk = el("input");
     affordChk.type = "checkbox";
     affordChk.dataset.affordChk = "1";
@@ -237,11 +245,11 @@ export function renderMarketPanel(
         mountEl._mktCb.onFilterChange({ affordableOnly: affordChk.checked });
       }
     });
-    affordLbl.appendChild(affordChk);
+    affordWrap.appendChild(affordChk);
     affordLblText = el("span", "", "Affordable");
     affordLblText.dataset.affordLbl = "1";
-    affordLbl.appendChild(affordLblText);
-    tickerChecks.appendChild(affordLbl);
+    affordWrap.appendChild(affordLblText);
+    tickerChecks.appendChild(affordWrap);
 
     fitAvgWrap = el("label", "f-afford-ticker f-avg-ticker mono hidden");
     fitAvgWrap.dataset.fitAvgWrap = "1";
@@ -277,6 +285,9 @@ export function renderMarketPanel(
 
   titleEl.textContent = contextTitle;
   coachEl.textContent = coachText;
+  if (budgetStripEl) {
+    budgetStripEl.classList.toggle("hidden", !isSheetMode);
+  }
   if (budgetValEl) {
     budgetValEl.textContent = `${remaining.toFixed(1)}M`;
     budgetValEl.classList.toggle("is-over", remaining < 0);
@@ -284,13 +295,13 @@ export function renderMarketPanel(
   }
   if (budgetSwapEl) {
     if (replacingDeb) {
-      budgetSwapEl.textContent = `Max for swap: ${availableForPick.toFixed(1)}M`;
+      budgetSwapEl.textContent = `Max swap: ${availableForPick.toFixed(1)}M`;
       budgetSwapEl.classList.remove("hidden");
     } else if (emptyCount > 0) {
-      budgetSwapEl.textContent = `${emptyCount} slot${emptyCount === 1 ? "" : "s"} open · ${totalCost.toFixed(1)}M / 100M`;
+      budgetSwapEl.textContent = `${emptyCount} open · ${totalCost.toFixed(1)}M / 100M`;
       budgetSwapEl.classList.remove("hidden");
     } else {
-      budgetSwapEl.textContent = `${totalCost.toFixed(1)}M / 100.0M spent`;
+      budgetSwapEl.textContent = `${totalCost.toFixed(1)}M / 100M spent`;
       budgetSwapEl.classList.remove("hidden");
     }
   }
@@ -302,15 +313,17 @@ export function renderMarketPanel(
   }
   if (capNoteEl) capNoteEl.classList.toggle("hidden", !isTargetingCaptain);
   if (clearTargetBtn) clearTargetBtn.classList.toggle("hidden", !targetSlot || isSheetMode);
-  if (affordChk) affordChk.checked = Boolean(filters.affordableOnly);
+
+  // Smart Swap Mode: when 5/5 full without a target slot, don't trap the user in an empty Affordable(<=0M) list
+  const effectiveAffordableOnly = squadFullNoTarget ? false : Boolean(filters.affordableOnly);
+  if (affordWrap) affordWrap.classList.toggle("hidden", squadFullNoTarget);
+  if (affordChk) affordChk.checked = effectiveAffordableOnly;
   if (affordLblText) {
     affordLblText.textContent = `Affordable (≤ ${Math.max(0, availableForPick).toFixed(1)}M)`;
   }
 
   const avgPerSlot =
-    !replacingDeb && emptyCount >= 2 && remaining > 0
-      ? Math.floor((remaining / emptyCount) * 10) / 10
-      : null;
+    !replacingDeb && emptyCount >= 2 && remaining > 0 ? avgBudgetPerSlot(remaining, emptyCount) : null;
   const showFitAvg = avgPerSlot !== null && avgPerSlot < availableForPick - 0.05;
   if (fitAvgWrap) fitAvgWrap.classList.toggle("hidden", !showFitAvg);
   if (fitAvgChk) fitAvgChk.checked = Boolean(filters.fitAvgOnly);
@@ -325,8 +338,7 @@ export function renderMarketPanel(
     if (d._isLegacy) return false;
     if (isTargetingCaptain && hasGoldStar(d)) return false;
     if (q && !d._search.includes(q)) return false;
-    // Exclude unaffordable debaters even if already in squad so expensive icons don't clog Affordable mode
-    if (filters.affordableOnly && d._price > availableForPick + 1e-9) {
+    if (effectiveAffordableOnly && d._price > availableForPick + 1e-9) {
       return false;
     }
     if (showFitAvg && filters.fitAvgOnly && d._price > avgPerSlot + 1e-9) {
@@ -402,28 +414,58 @@ export function renderMarketPanel(
     nameLink.rel = "noopener noreferrer";
     nameLink.title = `Open ${deb.display_name} in Analytics`;
     info.appendChild(nameLink);
-    const recentForm = computeRecentForm(deb);
+    const formBadge = formatFormBadge(computeRecentForm(deb));
     const hasFilledWsdc = Math.floor(Number((deb && deb.wsdc_count) || 0)) >= 1;
-    const pendingWsdc = Math.floor(Number((deb && deb.pending_wsdc_count) || 0)) >= 1;
     const pendingEuro =
       !starred &&
       Math.floor(Number((deb && deb.eurosdc_count) || 0)) === 0 &&
       Math.floor(Number((deb && deb.pending_eurosdc_count) || 0)) >= 1;
-    if (starred || pendingEuro || recentForm !== null) {
+
+    // Live swap delta badges vs outgoing debater (+OVR / ±M)
+    const showSwapDeltas = Boolean(replacingDeb && !alreadyIn && replacingDeb.id !== deb.id);
+    const ovrDiff = showSwapDeltas
+      ? Math.round(Number(deb.overall_rating || 0)) - Math.round(Number(replacingDeb.overall_rating || 0))
+      : 0;
+    const priceDiff = showSwapDeltas ? Math.round((deb._price - replacingDeb._price) * 10) / 10 : 0;
+
+    if (starred || pendingEuro || formBadge || showSwapDeltas) {
       const sub = el("div", "f-mkt-sub");
+      if (showSwapDeltas) {
+        if (ovrDiff !== 0) {
+          sub.appendChild(
+            el(
+              "span",
+              `f-swap-delta mono ${ovrDiff > 0 ? "is-up" : "is-down"}`,
+              `${ovrDiff > 0 ? "+" : ""}${ovrDiff} OVR`
+            )
+          );
+        }
+        if (Math.abs(priceDiff) >= 0.05) {
+          sub.appendChild(
+            el(
+              "span",
+              `f-swap-delta mono ${priceDiff < 0 ? "is-up" : "is-cost"}`,
+              `${priceDiff > 0 ? "+" : ""}${priceDiff.toFixed(1)}M`
+            )
+          );
+        }
+      }
       if (starred) {
         const starGlyph = hasFilledWsdc ? "WSDC ★" : "WSDC ☆";
         sub.appendChild(
           el("span", "f-star-cap-tag mono", isSheetMode ? `${starGlyph} · No C` : `${starGlyph} · Non-Captain`)
         );
       } else if (pendingEuro) {
-        sub.appendChild(el("span", "f-form-chip mono", "EuroSDC ☆ Selected"));
+        sub.appendChild(el("span", "f-form-chip mono", "EuroSDC ☆"));
       }
-      if (recentForm !== null) {
-        const fTone = recentForm >= 0.75 ? "is-hot" : recentForm <= -0.35 ? "is-cold" : "";
-        sub.appendChild(
-          el("span", `f-form-chip mono ${fTone}`, `${recentForm >= 0 ? "+" : ""}${recentForm.toFixed(2)}σ`)
+      if (formBadge && (formBadge.tone === "is-hot" || formBadge.tone === "is-cold" || !showSwapDeltas)) {
+        const fChip = el(
+          "span",
+          `f-form-chip mono ${formBadge.tone}`,
+          `${formBadge.glyph} ${formBadge.label}`
         );
+        fChip.title = formBadge.detail;
+        sub.appendChild(fChip);
       }
       info.appendChild(sub);
     }

@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
@@ -103,12 +104,46 @@ def parse_utc_timestamp(value: str | datetime) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
+_FLEX_ISO_RE = re.compile(
+    r"^(?P<y>\d{4})-(?P<m>\d{1,2})-(?P<d>\d{1,2})"
+    r"(?:[T\s]+(?P<H>\d{1,2}):(?P<M>\d{1,2})(?::(?P<S>\d{1,2})(?P<frac>\.\d+)?)?)?"
+    r"(?P<tz>[Zz]|[+-]\d{2}:?\d{2})?$"
+)
+_CZECH_DT_RE = re.compile(
+    r"^(?P<d>\d{1,2})\.\s*(?P<m>\d{1,2})\.\s*(?P<y>\d{4})"
+    r"(?:[,\s]+(?P<H>\d{1,2}):(?P<M>\d{1,2})(?::(?P<S>\d{1,2}))?)?$"
+)
+
+
+def _normalize_flexible_timestamp(raw: str) -> str:
+    """Zero-pad single-digit month/day/hour/minute in ISO-like or Czech dd.mm.yyyy strings."""
+    s = raw.strip()
+    m = _FLEX_ISO_RE.match(s) or _CZECH_DT_RE.match(s)
+    if not m:
+        return s
+    y = int(m.group("y"))
+    mo = int(m.group("m"))
+    d = int(m.group("d"))
+    date_part = f"{y:04d}-{mo:02d}-{d:02d}"
+    if m.group("H") is None:
+        return date_part
+    hh = int(m.group("H"))
+    mm = int(m.group("M"))
+    ss_raw = m.group("S")
+    frac = m.groupdict().get("frac") or ""
+    tz = m.groupdict().get("tz") or ""
+    if tz in ("Z", "z"):
+        tz = "+00:00"
+    time_part = f"{hh:02d}:{mm:02d}" + (f":{int(ss_raw):02d}{frac}" if ss_raw is not None else "")
+    return f"{date_part}T{time_part}{tz}"
+
+
 def parse_prague_timestamp(value: str | datetime) -> datetime:
     """Parse a Prague wall-clock or ISO-8601 timestamp into a timezone-aware UTC datetime.
 
-    Naive inputs (e.g. '2026-10-16 16:00' or '2026-10-16T16:00') are interpreted in
-    Europe/Prague (automatically handling CET +01:00 vs CEST +02:00). Explicit offsets
-    (e.g. 'Z' or '+02:00') are respected and converted to UTC.
+    Naive inputs (e.g. '2026-10-16 16:00', '2027-1-8 20:00', or '8. 1. 2027 20:00') are
+    interpreted in Europe/Prague (automatically handling CET +01:00 vs CEST +02:00).
+    Explicit offsets (e.g. 'Z' or '+02:00') are respected and converted to UTC.
     """
     prague = get_prague_tz()
     if isinstance(value, datetime):
@@ -117,7 +152,7 @@ def parse_prague_timestamp(value: str | datetime) -> datetime:
         return value.astimezone(timezone.utc)
     if not isinstance(value, str) or not value.strip():
         raise ValueError("Timestamp must be a non-empty Prague or ISO-8601 datetime string.")
-    raw = value.strip()
+    raw = _normalize_flexible_timestamp(value)
     if raw.endswith(("Z", "z")):
         raw = raw[:-1] + "+00:00"
     dt = datetime.fromisoformat(raw)

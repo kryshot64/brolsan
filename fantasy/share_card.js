@@ -4,7 +4,15 @@
  * for instant WhatsApp / Instagram / Messenger sharing via Web Share API (or PNG download fallback).
  */
 
-import { IB_STROKE_COLORS, debaterIbTier, debaterMetalTier, debaterStars } from "./ui_dom.js";
+import {
+  IB_STROKE_COLORS,
+  debaterIbTier,
+  debaterMetalTier,
+  debaterStars,
+  formatFantasyPoints,
+  sanitizeFilenameSlug,
+  speakerTierLabel,
+} from "./ui_dom.js?v=10";
 
 const W = 1080;
 const H = 1350;
@@ -380,7 +388,7 @@ export async function shareSquadCard({
 
   drawFooter(ctx, `5-DEBATER LINEUP · ${String(managerName || "").toUpperCase()}`);
 
-  const slug = String(managerName || "squad").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24);
+  const slug = sanitizeFilenameSlug(managerName, "squad", 24);
   return deliverCanvasPng(canvas, `buzernat-squad-${slug}.png`, {
     title: `${managerName}'s Buzernat Fantasy Squad`,
     text: `My 5-debater lineup for ${eventLabel} (${Number(totalCost).toFixed(1)}M/100M)`,
@@ -463,7 +471,7 @@ export async function shareScorecardCard({
 
   ctx.font = '900 84px "Outfit", system-ui, sans-serif';
   ctx.fillStyle = C.lime;
-  ctx.fillText(`${Number(receipt.final_points || 0).toFixed(2)} PTS`, 92, 286);
+  ctx.fillText(`${formatFantasyPoints(receipt.final_points)} PTS`, 92, 286);
 
   if (rank !== null) {
     ctx.textAlign = "right";
@@ -529,8 +537,7 @@ export async function shareScorecardCard({
     } else {
       if (Number(s.attendance) > 0) statPills.push(`+${s.attendance} ATT`);
       if (Number(s.speaker_perf) > 0) {
-        const zTxt = typeof s.tournament_z === "number" ? ` (${s.tournament_z >= 0 ? "+" : ""}${s.tournament_z.toFixed(2)}σ VS AVG)` : " VS AVG";
-        statPills.push(`+${s.speaker_perf}${zTxt}`);
+        statPills.push(speakerTierLabel(Number(s.speaker_perf), true).toUpperCase());
       }
       if (Number(s.round_wins) > 0) statPills.push(`+${s.round_wins} WINS`);
       if (Number(s.tryouts_bonus) > 0) statPills.push(`+${s.tryouts_bonus} TRYOUTS`);
@@ -571,7 +578,13 @@ export async function shareScorecardCard({
   ctx.stroke();
 
   const pen = Number(receipt.transfer_penalty || 0);
-  const formula = `SQUAD ${receipt.raw_squad_points} × ${receipt.event_weight}×` + (pen > 0 ? ` − ${pen} PEN` : "");
+  const wNum = Number(receipt.event_weight || 1);
+  const formula =
+    wNum === 1 && pen === 0
+      ? `SQUAD TOTAL`
+      : `SQUAD ${formatFantasyPoints(receipt.raw_squad_points)}` +
+        (wNum !== 1 ? ` × ${wNum}×` : "") +
+        (pen > 0 ? ` − ${formatFantasyPoints(pen)} PEN` : "");
   ctx.font = '600 22px "IBM Plex Mono", monospace';
   ctx.fillStyle = C.textSec;
   ctx.textAlign = "left";
@@ -581,13 +594,13 @@ export async function shareScorecardCard({
   ctx.font = '700 28px "IBM Plex Mono", monospace';
   ctx.fillStyle = C.lime;
   ctx.textAlign = "right";
-  ctx.fillText(`${Number(receipt.final_points || 0).toFixed(2)} PTS`, W - 84, cy + 44);
+  ctx.fillText(`${formatFantasyPoints(receipt.final_points)} PTS`, W - 84, cy + 44);
 
   drawFooter(ctx, `${String(eventLabel || "").toUpperCase()} · ${String(leagueName || "FANTASY").toUpperCase()}`);
 
-  const slug = String(managerName || "scorecard").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24);
+  const slug = sanitizeFilenameSlug(managerName, "scorecard", 24);
   return deliverCanvasPng(canvas, `buzernat-scorecard-${slug}.png`, {
-    title: `${managerName} scored ${Number(receipt.final_points || 0).toFixed(2)} pts`,
+    title: `${managerName} scored ${formatFantasyPoints(receipt.final_points)} pts`,
     text: `${managerName}'s Buzernat Fantasy scorecard for ${eventLabel}`,
   });
 }
@@ -665,7 +678,7 @@ export async function shareH2HCard({
   ctx.fillText(truncateText(ctx, myName, 360), 92, 248);
   ctx.font = '900 76px "Outfit", system-ui, sans-serif';
   ctx.fillStyle = myWin || tied ? C.lime : C.text;
-  ctx.fillText(myPts.toFixed(2), 92, 286);
+  ctx.fillText(formatFantasyPoints(myPts), 92, 286);
 
   // Center VS + Verdict pill
   ctx.textAlign = "center";
@@ -676,8 +689,8 @@ export async function shareH2HCard({
   const verdictTxt = tied
     ? "DEAD HEAT"
     : myWin
-      ? `${truncateText(ctx, myName.toUpperCase(), 180)} +${diff.toFixed(2)}`
-      : `${truncateText(ctx, rivalName.toUpperCase(), 180)} +${Math.abs(diff).toFixed(2)}`;
+      ? `${truncateText(ctx, myName.toUpperCase(), 180)} +${formatFantasyPoints(diff)}`
+      : `${truncateText(ctx, rivalName.toUpperCase(), 180)} +${formatFantasyPoints(Math.abs(diff))}`;
   ctx.font = '700 20px "IBM Plex Mono", monospace';
   const vw = ctx.measureText(verdictTxt).width + 32;
   drawPill(ctx, W / 2 - vw / 2, 364, verdictTxt, {
@@ -695,7 +708,7 @@ export async function shareH2HCard({
   ctx.fillText(truncateText(ctx, rivalName, 360), W - 92, 248);
   ctx.font = '900 76px "Outfit", system-ui, sans-serif';
   ctx.fillStyle = !myWin && !tied ? C.orange : C.text;
-  ctx.fillText(rvPts.toFixed(2), W - 92, 286);
+  ctx.fillText(formatFantasyPoints(rvPts), W - 92, 286);
 
   // Side-by-side 3-starter columns
   const myStarters = Array.isArray(myReceipt.starters) ? myReceipt.starters.slice(0, 3) : [];
@@ -773,9 +786,9 @@ export async function shareH2HCard({
 
   drawFooter(ctx, `H2H MATCHUP · ${String(eventLabel || "").toUpperCase()}`);
 
-  const slug = `${myName}-vs-${rivalName}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 32);
+  const slug = sanitizeFilenameSlug(`${myName}-vs-${rivalName}`, "h2h", 32);
   return deliverCanvasPng(canvas, `buzernat-h2h-${slug}.png`, {
-    title: `${myName} (${myPts.toFixed(2)}) vs. ${rivalName} (${rvPts.toFixed(2)})`,
+    title: `${myName} (${formatFantasyPoints(myPts)}) vs. ${rivalName} (${formatFantasyPoints(rvPts)})`,
     text: `Head-to-head on ${eventLabel} — Buzernat Fantasy`,
   });
 }

@@ -8,8 +8,8 @@ import {
   el,
   friendlyEventLabel,
   svgIcon,
-} from "./ui_dom.js";
-import { sfx } from "./ui_motion.js";
+} from "./ui_dom.js?v=10";
+import { sfx } from "./ui_motion.js?v=10";
 
 /**
  * Renders Tab 2: Free Transfer Reward Card, Tap-to-Pick Question Cards with crowd splits,
@@ -27,7 +27,8 @@ export function renderPickemsView(
     winnerUids = [],
     collusionVoided = false,
     tiebreakerApplied = false,
-    onSelectAnswer, // (questionId, optionValue) => void
+    onSelectAnswer,    // (questionId, optionValue) => void (triggers re-render)
+    onTiebreakerInput, // (questionId, rawValue) => void (no DOM rebuild — keeps input focus!)
   }
 ) {
   clear(mountEl);
@@ -57,31 +58,28 @@ export function renderPickemsView(
     top.appendChild(badgeWrap);
 
     const copy = el("div", "f-trophy-copy");
-    const kickerRow = el("div", "f-trophy-kickers");
-    kickerRow.appendChild(el("span", "f-eyebrow mono", `PICK'EMS REWARD · ${friendlyEventLabel(event)}`));
-    kickerRow.appendChild(el("span", "f-tag-pill tone-lime mono", "+1 FREE TRANSFER"));
-    copy.appendChild(kickerRow);
-    copy.appendChild(el("h2", "f-trophy-title", "Win +1 Free Transfer"));
+    copy.appendChild(el("span", "f-eyebrow mono", "PICK'EMS PRIZE"));
+    copy.appendChild(el("h2", "f-trophy-title", "Top your league → +1 Free Transfer"));
     copy.appendChild(
       el(
         "p",
         "f-trophy-desc",
-        "Finish #1 in your league's Pick'ems to bank +1 Free Transfer — swap a debater anytime in the split without paying −8 pts."
+        "Finish #1 in your league's predictions to bank an extra free swap for the split."
       )
     );
     top.appendChild(copy);
     rewardCard.appendChild(top);
 
-    const foot = el("div", "f-trophy-foot");
-    foot.appendChild(svgIcon("trophy", 13, "f-trophy-foot-ico"));
-    foot.appendChild(
+    const rulesDetails = el("details", "f-inline-rules");
+    rulesDetails.appendChild(el("summary", "f-inline-rules-sum mono", "? How Pick'ems work"));
+    rulesDetails.appendChild(
       el(
-        "span",
-        "",
-        "Pick'ems give 0 direct Fantasy points — they exist purely for bragging rights and winning extra Free Transfers (unanimous identical 3+ ballots void the transfer)."
+        "p",
+        "f-inline-rules-body",
+        "Pick'ems give 0 direct Fantasy points — they exist for bragging rights and winning extra Free Transfers (saving −8 pts on extra swaps). Numeric tiebreakers break ties; unanimous identical ballots in 3+ player leagues void the bonus transfer."
       )
     );
-    rewardCard.appendChild(foot);
+    rewardCard.appendChild(rulesDetails);
 
     if (collusionVoided) {
       rewardCard.appendChild(
@@ -229,12 +227,18 @@ export function renderPickemsView(
       const tbInput = el("input", "f-input mono");
       tbInput.type = "number";
       tbInput.step = "any";
-      tbInput.placeholder = "Enter numeric tiebreaker prediction…";
+      tbInput.placeholder = "Your number…";
       tbInput.value = tbVal;
       tbInput.disabled = locked;
       tbInput.addEventListener("input", () => {
         if (locked) return;
-        if (onSelectAnswer) onSelectAnswer(tb.id, tbInput.value.trim());
+        const cleanVal = tbInput.value.trim();
+        tbCard.classList.toggle("has-pick", Boolean(cleanVal));
+        if (onTiebreakerInput) {
+          onTiebreakerInput(tb.id, cleanVal);
+        } else if (onSelectAnswer) {
+          onSelectAnswer(tb.id, cleanVal);
+        }
       });
       tbCard.appendChild(tbInput);
       qList.appendChild(tbCard);

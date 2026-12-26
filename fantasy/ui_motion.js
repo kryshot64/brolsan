@@ -6,7 +6,7 @@
  * Strict safe DOM APIs only (createElement / textContent) — zero neon glow.
  */
 
-import { debaterSparkColor, el, renderShieldToken, svgIcon } from "./ui_dom.js";
+import { debaterSparkColor, el, renderShieldToken, svgIcon } from "./ui_dom.js?v=10";
 
 const SFX_STORAGE_KEY = "karticky_fantasy_sfx";
 
@@ -41,17 +41,18 @@ export function haptic(kind = "tap") {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Optional Pure Web Audio Synthesized Tactile SFX (Muted by default)
+// 1. Tactile Pure Web Audio Synthesized SFX (ON by default, 1-tap mute)
 // ---------------------------------------------------------------------------
 
 class TactileAudio {
   constructor() {
     this._ctx = null;
-    this._enabled = false;
+    this._enabled = true;
     try {
-      this._enabled = window.localStorage.getItem(SFX_STORAGE_KEY) === "1";
+      const stored = window.localStorage.getItem(SFX_STORAGE_KEY);
+      this._enabled = stored !== "0";
     } catch (_err) {
-      this._enabled = false;
+      this._enabled = true;
     }
   }
 
@@ -398,14 +399,13 @@ export function attachShieldDrag(handleEl, {
     let rotZ = 0;
 
     let ghost = null;
-    let leftRail = null;
-    let rightRail = null;
-    let hoveredEdge = null; // "sell-left" | "sell-right" | null
+    let trashDock = null;
+    let hoveredTrash = false;
     let hoveredSocket = null;
     let hoveredMeta = null;
     let hoveredCheck = { ok: false };
 
-    const showEdgeRails = source.kind === "slot" && Boolean(onEdgeSell);
+    const showTrashDock = source.kind === "slot" && Boolean(onEdgeSell);
 
     const getSockets = () => {
       const root = (typeof scopeRoot === "function" ? scopeRoot() : scopeRoot) || document;
@@ -437,15 +437,11 @@ export function attachShieldDrag(handleEl, {
       });
     };
 
-    const isInsideAnySocket = (x, y) => {
-      for (const sock of getSockets()) {
-        const rect = sock.getBoundingClientRect();
-        if (rect.width === 0 || rect.height === 0) continue;
-        if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
-          return true;
-        }
-      }
-      return false;
+    const isInsideTrashDock = (x, y) => {
+      if (!trashDock) return false;
+      const rect = trashDock.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return false;
+      return x >= rect.left - 24 && x <= rect.right + 24 && y >= rect.top - 22 && y <= rect.bottom + 24;
     };
 
     const findMagneticSocket = (x, y) => {
@@ -476,18 +472,12 @@ export function attachShieldDrag(handleEl, {
 
       const layer = getFxLayer();
 
-      if (showEdgeRails) {
-        leftRail = el("div", "f-edge-rail f-edge-sell f-edge-sell-left");
-        leftRail.appendChild(svgIcon("close", 24));
-        leftRail.appendChild(el("span", "f-edge-label", "REMOVE"));
-        layer.appendChild(leftRail);
-        window.requestAnimationFrame(() => leftRail && leftRail.classList.add("is-visible"));
-
-        rightRail = el("div", "f-edge-rail f-edge-sell f-edge-sell-right");
-        rightRail.appendChild(svgIcon("close", 24));
-        rightRail.appendChild(el("span", "f-edge-label", "REMOVE"));
-        layer.appendChild(rightRail);
-        window.requestAnimationFrame(() => rightRail && rightRail.classList.add("is-visible"));
+      if (showTrashDock) {
+        trashDock = el("div", "f-drag-trash-dock");
+        trashDock.appendChild(svgIcon("close", 18));
+        trashDock.appendChild(el("span", "f-drag-trash-label mono", "DROP HERE TO REMOVE"));
+        layer.appendChild(trashDock);
+        window.requestAnimationFrame(() => trashDock && trashDock.classList.add("is-visible"));
       }
 
       ghost = el("div", "f-drag-ghost");
@@ -513,28 +503,10 @@ export function attachShieldDrag(handleEl, {
         let targetX = cursorX;
         let targetY = cursorY;
 
-        // Wider SELL rails on both left and right edges (never steal direct socket hits)
-        const measuredW = leftRail ? leftRail.getBoundingClientRect().width : 0;
-        const railW = measuredW > 0 ? measuredW : Math.min(280, Math.max(130, window.innerWidth * 0.15));
-        const edgeThreshold = railW + 10;
-        const directSocketHit = isInsideAnySocket(cursorX, cursorY);
+        hoveredTrash = isInsideTrashDock(cursorX, cursorY);
+        if (trashDock) trashDock.classList.toggle("is-hot", hoveredTrash);
 
-        let nextEdge = null;
-        if (leftRail && cursorX <= edgeThreshold && (!directSocketHit || cursorX <= railW * 0.55)) {
-          nextEdge = "sell-left";
-        } else if (
-          rightRail &&
-          cursorX >= window.innerWidth - edgeThreshold &&
-          (!directSocketHit || cursorX >= window.innerWidth - railW * 0.55)
-        ) {
-          nextEdge = "sell-right";
-        }
-
-        hoveredEdge = nextEdge;
-        if (leftRail) leftRail.classList.toggle("is-hot", hoveredEdge === "sell-left");
-        if (rightRail) rightRail.classList.toggle("is-hot", hoveredEdge === "sell-right");
-
-        if (hoveredEdge) {
+        if (hoveredTrash) {
           if (hoveredSocket) {
             hoveredSocket.classList.remove("is-drop-over", "is-drop-invalid");
             delete hoveredSocket.dataset.dodge;
@@ -542,6 +514,11 @@ export function attachShieldDrag(handleEl, {
             hoveredSocket = null;
             hoveredMeta = null;
             hoveredCheck = { ok: false };
+          }
+          if (trashDock) {
+            const tr = trashDock.getBoundingClientRect();
+            targetX = cursorX + (tr.left + tr.width / 2 - cursorX) * 0.25;
+            targetY = cursorY + (tr.top + tr.height / 2 - cursorY) * 0.25;
           }
         } else {
           // Magnetic pull toward nearest shield-shaped hole
@@ -600,7 +577,7 @@ export function attachShieldDrag(handleEl, {
         const targetRot = prefersReducedMotion() ? 0 : Math.max(-12, Math.min(12, velX * 0.92));
         rotZ += (targetRot - rotZ) * 0.22;
 
-        const scale = hoveredEdge ? 1.0 : hoveredSocket && hoveredCheck.ok ? 1.04 : 1.09;
+        const scale = hoveredTrash ? 0.92 : hoveredSocket && hoveredCheck.ok ? 1.04 : 1.09;
         ghost.style.transform =
           `translate3d(${posX.toFixed(1)}px, ${posY.toFixed(1)}px, 0) ` +
           `translate(-50%, -50%) rotate(${rotZ.toFixed(2)}deg) scale(${scale})`;
@@ -623,16 +600,14 @@ export function attachShieldDrag(handleEl, {
       handleEl.classList.remove("is-drag-source");
       clearHoverStates();
 
-      [leftRail, rightRail].forEach((rail) => {
-        if (!rail) return;
-        rail.classList.remove("is-visible", "is-hot");
-        const r = rail;
+      if (trashDock) {
+        const d = trashDock;
+        d.classList.remove("is-visible", "is-hot");
         window.setTimeout(() => {
-          if (r.parentNode) r.parentNode.removeChild(r);
+          if (d.parentNode) d.parentNode.removeChild(d);
         }, 180);
-      });
-      leftRail = null;
-      rightRail = null;
+        trashDock = null;
+      }
 
       if (!ghost) return;
       const g = ghost;
@@ -685,7 +660,7 @@ export function attachShieldDrag(handleEl, {
 
       if (!dragging) return;
 
-      if ((hoveredEdge === "sell-left" || hoveredEdge === "sell-right") && onEdgeSell) {
+      if (hoveredTrash && onEdgeSell) {
         cleanupDragVisuals(null);
         onEdgeSell(source);
       } else if (hoveredSocket && hoveredMeta && hoveredCheck.ok && !hoveredCheck.same) {

@@ -3,12 +3,61 @@
  * Strict safe DOM APIs only (createElement / textContent).
  */
 
-import { normalizeSearch } from "./pricing.js";
-import { buildInviteLink, clear, copyTextWithFallback, el, svgIcon } from "./ui_dom.js";
-import { sfx } from "./ui_motion.js";
+import { normalizeSearch } from "./pricing.js?v=10";
+import {
+  buildInviteLink,
+  clear,
+  copyTextWithFallback,
+  el,
+  renderShieldToken,
+  svgEl,
+  svgIcon,
+} from "./ui_dom.js?v=10";
+import { attachShieldHoverTilt, sfx } from "./ui_motion.js?v=10";
+
+function buildGoogleGIcon() {
+  const svg = svgEl("svg", {
+    width: 18,
+    height: 18,
+    viewBox: "0 0 24 24",
+    "aria-hidden": "true",
+    class: "f-google-g-ico",
+  });
+  svg.appendChild(
+    svgEl("path", {
+      fill: "#4285F4",
+      d: "M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87Z",
+    })
+  );
+  svg.appendChild(
+    svgEl("path", {
+      fill: "#34A853",
+      d: "M12 24c3.24 0 5.95-1.07 7.94-2.86l-3.88-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.96H1.28v3.09A12 12 0 0 0 12 24Z",
+    })
+  );
+  svg.appendChild(
+    svgEl("path", {
+      fill: "#FBBC05",
+      d: "M5.28 14.33a7.21 7.21 0 0 1 0-4.66V6.58H1.28a12 12 0 0 0 0 10.84l4-3.09Z",
+    })
+  );
+  svg.appendChild(
+    svgEl("path", {
+      fill: "#EA4335",
+      d: "M12 4.75c1.76 0 3.34.61 4.58 1.8l3.43-3.43C17.95 1.19 15.24 0 12 0 7.31 0 3.25 2.69 1.28 6.58l4 3.09c.95-2.85 3.6-4.92 6.72-4.92Z",
+    })
+  );
+  return svg;
+}
+
+const AUTH_TEASER_DEBATERS = [
+  { id: "_t1", display_name: "Star", overall_rating: 97, wsdc_count: 2, ib_tier: "ruby" },
+  { id: "_t2", display_name: "Captain", overall_rating: 89, wsdc_count: 0, eurosdc_count: 1, ib_tier: "gold" },
+  { id: "_t3", display_name: "Sleeper", overall_rating: 79, wsdc_count: 0, ib_tier: "silver" },
+];
 
 /**
- * Renders the matte dark Google Sign-In landing gate.
+ * Renders the matte dark Google Sign-In landing gate with a live 3-shield formation teaser.
  */
 export function renderAuthGate(mountEl, { onSignIn }) {
   clear(mountEl);
@@ -23,34 +72,42 @@ export function renderAuthGate(mountEl, { onSignIn }) {
 
   const body = el("div", "f-auth-body");
   body.appendChild(el("div", "f-eyebrow mono", "BUZERNAT FANTASY · SEASON 2026/27"));
-  body.appendChild(el("h2", "f-auth-title", "Friends-League Fantasy Debate"));
+
+  // Live 3-shield metallic formation teaser (hover tilt enabled!)
+  const teaser = el("div", "f-auth-teaser");
+  teaser.setAttribute("aria-hidden", "true");
+  AUTH_TEASER_DEBATERS.forEach((sample, idx) => {
+    const isCap = idx === 1;
+    const slot = el("div", `f-auth-teaser-slot${isCap ? " is-center" : ""}`);
+    const tok = renderShieldToken(sample, {
+      size: isCap ? "md" : "sm",
+      isCaptain: isCap,
+      interactive: false,
+    });
+    attachShieldHoverTilt(tok);
+    slot.appendChild(tok);
+    slot.appendChild(
+      el("span", `f-auth-teaser-tag mono${isCap ? " is-cap" : ""}`, isCap ? "2× CAPTAIN" : idx === 0 ? "WSDC ICON" : "VALUE PICK")
+    );
+    teaser.appendChild(slot);
+  });
+  body.appendChild(teaser);
+
+  body.appendChild(el("h1", "f-auth-title", "Friends-League Fantasy Debate"));
   body.appendChild(
     el(
       "p",
       "f-auth-sub",
-      "Create your league, draft your fantasy team, win."
+      "Draft 5 active Czech debaters under 100M, play weekend Pick'ems, and outscore your friends."
     )
   );
-
-  const pillars = el("div", "f-auth-pillars");
-  const pillarItems = [
-    ["users", "tone-blue", "Create a league"],
-    ["shield", "tone-lime", "Draft your team"],
-    ["trophy", "tone-orange", "Win the split"],
-  ];
-  for (const [ico, tone, label] of pillarItems) {
-    const tile = el("div", `f-auth-pillar ${tone}`);
-    const icoWrap = el("span", "f-auth-pillar-ico");
-    icoWrap.appendChild(svgIcon(ico, 20));
-    tile.appendChild(icoWrap);
-    tile.appendChild(el("span", "f-auth-pillar-lbl", label));
-    pillars.appendChild(tile);
-  }
-  body.appendChild(pillars);
 
   const btn = el("button", "f-btn f-btn-primary f-btn-lg f-auth-cta");
   btn.type = "button";
   btn.id = "btn-google-signin";
+  const gWrap = el("span", "f-google-g-badge");
+  gWrap.appendChild(buildGoogleGIcon());
+  btn.appendChild(gWrap);
   btn.appendChild(el("span", "", "Continue with Google"));
   btn.addEventListener("click", () => {
     if (onSignIn) onSignIn();
@@ -61,7 +118,7 @@ export function renderAuthGate(mountEl, { onSignIn }) {
     el(
       "p",
       "f-auth-privacy mono",
-      "Privacy: Google Sign-In is used for login only — your email is never saved to the database."
+      "Google Sign-In is for login only — your email is never stored."
     )
   );
 
@@ -79,7 +136,7 @@ function buildDebaterAutocomplete({ debaters = [], initialId = null, onSelect })
 
   const input = el("input", "f-input");
   input.type = "search";
-  input.placeholder = "Optional: link your Buzernat debater card…";
+  input.placeholder = "Search your name (optional)…";
   input.autocomplete = "off";
   input.value = current ? current.display_name : "";
   wrap.appendChild(input);

@@ -17,16 +17,15 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800;900&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet" /></noscript>
-  <link rel="preload" href="./data/fantasy_debaters.json" as="fetch" crossorigin />
-  <link rel="modulepreload" href="./fantasy/firebase.js" />
-  <link rel="modulepreload" href="./fantasy/api.js" />
-  <link rel="modulepreload" href="./fantasy/pricing.js" />
-  <link rel="modulepreload" href="./fantasy/ui_dom.js" />
-  <link rel="modulepreload" href="./fantasy/ui_motion.js" />
-  <link rel="modulepreload" href="./fantasy/ui_pitch.js" />
-  <link rel="modulepreload" href="./fantasy/ui_market.js" />
-  <link rel="modulepreload" href="./fantasy/ui_onboarding.js" />
-  <link rel="stylesheet" href="./fantasy/fantasy.css?v=6" />
+  <link rel="modulepreload" href="./fantasy/firebase.js?v=10" />
+  <link rel="modulepreload" href="./fantasy/api.js?v=10" />
+  <link rel="modulepreload" href="./fantasy/pricing.js?v=10" />
+  <link rel="modulepreload" href="./fantasy/ui_dom.js?v=10" />
+  <link rel="modulepreload" href="./fantasy/ui_motion.js?v=10" />
+  <link rel="modulepreload" href="./fantasy/ui_pitch.js?v=10" />
+  <link rel="modulepreload" href="./fantasy/ui_market.js?v=10" />
+  <link rel="modulepreload" href="./fantasy/ui_onboarding.js?v=10" />
+  <link rel="stylesheet" href="./fantasy/fantasy.css?v=9" />
 </head>
 <body class="f-body">
   <header class="f-topbar">
@@ -44,7 +43,7 @@
         </nav>
       </div>
       <div class="f-top-actions">
-        <button id="btn-sfx-toggle" class="f-icon-btn" type="button" title="Toggle tactile sound effects (muted by default)" aria-label="Toggle sound effects" aria-pressed="false"></button>
+        <button id="btn-sfx-toggle" class="f-icon-btn" type="button" title="Toggle tactile sound effects" aria-label="Toggle sound effects" aria-pressed="true"></button>
         <button id="btn-open-rules" class="f-mini-btn" type="button">Rules</button>
         <button id="btn-open-account" class="f-account-pill hidden" type="button">
           <span id="user-badge-name">Manager</span>
@@ -120,6 +119,12 @@
     </section>
     <script>
       (function () {
+        var bootErr = "";
+        window.addEventListener("error", function (ev) {
+          if (!window.__bzFantasyBooted && ev && ev.message) {
+            bootErr = String(ev.message);
+          }
+        });
         try {
           if (window.localStorage.getItem("bz_fantasy_session_hint") === "1") {
             var sk = document.getElementById("boot-skeleton");
@@ -136,6 +141,19 @@
             }
           }
         } catch (_e) {}
+        // Safety watchdog: never leave the page stuck silently on the skeleton if JS fails to boot
+        window.setTimeout(function () {
+          if (window.__bzFantasyBooted) return;
+          var toast = document.getElementById("fantasy-toast");
+          if (toast) {
+            var isFile = window.location.protocol === "file:";
+            toast.dataset.tone = "error";
+            toast.textContent = isFile
+              ? "Buzernat Fantasy cannot run over file:// — open it via http://localhost or buzernat.cz."
+              : "Fantasy failed to finish loading" + (bootErr ? " (" + bootErr + ")" : "") + ". Press Ctrl+Shift+R to hard-reload.";
+            toast.classList.remove("hidden");
+          }
+        }, 4500);
       })();
     </script>
 
@@ -214,29 +232,50 @@
       </div>
       <div class="f-rules-grid">
         <div class="f-rule-block">
-          <h3>5-Debater Squad (100.0M Cap)</h3>
-          <p>Draft <strong>1 Captain (2×)</strong> + <strong>2 Starters</strong> + <strong>2 Ordered Auto-Subs</strong> from active non-legacy debaters with at least 2 prior tournaments. Only <strong>non-WSDC-starred</strong> debaters can wear the Captain armband. If a starter plays fewer than 2 rounds, your 1st available sub steps in automatically — and if your Captain misses the event, the 2× armband passes to the first eligible active starter/sub-in.</p>
+          <h3>5-Debater Squad (100M Cap)</h3>
+          <p>Draft <strong>1 Captain (2×)</strong> + <strong>2 Starters</strong> + <strong>2 Auto-Subs</strong> from active debaters with ≥ 2 prior tournaments. Only <strong>non-WSDC-starred</strong> debaters can wear the Captain armband. If a starter plays fewer than 2 rounds, your 1st available sub steps in automatically.</p>
         </div>
         <div class="f-rule-block">
-          <h3>Transfers &amp; Weekend Lock</h3>
-          <p>Lineups lock server-side at the tournament deadline. Reordering your 5 debaters (Captain / Starters / Bench) is always free. You get <strong>1 Free Transfer</strong> per split; extra swaps cost <strong>−8 pts</strong>.</p>
+          <h3>Transfers &amp; Lock</h3>
+          <p>Lineups lock server-side at the tournament deadline. Reordering your 5 debaters is always free. You get <strong>1 Free Transfer</strong> per split; extra swaps cost <strong>−8 pts</strong>.</p>
         </div>
-        <div class="f-rule-block">
+        <div class="f-rule-block f-rule-block-wide">
           <h3>Per-Starter Scoring Breakdown</h3>
-          <p><strong>Pure 3-Stat Scoring:</strong> <strong>Attendance:</strong> +2 (≥ 2 rounds) · <strong>Speaker Delta vs. That Tournament's Average (Z-Score):</strong> measured strictly relative to <em>that specific tournament's average speaker score</em> (σ above tournament mean): &lt;0σ: 0 · 0–0.49σ: +1 · 0.5–0.99σ: +2 · 1.0–1.49σ: +3 · 1.5–1.99σ: +5 · 2.0–2.49σ: +7 · ≥2.5σ: +9 · <strong>Wins:</strong> +1 KP/WSDC (exact +1.5 1st / +0.75 2nd in BP).</p>
+          <div class="f-rules-stat-pills mono">
+            <span><strong>Attendance:</strong> +2 (≥ 2 rounds)</span>
+            <span><strong>Round Wins:</strong> +1 KP/WSDC (+1.5 1st / +0.75 2nd BP)</span>
+          </div>
+          <table class="f-rules-table mono" aria-label="Speaker performance points vs tournament average">
+            <thead>
+              <tr>
+                <th>Speaker Tier (vs. Tournament Avg)</th>
+                <th>Z-Score</th>
+                <th>Points</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Below Average</td><td>&lt; 0.00σ</td><td>0</td></tr>
+              <tr><td>Above Average</td><td>0.00 – 0.49σ</td><td>+1</td></tr>
+              <tr><td>Solid Speaker</td><td>0.50 – 0.99σ</td><td>+2</td></tr>
+              <tr><td>Strong Speaker</td><td>1.00 – 1.49σ</td><td>+3</td></tr>
+              <tr><td>Top Speaker</td><td>1.50 – 1.99σ</td><td>+5</td></tr>
+              <tr><td>Elite Speaker</td><td>2.00 – 2.49σ</td><td>+7</td></tr>
+              <tr><td>Historic Speaker</td><td>≥ 2.50σ</td><td>+9</td></tr>
+            </tbody>
+          </table>
         </div>
         <div class="f-rule-block">
           <h3>Split Finales</h3>
-          <p><strong>Winter Tryouts</strong> (date announced dynamically): +20 National Team / +10 EuroSDC Backup / +5 Attendee (Captain 2× applies). <strong>Summer EuroSDC</strong> scores 1.5× weight; <strong>WSDC</strong> scores 2.0× weight.</p>
+          <p><strong>Winter Tryouts:</strong> +20 National Team · +10 EuroSDC Backup · +5 Attendee (Captain 2× applies). <strong>Summer EuroSDC</strong> scores 1.5×; <strong>WSDC</strong> scores 2.0×.</p>
         </div>
         <div class="f-rule-block">
           <h3>Pick'ems &amp; Free Transfers</h3>
-          <p>Pick'ems give <strong>0 direct Fantasy points</strong>. Whoever finishes #1 in your friend league's Pick'ems wins <strong>+1 Free Transfer</strong> banked on their account for the split (plus bragging rights on the Pick'em leaderboard). Numeric tiebreakers break ties; unanimous identical ballots in 3+ player leagues void the bonus transfer.</p>
+          <p>Pick'ems give <strong>0 direct Fantasy points</strong>. Finishing #1 in your friend league's Pick'ems banks <strong>+1 Free Transfer</strong> for the split. Numeric tiebreakers break ties; unanimous identical ballots in 3+ player leagues void the bonus transfer.</p>
         </div>
       </div>
     </div>
   </div>
 
-  <script type="module" src="./fantasy/app.js?v=7"></script>
+  <script type="module" src="./fantasy/app.js?v=10"></script>
 </body>
 </html>

@@ -23,7 +23,7 @@ import {
   updateDoc,
   where,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { getFirebaseDb } from "./firebase.js";
+import { getFirebaseDb } from "./firebase.js?v=10";
 
 const INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const INVITE_CODE_RE = /^[A-Z0-9]{6}$/;
@@ -82,13 +82,14 @@ export async function getDraftSquad(uid) {
   return snap.data();
 }
 
-export async function saveDraftSquad(uid, { starters, subs, captain_id }) {
+export async function saveDraftSquad(uid, { starters, subs, captain_id, after_event_id = null }) {
   const db = getFirebaseDb();
   const ref = doc(db, "managers", uid, "private", "draft");
   const draft = {
     starters: Array.isArray(starters) ? starters : [],
     subs: Array.isArray(subs) ? subs : [],
     captain_id: captain_id || null,
+    after_event_id: after_event_id || null,
     updated_at: serverTimestamp(),
   };
   await setDoc(ref, draft);

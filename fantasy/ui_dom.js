@@ -4,7 +4,7 @@
  * Strict safe DOM APIs only (createElement / createElementNS / textContent).
  */
 
-import { tierLabelFromOvr } from "./pricing.js";
+import { tierLabelFromOvr } from "./pricing.js?v=10";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -468,6 +468,58 @@ export function friendlyEventWeight(ev) {
   if (!ev) return "1×";
   const w = Number(ev.weight || 1);
   return Number.isInteger(w) ? `${w}×` : `${w.toFixed(1)}×`;
+}
+
+export function formatFantasyPoints(val) {
+  const n = Number(val || 0);
+  if (!Number.isFinite(n)) return "0";
+  const rounded = Math.round(n * 100) / 100;
+  if (Math.abs(rounded - Math.round(rounded)) < 1e-9) return String(Math.round(rounded));
+  if (Math.abs(rounded * 10 - Math.round(rounded * 10)) < 1e-9) return rounded.toFixed(1);
+  return rounded.toFixed(2);
+}
+
+export function avgBudgetPerSlot(remainingBudget, emptyCount) {
+  if (!emptyCount || emptyCount <= 0 || remainingBudget <= 0) return 0;
+  return Math.floor((remainingBudget / emptyCount) * 10) / 10;
+}
+
+export function formatFormBadge(formZ) {
+  if (formZ === null || formZ === undefined || !Number.isFinite(Number(formZ))) return null;
+  const z = Number(formZ);
+  const detail = `Recent 3-event speaker form: ${z >= 0 ? "+" : ""}${z.toFixed(2)}σ vs. tournament avg`;
+  if (z >= 0.75) return { label: "Hot", glyph: "🔥", tone: "is-hot", z, detail };
+  if (z >= 0.15) return { label: "Solid", glyph: "▲", tone: "is-solid", z, detail };
+  if (z <= -0.35) return { label: "Cold", glyph: "▼", tone: "is-cold", z, detail };
+  return { label: "Steady", glyph: "●", tone: "is-steady", z, detail };
+}
+
+export function speakerTierLabel(pts, compact = false) {
+  const p = Number(pts || 0);
+  if (compact) {
+    if (p >= 9) return `+${p} Historic`;
+    if (p >= 7) return `+${p} Elite`;
+    if (p >= 5) return `+${p} Top`;
+    if (p >= 3) return `+${p} Strong`;
+    if (p >= 2) return `+${p} Solid`;
+    return `+${p} Above Avg`;
+  }
+  if (p >= 9) return `+${p} Historic Speaker`;
+  if (p >= 7) return `+${p} Elite Speaker`;
+  if (p >= 5) return `+${p} Top Speaker`;
+  if (p >= 3) return `+${p} Strong Speaker`;
+  if (p >= 2) return `+${p} Solid Speaker`;
+  return `+${p} Above Avg Speaker`;
+}
+
+export function sanitizeFilenameSlug(name, fallback = "card", maxLen = 24) {
+  const clean = String(name || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, maxLen)
+    .replace(/-+$/g, "");
+  return clean || fallback;
 }
 
 export function parseEventLockDate(ev) {

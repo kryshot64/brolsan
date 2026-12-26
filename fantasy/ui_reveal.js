@@ -4,8 +4,16 @@
  * Pure GPU transform/opacity animations (60fps on every phone), safe DOM APIs only.
  */
 
-import { clear, el, humanizeSlug, renderShieldToken, svgIcon } from "./ui_dom.js";
-import { animateNumber, prefersReducedMotion, sfx, spawnTierSparks } from "./ui_motion.js";
+import {
+  clear,
+  el,
+  formatFantasyPoints,
+  humanizeSlug,
+  renderShieldToken,
+  speakerTierLabel,
+  svgIcon,
+} from "./ui_dom.js?v=10";
+import { animateNumber, prefersReducedMotion, sfx, spawnTierSparks } from "./ui_motion.js?v=10";
 
 const REVEAL_STORAGE_PREFIX = "karticky_reveal_seen_v1:";
 
@@ -48,6 +56,7 @@ export function renderMatchdayReveal(
     rankDelta = null,
     isMvp = false,
     rivalCallout = "",
+    pickemResult = null, // { correct, total, wonTransfer }
     debatersById = null,
     onClose,
     onShare,
@@ -139,21 +148,25 @@ export function renderMatchdayReveal(
       bits.push("DNP");
     } else {
       if (Number(s.attendance) > 0) bits.push(`+${s.attendance} Att`);
-      if (Number(s.speaker_perf) > 0 && typeof s.tournament_z === "number") {
-        bits.push(`+${s.speaker_perf} (${s.tournament_z >= 0 ? "+" : ""}${s.tournament_z.toFixed(2)}σ vs avg)`);
+      if (Number(s.speaker_perf) > 0) {
+        bits.push(speakerTierLabel(Number(s.speaker_perf), true));
       }
-      if (Number(s.round_wins) > 0) bits.push(`+${s.round_wins} W`);
+      if (Number(s.round_wins) > 0) bits.push(`+${formatFantasyPoints(s.round_wins)} W`);
       if (Number(s.tryouts_bonus) > 0) bits.push(`+${s.tryouts_bonus} Tryouts`);
       if (bits.length === 0) bits.push("0 pts");
     }
-    info.appendChild(el("div", "f-reveal-row-sub mono", bits.join(" · ")));
+    const subEl = el("div", "f-reveal-row-sub mono", bits.join(" · "));
+    if (typeof s.tournament_z === "number" && Number.isFinite(s.tournament_z)) {
+      subEl.title = `Speaker z-score: ${s.tournament_z >= 0 ? "+" : ""}${s.tournament_z.toFixed(2)}σ vs. tournament avg`;
+    }
+    info.appendChild(subEl);
     left.appendChild(info);
     row.appendChild(left);
 
     const ptsEl = el(
       "div",
       `f-reveal-row-pts mono${Number(s.final_points) > 0 ? " is-pos" : ""}`,
-      reduced ? `+${s.final_points}` : "+0"
+      reduced ? `+${formatFantasyPoints(s.final_points)}` : "+0"
     );
     row.appendChild(ptsEl);
     list.appendChild(row);
@@ -167,18 +180,22 @@ export function renderMatchdayReveal(
   const totalValEl = el(
     "div",
     "f-reveal-total-val mono",
-    reduced ? `${Number(receipt.final_points || 0).toFixed(2)} pts` : "0.00 pts"
+    reduced ? `${formatFantasyPoints(receipt.final_points)} pts` : "0 pts"
   );
   totalBox.appendChild(totalValEl);
 
   const pen = Number(receipt.transfer_penalty || 0);
-  const formula =
-    `Squad ${receipt.raw_squad_points} × ${receipt.event_weight}×` +
-    (pen > 0 ? ` − ${pen} transfer penalty` : "");
-  totalBox.appendChild(el("div", "f-reveal-formula mono", formula));
+  const wNum = Number(receipt.event_weight || 1);
+  if (wNum !== 1 || pen > 0) {
+    const formula =
+      `Squad ${formatFantasyPoints(receipt.raw_squad_points)}` +
+      (wNum !== 1 ? ` × ${wNum}×` : "") +
+      (pen > 0 ? ` − ${formatFantasyPoints(pen)} transfer penalty` : "");
+    totalBox.appendChild(el("div", "f-reveal-formula mono", formula));
+  }
   body.appendChild(totalBox);
 
-  // Rank & Bonus Badges Stamp
+  // Rank, Pick'ems & Free Transfer Bonus Stamps
   const stampWrap = el("div", `f-reveal-stamps${reduced ? " is-shown" : ""}`);
   if (rank !== null) {
     let rankTxt = `RANK #${rank}`;
@@ -188,7 +205,16 @@ export function renderMatchdayReveal(
       el("span", `f-tag-pill mono ${rank === 1 || (rankDelta && rankDelta > 0) ? "tone-lime" : "tone-blue"}`, rankTxt)
     );
   }
-  if (receipt.banked_free_transfer_won) {
+  const wonTransfer = Boolean(receipt.banked_free_transfer_won || (pickemResult && pickemResult.wonTransfer));
+  if (pickemResult && Number(pickemResult.total || 0) > 0) {
+    stampWrap.appendChild(
+      el(
+        "span",
+        `f-tag-pill mono ${wonTransfer ? "tone-lime" : "tone-neutral"}`,
+        `PICK'EMS ${pickemResult.correct}/${pickemResult.total}${wonTransfer ? " · +1 FREE TRANSFER!" : ""}`
+      )
+    );
+  } else if (wonTransfer) {
     stampWrap.appendChild(el("span", "f-tag-pill tone-lime mono", "+1 FREE TRANSFER WON"));
   }
   if (rivalCallout) {
@@ -229,7 +255,7 @@ export function renderMatchdayReveal(
     starterNodes.forEach(({ row, ptsEl, pts, isCap }, idx) => {
       const tid = window.setTimeout(() => {
         row.classList.add("is-shown");
-        animateNumber(ptsEl, 0, pts, (v) => `${v > 0 ? "+" : ""}${Number.isInteger(pts) ? Math.round(v) : v.toFixed(2)}`, 260);
+        animateNumber(ptsEl, 0, pts, (v) => `${v > 0 ? "+" : ""}${formatFantasyPoints(v)}`, 260);
         if (isCap) {
           sfx.captain();
           const rect = row.getBoundingClientRect();
@@ -246,7 +272,7 @@ export function renderMatchdayReveal(
       window.setTimeout(() => {
         totalBox.classList.add("is-shown");
         const finalVal = Number(receipt.final_points || 0);
-        animateNumber(totalValEl, 0, finalVal, (v) => `${v.toFixed(2)} pts`, 460);
+        animateNumber(totalValEl, 0, finalVal, (v) => `${formatFantasyPoints(v)} pts`, 460);
         sfx.complete();
         const rect = totalBox.getBoundingClientRect();
         if (rect.width > 0 && finalVal > 0) spawnTierSparks(rect, "#d1d626", 14);

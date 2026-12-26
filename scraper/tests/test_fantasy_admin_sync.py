@@ -199,6 +199,12 @@ def test_prague_time_auto_event_id_preserves_lock_and_link_tournament(tmp_path: 
     assert dt_cet == datetime(2026, 11, 16, 15, 0, tzinfo=timezone.utc)
     assert "16:00" in format_prague_timestamp(dt_cet)
 
+    # Single-digit month/day/hour & Czech dd.mm.yyyy formats
+    assert parse_prague_timestamp("2027-1-8 20:00") == datetime(2027, 1, 8, 19, 0, tzinfo=timezone.utc)
+    assert parse_prague_timestamp("2027-1-8 8:05") == datetime(2027, 1, 8, 7, 5, tzinfo=timezone.utc)
+    assert parse_prague_timestamp("8. 1. 2027 20:00") == datetime(2027, 1, 8, 19, 0, tzinfo=timezone.utc)
+    assert parse_prague_timestamp("8.1.2027, 20:00") == datetime(2027, 1, 8, 19, 0, tzinfo=timezone.utc)
+
     assert slugify_event_id("DL1 Čechy · Brno", dt_cest) == "dl1_cechy_brno_2026_10"
 
     season_path = _base_season(tmp_path)

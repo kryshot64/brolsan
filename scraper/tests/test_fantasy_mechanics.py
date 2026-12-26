@@ -797,3 +797,119 @@ def test_pickem_numeric_tiebreaker_collusion_void_and_mid_split_join_guard():
     pk2 = lg["pickems"]["e2_collude"]
     assert pk2["collusion_voided"] is True
     assert pk2["winners"] == []
+
+
+def test_multi_event_free_transfers_and_minus_8_deduction_in_standings():
+    """Verify free transfers bank/consume across events and excess swaps genuinely deduct -8 pts from standings."""
+    debs_list = [_deb(f"d{i}", 76, tourns=4) for i in range(1, 11)]
+    t_names = ["Event 1", "Event 2", "Event 3", "Event 4"]
+    # Give every debater identical clean 2-round attendance (+2) + 0 wins + +1 speaker perf (z=0.0) = 3 base pts
+    # (Captain 2x = 6, two starters = 3 + 3 -> raw squad = 12.0 pts per event)
+    by_debater = {}
+    for d in debs_list:
+        slug = d["id"]
+        by_debater[slug] = []
+        for t_idx, _t_name in enumerate(t_names):
+            day = f"2026-10-0{t_idx + 1}"
+            by_debater[slug].extend(
+                [
+                    _sp(0, t_idx, day, "KP", "R1", "prop", 0.0, "L", 74.0, f"gb:{t_idx}:{slug}:1"),
+                    _sp(0, t_idx, day, "KP", "R2", "opp", 0.0, "L", 74.0, f"gb:{t_idx}:{slug}:2"),
+                ]
+            )
+    speeches_data = {"tournaments": t_names, "motions": ["m0"], "motion_balance": {}, "by_debater": by_debater}
+
+    season_cfg = {
+        "budget": 100.0,
+        "min_draft_tournaments": 2,
+        "extra_transfer_cost": 8.0,
+        "splits": {
+            "winter": {
+                "label": "Winter",
+                "events": [
+                    {
+                        "event_id": "e1",
+                        "tournament_name": "Event 1",
+                        "format": "KP",
+                        "weight": 1.0,
+                        "pickems": [{"id": "q1", "prompt": "P?", "options": ["A", "B"], "correct_option": "A"}],
+                    },
+                    {"event_id": "e2", "tournament_name": "Event 2", "format": "KP", "weight": 1.0, "pickems": []},
+                    {"event_id": "e3", "tournament_name": "Event 3", "format": "KP", "weight": 1.0, "pickems": []},
+                    {"event_id": "e4", "tournament_name": "Event 4", "format": "KP", "weight": 1.0, "pickems": []},
+                ],
+            }
+        },
+    }
+
+    # u1: wins e1 Pick'ems (+1 FT -> 2 banked), makes 1 free swap in e2 (0 penalty, 1 left),
+    #     makes 3 swaps in e3 (1 free + 2 paid = -16 pts -> 12 - 16 = -4 pts, 0 left),
+    #     makes 1 swap in e4 with 0 free left (-8 pts -> 12 - 8 = 4 pts).
+    # u2: loses e1 Pick'ems (1 FT remains), reshuffles SAME 5 debaters in e2 (0 transfers, 0 penalty, 1 left),
+    #     makes 2 swaps in e3 (1 free + 1 paid = -8 pts -> 12 - 8 = 4 pts, 0 left),
+    #     keeps same 5 in e4 (0 transfers -> 12 pts).
+    entries = [
+        {"uid": "u1", "event_id": "e1", "payload": {"starters": ["d1", "d2", "d3"], "subs": ["d4", "d5"], "captain_id": "d1", "pickem_answers": {"q1": "A"}}},
+        {"uid": "u2", "event_id": "e1", "payload": {"starters": ["d1", "d2", "d3"], "subs": ["d4", "d5"], "captain_id": "d1", "pickem_answers": {"q1": "B"}}},
+        # e2
+        {"uid": "u1", "event_id": "e2", "payload": {"starters": ["d6", "d2", "d3"], "subs": ["d4", "d5"], "captain_id": "d6"}},
+        {"uid": "u2", "event_id": "e2", "payload": {"starters": ["d4", "d5", "d1"], "subs": ["d2", "d3"], "captain_id": "d4"}},
+        # e3
+        {"uid": "u1", "event_id": "e3", "payload": {"starters": ["d7", "d8", "d9"], "subs": ["d4", "d5"], "captain_id": "d7"}},
+        {"uid": "u2", "event_id": "e3", "payload": {"starters": ["d6", "d7", "d1"], "subs": ["d2", "d3"], "captain_id": "d6"}},
+        # e4
+        {"uid": "u1", "event_id": "e4", "payload": {"starters": ["d10", "d8", "d9"], "subs": ["d4", "d5"], "captain_id": "d10"}},
+        {"uid": "u2", "event_id": "e4", "payload": {"starters": ["d6", "d7", "d1"], "subs": ["d2", "d3"], "captain_id": "d6"}},
+    ]
+    leagues = {"L1": {"name": "Transfer Test", "member_uids": ["u1", "u2"]}}
+
+    compiled = compile_split(
+        "winter",
+        season_config=season_cfg,
+        entries=entries,
+        leagues=leagues,
+        managers_by_uid={"u1": {"display_name": "U1"}, "u2": {"display_name": "U2"}},
+        debaters_data={"debaters": debs_list},
+        speeches_data=speeches_data,
+    )
+    lg = compiled["leagues"]["L1"]
+    r = lg["receipts"]
+
+    # e1: initial draft = 0 transfers, raw 12 pts; u1 won Pick'ems (+1 FT)
+    assert r["e1"]["u1"]["transfer_penalty"] == 0.0
+    assert r["e1"]["u1"]["final_points"] == 12.0
+    assert r["e1"]["u1"]["banked_free_transfer_won"] is True
+
+    # e2: u1 used 1 of 2 free transfers (0 penalty); u2 reshuffled same 5 (0 transfers)
+    assert r["e2"]["u1"]["transfers"]["transfer_count"] == 1
+    assert r["e2"]["u1"]["transfers"]["free_used"] == 1
+    assert r["e2"]["u1"]["transfer_penalty"] == 0.0
+    assert r["e2"]["u1"]["final_points"] == 12.0
+    assert r["e2"]["u2"]["transfers"]["transfer_count"] == 0
+    assert r["e2"]["u2"]["transfer_penalty"] == 0.0
+
+    # e3: u1 made 3 swaps with 1 free left -> -16 pts (12 - 16 = -4.0!)
+    assert r["e3"]["u1"]["transfers"]["transfer_count"] == 3
+    assert r["e3"]["u1"]["transfers"]["free_used"] == 1
+    assert r["e3"]["u1"]["transfers"]["paid_transfers"] == 2
+    assert r["e3"]["u1"]["transfer_penalty"] == 16.0
+    assert r["e3"]["u1"]["final_points"] == -4.0
+
+    # e3: u2 made 2 swaps with 1 free left -> -8 pts (12 - 8 = 4.0)
+    assert r["e3"]["u2"]["transfers"]["transfer_count"] == 2
+    assert r["e3"]["u2"]["transfers"]["paid_transfers"] == 1
+    assert r["e3"]["u2"]["transfer_penalty"] == 8.0
+    assert r["e3"]["u2"]["final_points"] == 4.0
+
+    # e4: u1 made 1 swap with 0 free left -> -8 pts (12 - 8 = 4.0)
+    assert r["e4"]["u1"]["transfers"]["free_used"] == 0
+    assert r["e4"]["u1"]["transfers"]["paid_transfers"] == 1
+    assert r["e4"]["u1"]["transfer_penalty"] == 8.0
+    assert r["e4"]["u1"]["final_points"] == 4.0
+
+    # Standings cumulative totals genuinely reflect every -8 / -16 deduction!
+    st = {row["uid"]: row for row in lg["standings"]}
+    assert st["u1"]["total_points"] == 24.0  # 12 + 12 - 4 + 4
+    assert st["u1"]["free_transfers_remaining"] == 0
+    assert st["u2"]["total_points"] == 40.0  # 12 + 12 + 4 + 12
+    assert st["u2"]["free_transfers_remaining"] == 0
