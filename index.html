@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Buzernat</title>
-  <meta name="description" content="Parliamentary debate ratings, cross-format KP/WSDC/BP/Reply records, and topic profiles." />
+  <meta name="description" content="Unofficial community project for Czech parliamentary debate ratings (KP/WSDC/BP/Reply) and friends-league fantasy — not affiliated with Asociace debatních klubů (ADK)." />
   <link rel="icon" href="./ico.ico?v=3" type="image/x-icon" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Inter:wght@600&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=18" />
+  <link rel="stylesheet" href="./styles.css?v=20" />
 </head>
 <body class="gate-locked">
   <!-- Two-Tile Root Portal Launcher (ANALYTICS | FANTASY) -->
@@ -24,6 +24,12 @@
         <div class="portal-eyebrow mono">buzernat.cz · v4.0</div>
         <h1 class="portal-title">Buzernat</h1>
         <p class="portal-subtitle">Czech parliamentary debate ratings &amp; friends-league fantasy</p>
+      </div>
+      <div class="portal-disclaimer" role="note" aria-label="Unofficial project disclaimer">
+        <div class="portal-disclaimer-kicker mono">UNOFFICIAL COMMUNITY PROJECT &middot; NOT AFFILIATED WITH ADK</div>
+        <p class="portal-disclaimer-body">
+          Buzernat is an independent community project and is <strong>not</strong> affiliated with, endorsed by, or operated by <strong>Asociace debatn&iacute;ch klub&#367;, z. s. (ADK)</strong>. All ratings and Fantasy scores are unofficial and derived solely from publicly accessible tournament tabs.
+        </p>
       </div>
       <div class="portal-tiles">
         <button type="button" id="portal-analytics-btn" class="portal-tile portal-tile-analytics">
@@ -139,6 +145,10 @@
             <span>Fantasy</span>
           </a>
         </nav>
+        <div class="bz-disclaimer-inline" role="note" aria-label="Unofficial project disclaimer" title="Independent community project — not affiliated with, endorsed by, or operated by Asociace debatních klubů, z. s. (ADK).">
+          <span class="bz-disclaimer-badge mono">UNOFFICIAL</span>
+          <span class="bz-disclaimer-text"><strong>Not</strong> affiliated with Asociace debatn&iacute;ch klub&#367; (ADK)</span>
+        </div>
       </div>
       <nav class="header-actions" aria-label="Site actions">
         <button type="button" class="btn-link" id="open-missing-tab-btn">Missing a tab?</button>
@@ -277,15 +287,20 @@
   </main>
 
   <footer class="site-footer">
-    <div class="container footer-inner">
-      <span class="footer-brand">Buzernat</span>
-      <div class="footer-links">
-        <button type="button" class="footer-link-btn" id="footer-missing-tab-btn">Missing a tab?</button>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <button type="button" class="footer-link-btn" id="footer-methodology-btn">How ratings work</button>
-        <span class="footer-sep" aria-hidden="true">&middot;</span>
-        <a id="removal-link" class="footer-link" href="#">Request Profile Removal</a>
+    <div class="container">
+      <div class="footer-inner">
+        <span class="footer-brand">Buzernat</span>
+        <div class="footer-links">
+          <button type="button" class="footer-link-btn" id="footer-missing-tab-btn">Missing a tab?</button>
+          <span class="footer-sep" aria-hidden="true">&middot;</span>
+          <button type="button" class="footer-link-btn" id="footer-methodology-btn">How ratings work</button>
+          <span class="footer-sep" aria-hidden="true">&middot;</span>
+          <a id="removal-link" class="footer-link" href="#">Request Profile Removal</a>
+        </div>
       </div>
+      <p class="footer-disclaimer">
+        <strong>Disclaimer:</strong> Buzernat is an independent, unofficial community project and is <strong>not</strong> affiliated with, endorsed by, or operated by <strong>Asociace debatn&iacute;ch klub&#367;, z. s. (ADK)</strong>. All ratings and statistics are unofficial and compiled independently from publicly accessible tournament results.
+      </p>
     </div>
   </footer>
 

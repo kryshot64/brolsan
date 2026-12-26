@@ -102,6 +102,21 @@ export function renderAuthGate(mountEl, { onSignIn }) {
     )
   );
 
+  const disc = el("div", "f-auth-disclaimer");
+  disc.setAttribute("role", "note");
+  disc.setAttribute("aria-label", "Unofficial project disclaimer");
+  disc.appendChild(
+    el("div", "f-auth-disclaimer-kicker mono", "UNOFFICIAL COMMUNITY PROJECT · NOT AFFILIATED WITH ADK")
+  );
+  disc.appendChild(
+    el(
+      "p",
+      "f-auth-disclaimer-body",
+      "Buzernat is an independent community project and is NOT affiliated with, endorsed by, or operated by Asociace debatních klubů, z. s. (ADK)."
+    )
+  );
+  body.appendChild(disc);
+
   const btn = el("button", "f-btn f-btn-primary f-btn-lg f-auth-cta");
   btn.type = "button";
   btn.id = "btn-google-signin";

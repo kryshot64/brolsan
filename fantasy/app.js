@@ -63,7 +63,7 @@ import {
   renderAuthGate,
   renderLeagueProfileModal,
   renderOnboardingFlow,
-} from "./ui_onboarding.js?v=10";
+} from "./ui_onboarding.js?v=11";
 import {
   renderCurrentTournamentBanner,
   renderMobileSlotActionSheet,

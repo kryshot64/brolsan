@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Buzernat" />
   <title>Buzernat Fantasy</title>
+  <meta name="description" content="Unofficial friends-league Czech parliamentary debate fantasy — not affiliated with Asociace debatních klubů (ADK)." />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./ico.ico?v=3" type="image/x-icon" />
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
@@ -24,8 +25,8 @@
   <link rel="modulepreload" href="./fantasy/ui_motion.js?v=10" />
   <link rel="modulepreload" href="./fantasy/ui_pitch.js?v=10" />
   <link rel="modulepreload" href="./fantasy/ui_market.js?v=10" />
-  <link rel="modulepreload" href="./fantasy/ui_onboarding.js?v=10" />
-  <link rel="stylesheet" href="./fantasy/fantasy.css?v=9" />
+  <link rel="modulepreload" href="./fantasy/ui_onboarding.js?v=11" />
+  <link rel="stylesheet" href="./fantasy/fantasy.css?v=11" />
 </head>
 <body class="f-body">
   <header class="f-topbar">
@@ -41,6 +42,10 @@
           <a class="bz-mode-btn" href="./index.html#analytics">Analytics</a>
           <span class="bz-mode-btn is-active mode-fantasy" aria-current="page">Fantasy</span>
         </nav>
+        <div class="bz-disclaimer-inline" role="note" aria-label="Unofficial project disclaimer" title="Independent community project — not affiliated with, endorsed by, or operated by Asociace debatních klubů, z. s. (ADK).">
+          <span class="bz-disclaimer-badge mono">UNOFFICIAL</span>
+          <span class="bz-disclaimer-text"><strong>Not</strong> affiliated with Asociace debatn&iacute;ch klub&#367; (ADK)</span>
+        </div>
       </div>
       <div class="f-top-actions">
         <button id="btn-sfx-toggle" class="f-icon-btn" type="button" title="Toggle tactile sound effects" aria-label="Toggle sound effects" aria-pressed="true"></button>
@@ -205,6 +210,22 @@
     </section>
   </main>
 
+  <footer class="f-footer">
+    <div class="f-footer-inner">
+      <div class="f-footer-top">
+        <span class="f-footer-brand">Buzernat Fantasy</span>
+        <div class="f-footer-links">
+          <a class="f-footer-link" href="./index.html#analytics">Analytics</a>
+          <span class="f-footer-sep" aria-hidden="true">&middot;</span>
+          <a class="f-footer-link" href="./index.html">Portal</a>
+        </div>
+      </div>
+      <p class="f-footer-disclaimer">
+        <strong>Disclaimer:</strong> Buzernat is an independent, unofficial community project and is <strong>not</strong> affiliated with, endorsed by, or operated by <strong>Asociace debatn&iacute;ch klub&#367;, z. s. (ADK)</strong>. All Fantasy scores, ratings, and statistics are unofficial and compiled independently from publicly accessible tournament results.
+      </p>
+    </div>
+  </footer>
+
   <!-- Mobile Bottom Sheet Backdrops (Market, Slot Action Sheet & League Scorecard) -->
   <div id="market-sheet-backdrop" class="f-sheet-backdrop hidden" aria-hidden="true"></div>
   <div id="slot-sheet-backdrop" class="f-sheet-backdrop hidden" aria-hidden="true"></div>
@@ -276,6 +297,6 @@
     </div>
   </div>
 
-  <script type="module" src="./fantasy/app.js?v=10"></script>
+  <script type="module" src="./fantasy/app.js?v=11"></script>
 </body>
 </html>
