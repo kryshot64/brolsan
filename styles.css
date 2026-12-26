@@ -4434,6 +4434,217 @@ input:focus-visible {
   border-color: var(--brand-lime);
 }
 
+/* Gift-Wrapped Fantasy Tile (Locked until 9. 1. 2027 · 23:59 CET) */
+.portal-tile-fantasy {
+  position: relative;
+  overflow: hidden;
+}
+
+.portal-tile-content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  transition: filter 0.35s ease, opacity 0.35s ease;
+}
+
+.portal-tile-fantasy.is-gift-wrapped {
+  cursor: not-allowed;
+  user-select: none;
+  border-color: rgba(209, 214, 38, 0.42);
+}
+
+.portal-tile-fantasy.is-gift-wrapped:hover {
+  background: var(--bg);
+  border-color: rgba(209, 214, 38, 0.42);
+}
+
+.portal-tile-fantasy.is-gift-wrapped .portal-tile-content {
+  filter: blur(4px);
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+.portal-gift-wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 2;
+  transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.portal-gift-wrap.is-unwrapping {
+  opacity: 0;
+  transform: scale(1.06) translateY(-10px);
+  pointer-events: none;
+}
+
+.portal-gift-paper {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(209, 214, 38, 0.045) 0px,
+      rgba(209, 214, 38, 0.045) 10px,
+      rgba(12, 15, 20, 0.02) 10px,
+      rgba(12, 15, 20, 0.02) 22px
+    ),
+    rgba(13, 17, 23, 0.84);
+}
+
+.portal-gift-ribbon-v,
+.portal-gift-ribbon-h {
+  position: absolute;
+  pointer-events: none;
+}
+
+.portal-gift-ribbon-v {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 18px;
+  transform: translateX(-50%);
+  background: linear-gradient(
+    90deg,
+    rgba(216, 130, 48, 0.22) 0%,
+    rgba(209, 214, 38, 0.55) 22%,
+    rgba(209, 214, 38, 0.78) 50%,
+    rgba(209, 214, 38, 0.55) 78%,
+    rgba(216, 130, 48, 0.22) 100%
+  );
+  border-left: 1px solid rgba(19, 23, 31, 0.85);
+  border-right: 1px solid rgba(19, 23, 31, 0.85);
+}
+
+.portal-gift-ribbon-h {
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 18px;
+  transform: translateY(-50%);
+  background: linear-gradient(
+    180deg,
+    rgba(216, 130, 48, 0.22) 0%,
+    rgba(209, 214, 38, 0.55) 22%,
+    rgba(209, 214, 38, 0.78) 50%,
+    rgba(209, 214, 38, 0.55) 78%,
+    rgba(216, 130, 48, 0.22) 100%
+  );
+  border-top: 1px solid rgba(19, 23, 31, 0.85);
+  border-bottom: 1px solid rgba(19, 23, 31, 0.85);
+}
+
+.portal-gift-tag {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 5px;
+  padding: 14px 18px 13px;
+  border-radius: var(--radius-control);
+  background: rgba(16, 20, 28, 0.96);
+  border: 1px solid rgba(209, 214, 38, 0.55);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+  min-width: 224px;
+  max-width: 100%;
+}
+
+.portal-gift-bow {
+  margin-top: -26px;
+  margin-bottom: -2px;
+  line-height: 0;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.55));
+}
+
+.portal-gift-kicker {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--brand-lime);
+}
+
+.portal-gift-title {
+  font-family: var(--font-crest, "Outfit", sans-serif);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--text);
+  line-height: 1.05;
+}
+
+.portal-gift-countdown {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 2px;
+  padding: 5px 10px;
+  border-radius: var(--radius-tag);
+  background: var(--bg);
+  border: 1px solid var(--hairline-strong);
+  font-size: 14px;
+  color: var(--text);
+}
+
+.portal-gift-countdown .pgc-unit {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1px;
+}
+
+.portal-gift-countdown .pgc-unit strong {
+  font-weight: 700;
+  color: var(--brand-lime);
+}
+
+.portal-gift-countdown .pgc-unit span {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.portal-gift-countdown .pgc-sep {
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+
+.portal-gift-date {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  margin-top: 1px;
+}
+
+/* Locked Fantasy switcher pill in Analytics topbar (unlocks simultaneously on drop) */
+.bz-mode-btn.is-gift-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  opacity: 0.52;
+  cursor: not-allowed;
+  user-select: none;
+  color: var(--text-muted);
+}
+
+.bz-mode-btn.is-gift-locked:hover {
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.bz-mode-btn.is-gift-locked .bz-gift-ico {
+  color: var(--brand-lime);
+}
+
+.bz-mode-btn:not(.is-gift-locked) .bz-gift-ico {
+  display: none;
+}
+
 .portal-tile-kicker {
   font-size: 11px;
   letter-spacing: 0.08em;

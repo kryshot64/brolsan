@@ -18,21 +18,6 @@ on:
         type: string
         required: false
         default: ''
-      tryouts_nt:
-        description: 'Tryouts only: comma-separated debater slugs for +20 NT'
-        type: string
-        required: false
-        default: ''
-      tryouts_backups:
-        description: 'Tryouts only: comma-separated debater slugs for +10 EuroSDC Backup'
-        type: string
-        required: false
-        default: ''
-      tryouts_attendees:
-        description: 'Tryouts only: comma-separated debater slugs for +5 Attendee'
-        type: string
-        required: false
-        default: ''
       switch_active_split:
         description: 'Optional: switch active split after resolving'
         type: choice
@@ -81,9 +66,6 @@ jobs:
           IN_EVENT_ID: ${{ inputs.event_id }}
           IN_TOURN_NAME: ${{ inputs.tournament_name }}
           IN_PICKEMS: ${{ inputs.pickem_answers }}
-          IN_NT: ${{ inputs.tryouts_nt }}
-          IN_BACKUPS: ${{ inputs.tryouts_backups }}
-          IN_ATTENDEES: ${{ inputs.tryouts_attendees }}
           IN_SWITCH_SPLIT: ${{ inputs.switch_active_split }}
           IN_DRY_RUN: ${{ inputs.dry_run }}
         run: |
@@ -117,19 +99,6 @@ jobs:
                   actions_done.append(
                       apply_admin_action("grade-pickems", {"event_id": ev_id, "answers": answers}, dry_run=dry)
                   )
-
-          nt = [s.strip() for s in os.environ.get("IN_NT", "").split(",") if s.strip()]
-          bk = [s.strip() for s in os.environ.get("IN_BACKUPS", "").split(",") if s.strip()]
-          att = [s.strip() for s in os.environ.get("IN_ATTENDEES", "").split(",") if s.strip()]
-          if nt or bk or att:
-              tr_payload = {"event_id": ev_id}
-              if nt:
-                  tr_payload["nt_selected"] = nt
-              if bk:
-                  tr_payload["eurosdc_backups"] = bk
-              if att:
-                  tr_payload["attendees"] = att
-              actions_done.append(apply_admin_action("set-tryouts", tr_payload, dry_run=dry))
 
           sw = os.environ.get("IN_SWITCH_SPLIT", "keep").strip()
           if sw in ("winter", "summer"):

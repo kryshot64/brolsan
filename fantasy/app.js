@@ -544,8 +544,31 @@ function chooseDefaultEvent(events) {
     const udt = parseEventUnlockDate(e);
     return Boolean(ldt && nowMs >= ldt.getTime() && udt && nowMs < udt.getTime());
   });
-  const upcoming = events.find((e) => !isEventLocked(e));
-  return inWeekend || upcoming || events[events.length - 1] || null;
+  const upcoming = state.events.find((e) => !isEventLocked(e));
+  const chosen = inWeekend || upcoming || state.events[state.events.length - 1] || null;
+  if (chosen) {
+    state.activeSplit = chosen.split || "winter";
+    state.selectedEventId = chosen.event_id;
+    state.selectedScorecardEventId = chosen.event_id;
+  } else {
+    // Check compiled snapshots if no events scheduled yet
+    let compSummer = null;
+    try {
+      compSummer = await getCompiledSplit("summer");
+    } catch (_err) {
+      compSummer = null;
+    }
+    const summerDropMs = Date.parse("2027-01-09T23:59:00+01:00");
+    state.activeSplit =
+      (compSummer && (compSummer.event_order || []).length > 0) || Date.now() >= summerDropMs
+        ? "summer"
+        : "winter";
+    state.selectedEventId = null;
+    state.selectedScorecardEventId = null;
+  }
+
+  await loadCompiledForSelectedLeague();
+  await loadEntryForSelectedEvent();
 }
 
 function applyLoadedEntry(entry) {

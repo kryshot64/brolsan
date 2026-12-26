@@ -342,10 +342,9 @@ def test_browser_netcode_files_use_safe_dom_and_no_email_writes():
         assert "outerHTML" not in src, f"Unsafe outerHTML found in {rel}"
         assert "document.write" not in src, f"Unsafe document.write found in {rel}"
 
-    # Workflow exists and references FIREBASE_SERVICE_ACCOUNT_JSON secret
-    wf = (root / ".github" / "workflows" / "fantasy-sync.yml").read_text(encoding="utf-8")
+    # Active Fantasy resolve workflow exists and references FIREBASE_SERVICE_ACCOUNT_JSON secret
+    wf = (root / ".github" / "workflows" / "fantasy-resolve-event.yml").read_text(encoding="utf-8")
     assert "FIREBASE_SERVICE_ACCOUNT_JSON" in wf
-    assert "python -m scraper.fantasy_net" in wf
     assert "python -m scraper.fantasy_sync" in wf
 
 
