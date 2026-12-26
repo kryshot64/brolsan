@@ -2239,7 +2239,22 @@ function tryHydrateCachedShell() {
   }
 }
 
+const FANTASY_PW_STORAGE_KEY = "bz_fantasy_pw_v1";
+const FANTASY_PW_HASH = "921b25d3cca46d7939584cf847ec67b59c9d9bf38d6126a75c23ce518e96b288";
+
+function isFantasyPasswordUnlocked() {
+  try {
+    return window.sessionStorage.getItem(FANTASY_PW_STORAGE_KEY) === FANTASY_PW_HASH;
+  } catch (_err) {
+    return false;
+  }
+}
+
 async function boot() {
+  if (!isFantasyPasswordUnlocked()) {
+    document.body.classList.add("f-pw-locked");
+    return;
+  }
   window.__bzFantasyBooted = true;
   state.pendingInviteCode = readPendingInviteCode();
   bindStaticEvents();

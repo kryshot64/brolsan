@@ -26,9 +26,43 @@
   <link rel="modulepreload" href="./fantasy/ui_pitch.js?v=10" />
   <link rel="modulepreload" href="./fantasy/ui_market.js?v=10" />
   <link rel="modulepreload" href="./fantasy/ui_onboarding.js?v=11" />
-  <link rel="stylesheet" href="./fantasy/fantasy.css?v=11" />
+  <link rel="stylesheet" href="./fantasy/fantasy.css?v=12" />
 </head>
-<body class="f-body">
+<body class="f-body f-pw-locked">
+  <!-- Full-Viewport Password Gate (blocks direct URL access until unlocked) -->
+  <section id="fantasy-pw-gate" class="f-pw-gate" role="dialog" aria-modal="true" aria-labelledby="pw-gate-title">
+    <div class="f-pw-card">
+      <div class="brand-rule" aria-hidden="true">
+        <span class="brand-rule-seg seg-lime"></span>
+        <span class="brand-rule-seg seg-orange"></span>
+        <span class="brand-rule-seg seg-blue"></span>
+      </div>
+      <div class="f-pw-body">
+        <div class="f-pw-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </div>
+        <div class="f-eyebrow mono">BUZERNAT FANTASY &middot; RESTRICTED ACCESS</div>
+        <h1 id="pw-gate-title" class="f-pw-title">Password Required</h1>
+        <p class="f-pw-sub">Buzernat Fantasy is currently password-protected. Enter the access password to continue.</p>
+        <form id="fantasy-pw-form" class="f-pw-form" autocomplete="off">
+          <label for="fantasy-pw-input" class="sr-only">Access password</label>
+          <input
+            type="password"
+            id="fantasy-pw-input"
+            class="f-input f-pw-input"
+            placeholder="Enter password..."
+            autocomplete="off"
+            spellcheck="false"
+            autofocus
+            required
+          />
+          <button type="submit" id="fantasy-pw-submit" class="f-btn f-btn-primary f-btn-lg f-pw-submit">Unlock Fantasy</button>
+        </form>
+        <p id="fantasy-pw-error" class="f-pw-error hidden" role="alert" aria-live="assertive"></p>
+        <a class="f-pw-back mono" href="./index.html#analytics">&larr; Back to Analytics</a>
+      </div>
+    </div>
+  </section>
   <header class="f-topbar">
     <div class="brand-rule" aria-hidden="true">
       <span class="brand-rule-seg seg-lime"></span>
@@ -124,41 +158,164 @@
     </section>
     <script>
       (function () {
+        var PW_STORAGE_KEY = "bz_fantasy_pw_v1";
+        var PW_SALT = "bz-fantasy-v4:";
+        var PW_HASH = "921b25d3cca46d7939584cf847ec67b59c9d9bf38d6126a75c23ce518e96b288";
         var bootErr = "";
+        var appLoaded = false;
+
         window.addEventListener("error", function (ev) {
           if (!window.__bzFantasyBooted && ev && ev.message) {
             bootErr = String(ev.message);
           }
         });
-        try {
-          if (window.localStorage.getItem("bz_fantasy_session_hint") === "1") {
-            var sk = document.getElementById("boot-skeleton");
-            if (sk) sk.dataset.mode = "hub";
-            var raw = window.localStorage.getItem("bz_fantasy_boot_cache_v1");
-            if (raw) {
-              var c = JSON.parse(raw);
-              if (c && c.displayName) {
-                var nm = document.getElementById("user-badge-name");
-                var pill = document.getElementById("btn-open-account");
-                if (nm) nm.textContent = String(c.displayName);
-                if (pill) pill.classList.remove("hidden");
-              }
+
+        function sha256Fallback(ascii) {
+          function rightRotate(v, amount) { return (v >>> amount) | (v << (32 - amount)); }
+          var mathPow = Math.pow, maxWord = mathPow(2, 32), i, j, result = "";
+          var words = [], asciiBitLength = ascii.length * 8;
+          var hash = [], k = [], primeCounter = 0, isComposite = {};
+          for (var candidate = 2; primeCounter < 64; candidate++) {
+            if (!isComposite[candidate]) {
+              for (i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+              hash[primeCounter] = (mathPow(candidate, 0.5) * maxWord) | 0;
+              k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
             }
           }
-        } catch (_e) {}
-        // Safety watchdog: never leave the page stuck silently on the skeleton if JS fails to boot
-        window.setTimeout(function () {
-          if (window.__bzFantasyBooted) return;
-          var toast = document.getElementById("fantasy-toast");
-          if (toast) {
-            var isFile = window.location.protocol === "file:";
-            toast.dataset.tone = "error";
-            toast.textContent = isFile
-              ? "Buzernat Fantasy cannot run over file:// — open it via http://localhost or buzernat.cz."
-              : "Fantasy failed to finish loading" + (bootErr ? " (" + bootErr + ")" : "") + ". Press Ctrl+Shift+R to hard-reload.";
-            toast.classList.remove("hidden");
+          ascii += "\x80";
+          while (ascii.length % 64 - 56) ascii += "\x00";
+          for (i = 0; i < ascii.length; i++) {
+            j = ascii.charCodeAt(i);
+            words[i >> 2] |= j << ((3 - i) % 4) * 8;
           }
-        }, 4500);
+          words[words.length] = ((asciiBitLength / maxWord) | 0);
+          words[words.length] = (asciiBitLength);
+          for (j = 0; j < words.length;) {
+            var w = words.slice(j, j += 16), oldHash = hash.slice(0, 8);
+            for (i = 0; i < 64; i++) {
+              var w15 = w[i - 15], w2 = w[i - 2];
+              var a = hash[0], e = hash[4];
+              var temp1 = hash[7]
+                + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25))
+                + ((e & hash[5]) ^ ((~e) & hash[6]))
+                + k[i]
+                + (w[i] = (i < 16) ? w[i] : (
+                  w[i - 16]
+                  + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3))
+                  + w[i - 7]
+                  + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))
+                ) | 0);
+              var temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22))
+                + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+              hash = [(temp1 + temp2) | 0].concat(hash);
+              hash[4] = (hash[4] + temp1) | 0;
+            }
+            for (i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+          }
+          for (i = 0; i < 8; i++) {
+            for (j = 3; j + 1; j--) {
+              var b = (hash[i] >> (j * 8)) & 255;
+              result += ((b < 16) ? 0 : "") + b.toString(16);
+            }
+          }
+          return result;
+        }
+
+        function hashPassphrase(raw) {
+          var text = PW_SALT + raw;
+          if (window.crypto && window.crypto.subtle && typeof TextEncoder !== "undefined") {
+            return window.crypto.subtle
+              .digest("SHA-256", new TextEncoder().encode(text))
+              .then(function (buf) {
+                return Array.prototype.map
+                  .call(new Uint8Array(buf), function (x) { return ("00" + x.toString(16)).slice(-2); })
+                  .join("");
+              })
+              .catch(function () { return sha256Fallback(unescape(encodeURIComponent(text))); });
+          }
+          return Promise.resolve(sha256Fallback(unescape(encodeURIComponent(text))));
+        }
+
+        function unlockAndBoot() {
+          document.body.classList.remove("f-pw-locked");
+          var gate = document.getElementById("fantasy-pw-gate");
+          if (gate) gate.classList.add("hidden");
+          try {
+            if (window.localStorage.getItem("bz_fantasy_session_hint") === "1") {
+              var sk = document.getElementById("boot-skeleton");
+              if (sk) sk.dataset.mode = "hub";
+              var raw = window.localStorage.getItem("bz_fantasy_boot_cache_v1");
+              if (raw) {
+                var c = JSON.parse(raw);
+                if (c && c.displayName) {
+                  var nm = document.getElementById("user-badge-name");
+                  var pill = document.getElementById("btn-open-account");
+                  if (nm) nm.textContent = String(c.displayName);
+                  if (pill) pill.classList.remove("hidden");
+                }
+              }
+            }
+          } catch (_e) {}
+
+          if (!appLoaded) {
+            appLoaded = true;
+            var mod = document.createElement("script");
+            mod.type = "module";
+            mod.src = "./fantasy/app.js?v=12";
+            document.body.appendChild(mod);
+          }
+
+          window.setTimeout(function () {
+            if (window.__bzFantasyBooted) return;
+            var toast = document.getElementById("fantasy-toast");
+            if (toast) {
+              var isFile = window.location.protocol === "file:";
+              toast.dataset.tone = "error";
+              toast.textContent = isFile
+                ? "Buzernat Fantasy cannot run over file:// — open it via http://localhost or buzernat.cz."
+                : "Fantasy failed to finish loading" + (bootErr ? " (" + bootErr + ")" : "") + ". Press Ctrl+Shift+R to hard-reload.";
+              toast.classList.remove("hidden");
+            }
+          }, 4500);
+        }
+
+        var isUnlocked = false;
+        try {
+          isUnlocked = window.sessionStorage.getItem(PW_STORAGE_KEY) === PW_HASH;
+        } catch (_e) {}
+
+        if (isUnlocked) {
+          unlockAndBoot();
+        } else {
+          var form = document.getElementById("fantasy-pw-form");
+          var input = document.getElementById("fantasy-pw-input");
+          var errEl = document.getElementById("fantasy-pw-error");
+          if (form && input) {
+            form.addEventListener("submit", function (ev) {
+              ev.preventDefault();
+              var candidate = String(input.value || "").trim();
+              if (!candidate) return;
+              hashPassphrase(candidate).then(function (digest) {
+                if (digest === PW_HASH) {
+                  try {
+                    window.sessionStorage.setItem(PW_STORAGE_KEY, PW_HASH);
+                  } catch (_e) {}
+                  if (errEl) errEl.classList.add("hidden");
+                  unlockAndBoot();
+                } else {
+                  if (errEl) {
+                    errEl.textContent = "Incorrect password.";
+                    errEl.classList.remove("hidden");
+                  }
+                  input.classList.remove("is-invalid");
+                  void input.offsetWidth;
+                  input.classList.add("is-invalid");
+                  input.select();
+                }
+              });
+            });
+          }
+        }
       })();
     </script>
 
@@ -297,6 +454,6 @@
     </div>
   </div>
 
-  <script type="module" src="./fantasy/app.js?v=11"></script>
+  <!-- Fantasy app module is dynamically loaded only after passing #fantasy-pw-gate -->
 </body>
 </html>
