@@ -35,6 +35,23 @@
             "eurosdc_backups": [],
             "attendees": []
           }
+        },
+        {
+          "event_id": "tryouts_test_2027_01",
+          "split": "winter",
+          "pickems": [],
+          "manual_bonuses": {
+            "nt_selected": [],
+            "eurosdc_backups": [],
+            "attendees": []
+          },
+          "label": "Tryouts (test)",
+          "tournament_name": "Tryouts (test)",
+          "format": "WSDC",
+          "kind": "tryouts",
+          "lock_at": "2027-01-08T19:00:00Z",
+          "unlock_at": "2027-01-09T19:00:00Z",
+          "weight": 1.0
         }
       ]
     },
