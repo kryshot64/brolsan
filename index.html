@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Inter:wght@600&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=17" />
+  <link rel="stylesheet" href="./styles.css?v=18" />
 </head>
 <body class="gate-locked">
   <!-- Two-Tile Root Portal Launcher (ANALYTICS | FANTASY) -->
@@ -32,11 +32,40 @@
           <span class="portal-tile-desc">KP, WSDC &amp; BP ratings, topic profiles, career trajectory, and head-to-head compare.</span>
           <span class="portal-tile-cta mono">Open Analytics &rarr;</span>
         </button>
-        <a href="./fantasy.html" id="portal-fantasy-link" class="portal-tile portal-tile-fantasy">
-          <span class="portal-tile-kicker mono">02 · FRIENDS LEAGUE</span>
-          <span class="portal-tile-heading">FANTASY</span>
-          <span class="portal-tile-desc">Draft 5 debaters under 100.0M, submit tournament Pick'ems for Prize Tokens, and track transparent receipts.</span>
-          <span class="portal-tile-cta mono">Sign in &amp; Play &rarr;</span>
+        <a id="portal-fantasy-link" class="portal-tile portal-tile-fantasy is-gift-wrapped" aria-disabled="true" tabindex="-1">
+          <div class="portal-tile-content">
+            <span class="portal-tile-kicker mono">02 · SUMMER SEASON</span>
+            <span class="portal-tile-heading">FANTASY</span>
+            <span class="portal-tile-desc">Draft 5 debaters under 100.0M, compete in the Summer Season, earn Free Transfers in Pick'ems, and track live scorecards.</span>
+            <span class="portal-tile-cta mono">Enter Summer Season &rarr;</span>
+          </div>
+          <div id="portal-fantasy-gift-wrap" class="portal-gift-wrap" aria-label="Fantasy Summer Season locked until 9. 1. 2027 23:59">
+            <div class="portal-gift-paper" aria-hidden="true"></div>
+            <div class="portal-gift-ribbon-v" aria-hidden="true"></div>
+            <div class="portal-gift-ribbon-h" aria-hidden="true"></div>
+            <div class="portal-gift-tag">
+              <div class="portal-gift-bow" aria-hidden="true">
+                <svg width="42" height="24" viewBox="0 0 42 24" fill="none">
+                  <path d="M21 15C16.5 15 5 17 5 10.5C5 5.5 12 4.5 17 9.5C18.8 11.3 20.2 13.4 21 15Z" fill="#d1d626" stroke="#13171f" stroke-width="1.6" stroke-linejoin="round"/>
+                  <path d="M21 15C25.5 15 37 17 37 10.5C37 5.5 30 4.5 25 9.5C23.2 11.3 21.8 13.4 21 15Z" fill="#d1d626" stroke="#13171f" stroke-width="1.6" stroke-linejoin="round"/>
+                  <path d="M18 15L11 22.5M24 15L31 22.5" stroke="#d88230" stroke-width="2.6" stroke-linecap="round"/>
+                  <rect x="17.5" y="11.5" width="7" height="7" rx="2" fill="#d88230" stroke="#13171f" stroke-width="1.5"/>
+                </svg>
+              </div>
+              <span class="portal-gift-kicker mono">SUMMER SEASON DROP</span>
+              <span class="portal-gift-title">FANTASY</span>
+              <div id="portal-fantasy-countdown" class="portal-gift-countdown mono tabular" role="timer" aria-live="off">
+                <span class="pgc-unit"><strong id="pgc-days">--</strong><span>d</span></span>
+                <span class="pgc-sep">:</span>
+                <span class="pgc-unit"><strong id="pgc-hours">--</strong><span>h</span></span>
+                <span class="pgc-sep">:</span>
+                <span class="pgc-unit"><strong id="pgc-mins">--</strong><span>m</span></span>
+                <span class="pgc-sep">:</span>
+                <span class="pgc-unit"><strong id="pgc-secs">--</strong><span>s</span></span>
+              </div>
+              <span class="portal-gift-date mono">Unlocks 9. 1. 2027 &middot; 23:59</span>
+            </div>
+          </div>
         </a>
       </div>
     </div>
@@ -105,7 +134,10 @@
         <button type="button" class="bz-brand-wordmark" id="open-portal-btn">Buzernat</button>
         <nav class="bz-mode-switcher" aria-label="Switch mode">
           <span class="bz-mode-btn is-active mode-analytics" aria-current="page">Analytics</span>
-          <a class="bz-mode-btn" href="./fantasy.html">Fantasy</a>
+          <a id="topbar-fantasy-link" class="bz-mode-btn is-gift-locked" aria-disabled="true" tabindex="-1" title="Fantasy Summer Season unlocks 9. 1. 2027 · 23:59 CET">
+            <svg class="bz-gift-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>
+            <span>Fantasy</span>
+          </a>
         </nav>
       </div>
       <nav class="header-actions" aria-label="Site actions">
@@ -433,6 +465,6 @@
   </div>
 
   <script src="./card_canvas.js?v=15" defer></script>
-  <script src="./app.js?v=15" defer></script>
+  <script src="./app.js?v=16" defer></script>
 </body>
 </html>

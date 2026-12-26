@@ -268,11 +268,20 @@
   };
 
   const PINNED_STORAGE_KEY = "karticky_pinned_debater_id";
+  // Fantasy Summer Season drop: 9. 1. 2027, 23:59 CET (Europe/Prague = UTC+1 in January)
+  const FANTASY_DROP_MS = Date.parse("2027-01-09T23:59:00+01:00");
 
   // DOM References
   const dom = {
     portalLauncher: document.getElementById("portal-launcher"),
     portalAnalyticsBtn: document.getElementById("portal-analytics-btn"),
+    portalFantasyLink: document.getElementById("portal-fantasy-link"),
+    portalFantasyGiftWrap: document.getElementById("portal-fantasy-gift-wrap"),
+    topbarFantasyLink: document.getElementById("topbar-fantasy-link"),
+    pgcDays: document.getElementById("pgc-days"),
+    pgcHours: document.getElementById("pgc-hours"),
+    pgcMins: document.getElementById("pgc-mins"),
+    pgcSecs: document.getElementById("pgc-secs"),
     openPortalBtn: document.getElementById("open-portal-btn"),
     pinCardBtn: document.getElementById("pin-card-btn"),
     gateCancelBtn: document.getElementById("gate-cancel-btn"),
@@ -812,6 +821,76 @@
     state.revealedDebater = null;
     renderEmptyPinHero();
     updatePinButtonLabel();
+  }
+
+  function initFantasyGiftDrop() {
+    const tile = dom.portalFantasyLink;
+    const wrap = dom.portalFantasyGiftWrap;
+    const topLink = dom.topbarFantasyLink;
+    if (!tile && !topLink) return;
+
+    let unlocked = false;
+    let timerId = null;
+
+    const blockWhileLocked = (e) => {
+      if (!unlocked) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    if (tile) tile.addEventListener("click", blockWhileLocked);
+    if (topLink) topLink.addEventListener("click", blockWhileLocked);
+
+    const applyUnlocked = ({ animate = false } = {}) => {
+      unlocked = true;
+      if (timerId) {
+        window.clearInterval(timerId);
+        timerId = null;
+      }
+      if (tile) {
+        tile.setAttribute("href", "./fantasy.html");
+        tile.classList.remove("is-gift-wrapped");
+        tile.removeAttribute("aria-disabled");
+        tile.removeAttribute("tabindex");
+      }
+      if (wrap) {
+        if (animate) {
+          wrap.classList.add("is-unwrapping");
+          window.setTimeout(() => wrap.classList.add("hidden"), 460);
+        } else {
+          wrap.classList.add("hidden");
+        }
+      }
+      if (topLink) {
+        topLink.setAttribute("href", "./fantasy.html");
+        topLink.classList.remove("is-gift-locked");
+        topLink.removeAttribute("aria-disabled");
+        topLink.removeAttribute("tabindex");
+        topLink.removeAttribute("title");
+      }
+    };
+
+    const tick = (isInitial = false) => {
+      const diffMs = FANTASY_DROP_MS - Date.now();
+      if (diffMs <= 0) {
+        applyUnlocked({ animate: !isInitial });
+        return;
+      }
+      const totalSec = Math.floor(diffMs / 1000);
+      const days = Math.floor(totalSec / 86400);
+      const hours = Math.floor((totalSec % 86400) / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = totalSec % 60;
+      if (dom.pgcDays) dom.pgcDays.textContent = String(days).padStart(2, "0");
+      if (dom.pgcHours) dom.pgcHours.textContent = String(hours).padStart(2, "0");
+      if (dom.pgcMins) dom.pgcMins.textContent = String(mins).padStart(2, "0");
+      if (dom.pgcSecs) dom.pgcSecs.textContent = String(secs).padStart(2, "0");
+    };
+
+    tick(true);
+    if (!unlocked) {
+      timerId = window.setInterval(() => tick(false), 1000);
+    }
   }
 
   function openPortalLauncher() {
@@ -5115,6 +5194,8 @@
         updateView();
       });
     }
+
+    initFantasyGiftDrop();
 
     if (dom.openPortalBtn) {
       dom.openPortalBtn.addEventListener("click", openPortalLauncher);

@@ -399,7 +399,11 @@ async function detectActiveSplitAndEvent() {
     } catch (_err) {
       compSummer = null;
     }
-    state.activeSplit = compSummer && (compSummer.event_order || []).length > 0 ? "summer" : "winter";
+    const summerDropMs = Date.parse("2027-01-09T23:59:00+01:00");
+    state.activeSplit =
+      (compSummer && (compSummer.event_order || []).length > 0) || Date.now() >= summerDropMs
+        ? "summer"
+        : "winter";
     state.selectedEventId = null;
     state.selectedScorecardEventId = null;
   }
