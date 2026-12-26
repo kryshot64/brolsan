@@ -2348,7 +2348,7 @@ input:focus-visible {
 .f-fx-layer {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: 160;
   pointer-events: none;
   overflow: hidden;
 }
@@ -6698,14 +6698,14 @@ body:not(.f-pw-locked) .f-pw-gate {
   color: var(--text-muted);
 }
 
-/* Red Full-Market Drop-to-Sell Zone (Desktop Market Panel + Mobile Bottom Sheet Zone) */
+/* Burnt Orange Full-Market Drop-to-Sell Zone (Desktop Market Panel + Mobile Bottom Sheet Zone) */
 .f-market-panel.is-sell-target {
-  border-color: rgba(235, 77, 75, 0.7);
+  border-color: rgba(216, 130, 48, 0.78);
   overflow: hidden;
 }
 
 .f-market-panel.is-sell-hot {
-  border-color: #ff5c5c;
+  border-color: #f09c48;
 }
 
 .f-market-sell-overlay {
@@ -6715,8 +6715,8 @@ body:not(.f-pw-locked) .f-pw-gate {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(155, 24, 30, 0.88);
-  border: 2px dashed rgba(255, 130, 130, 0.72);
+  background: rgba(168, 86, 18, 0.90);
+  border: 2px dashed rgba(246, 178, 107, 0.78);
   border-radius: inherit;
   opacity: 0;
   pointer-events: none;
@@ -6728,8 +6728,8 @@ body:not(.f-pw-locked) .f-pw-gate {
 }
 
 .f-market-sell-overlay.is-hot {
-  background: rgba(196, 28, 36, 0.94);
-  border-color: #ff9c9c;
+  background: rgba(199, 106, 24, 0.95);
+  border-color: #ffd099;
 }
 
 .f-market-sell-inner {
@@ -6773,7 +6773,7 @@ body:not(.f-pw-locked) .f-pw-gate {
 .f-market-sell-sub {
   font-size: 12px;
   font-weight: 700;
-  color: rgba(255, 232, 232, 0.92);
+  color: rgba(255, 243, 228, 0.95);
   padding: 3px 10px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.28);
@@ -6788,8 +6788,8 @@ body:not(.f-pw-locked) .f-pw-gate {
   min-height: 92px;
   padding: 16px 20px;
   border-radius: 14px;
-  background: rgba(162, 24, 30, 0.94);
-  border: 2px dashed rgba(255, 130, 130, 0.8);
+  background: rgba(168, 86, 18, 0.94);
+  border: 2px dashed rgba(246, 178, 107, 0.82);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -6808,8 +6808,8 @@ body:not(.f-pw-locked) .f-pw-gate {
 
 .f-mobile-sell-zone.is-hot {
   transform: translate3d(0, -4px, 0) scale(1.02);
-  background: rgba(204, 28, 36, 0.98);
-  border-color: #ffb0b0;
+  background: rgba(204, 109, 25, 0.98);
+  border-color: #ffd099;
 }
 
 .f-mobile-sell-copy {
@@ -6838,32 +6838,124 @@ body:not(.f-pw-locked) .f-pw-gate {
 }
 
 .f-tour-backdrop.is-solid {
-  background: rgba(8, 10, 14, 0.78);
+  background: rgba(5, 7, 11, 0.82);
 }
 
-.f-tour-ring {
+.f-tour-scrim-svg {
   position: fixed;
-  top: 0;
-  left: 0;
-  border-radius: 10px;
-  border: 2px solid var(--brand-lime);
-  box-shadow: 0 0 0 3px rgba(209, 214, 38, 0.22);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
   pointer-events: none;
-  will-change: transform;
 }
 
-.f-tour-ring.is-secondary {
-  border-color: var(--brand-blue);
-  box-shadow: 0 0 0 3px rgba(35, 163, 221, 0.2);
+/* Block out non-highlighted website regions during guided onboarding */
+body.f-tour-active .f-topbar,
+body.f-tour-active .f-footer {
+  pointer-events: none !important;
+  user-select: none;
 }
 
-.f-tour-ring.is-warn {
-  border-color: var(--brand-orange);
-  box-shadow: 0 0 0 3px rgba(216, 130, 48, 0.26);
+body.f-tour-active[data-tour-step="draft_starters"] .f-formation-captain-row,
+body.f-tour-active[data-tour-step="draft_starters"] .f-bench-tray,
+body.f-tour-active[data-tour-step="draft_starters"] #sticky-save-bar,
+body.f-tour-active[data-tour-step="draft_starters"] .f-pitch-share-btn {
+  pointer-events: none !important;
 }
 
-.f-tour-ring.is-hidden {
-  display: none;
+body.f-tour-active[data-tour-step="pick_captain"]:not(.f-tour-allow-sell) .f-formation-starters-row,
+body.f-tour-active[data-tour-step="pick_captain"] .f-bench-tray,
+body.f-tour-active[data-tour-step="pick_captain"] #sticky-save-bar,
+body.f-tour-active[data-tour-step="pick_captain"] .f-pitch-share-btn {
+  pointer-events: none !important;
+}
+
+body.f-tour-active[data-tour-step="draft_subs"]:not(.f-tour-allow-sell) .f-formation-captain-row,
+body.f-tour-active[data-tour-step="draft_subs"]:not(.f-tour-allow-sell) .f-formation-starters-row,
+body.f-tour-active[data-tour-step="draft_subs"] #sticky-save-bar,
+body.f-tour-active[data-tour-step="draft_subs"] .f-pitch-share-btn {
+  pointer-events: none !important;
+}
+
+body.f-tour-active[data-tour-step="save_squad"] .f-hub {
+  pointer-events: none !important;
+}
+
+body.f-tour-active[data-tour-step="budget_alert"] .f-hub,
+body.f-tour-active[data-tour-step="budget_alert"] #sticky-save-bar {
+  pointer-events: none !important;
+}
+
+body.f-tour-active[data-tour-step="hub_tournament"] #tournament-hero-mount,
+body.f-tour-active[data-tour-step="hub_tournament"] .f-tabs,
+body.f-tour-active[data-tour-step="hub_tournament"] [data-tab-panel],
+body.f-tour-active[data-tour-step="hub_tournament"] #sticky-save-bar {
+  pointer-events: none !important;
+}
+
+body.f-tour-active[data-tour-step="hub_go_pickems"] #tournament-hero-mount,
+body.f-tour-active[data-tour-step="hub_go_pickems"] [data-tab-panel],
+body.f-tour-active[data-tour-step="hub_go_pickems"] #sticky-save-bar,
+body.f-tour-active[data-tour-step="hub_go_pickems"] .f-tab-btn:not([data-tab-btn="pickems"]) {
+  pointer-events: none !important;
+}
+
+body.f-tour-active[data-tour-step="hub_pickems_live"] #tournament-hero-mount,
+body.f-tour-active[data-tour-step="hub_pickems_live"] .f-tabs,
+body.f-tour-active[data-tour-step="hub_pickems_live"] #sticky-save-bar {
+  pointer-events: none !important;
+}
+
+body.f-tour-active[data-tour-step="hub_go_league"] #tournament-hero-mount,
+body.f-tour-active[data-tour-step="hub_go_league"] [data-tab-panel],
+body.f-tour-active[data-tour-step="hub_go_league"] #sticky-save-bar,
+body.f-tour-active[data-tour-step="hub_go_league"] .f-tab-btn:not([data-tab-btn="league"]) {
+  pointer-events: none !important;
+}
+
+body.f-tour-active[data-tour-step="hub_league_live"] #tournament-hero-mount,
+body.f-tour-active[data-tour-step="hub_league_live"] .f-tabs,
+body.f-tour-active[data-tour-step="hub_league_live"] #sticky-save-bar {
+  pointer-events: none !important;
+}
+
+/* Shiny SAVE button spotlight effect during Phase 1 Step 4 (Save phase) */
+body.f-tour-save-shiny #sticky-save-bar .f-btn-save-green:not(:disabled) {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #22c55e 0%, #4ade80 50%, #22c55e 100%);
+  border-color: #86efac;
+  box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.45), 0 0 22px rgba(34, 197, 94, 0.55);
+  animation: f-save-pulse 1.5s ease-in-out infinite;
+}
+
+body.f-tour-save-shiny #sticky-save-bar .f-btn-save-green:not(:disabled)::after {
+  content: "";
+  position: absolute;
+  top: -30%;
+  left: -70%;
+  width: 55%;
+  height: 160%;
+  background: linear-gradient(
+    105deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.7) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: skewX(-22deg);
+  pointer-events: none;
+  animation: f-save-sheen 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes f-save-sheen {
+  0% { left: -70%; }
+  55%, 100% { left: 135%; }
+}
+
+@keyframes f-save-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.045); }
 }
 
 .f-tour-card {
@@ -6887,6 +6979,115 @@ body:not(.f-pw-locked) .f-pw-gate {
 .f-tour-card.is-welcome {
   padding: 22px 24px 20px;
   gap: 13px;
+  max-height: calc(100dvh - 28px);
+  overflow-y: auto;
+}
+
+/* Mobile (< 1040px) Slim 1-Line Docked Top Coach Bar (covers blocked topbar -> 0px stolen) */
+.f-tour-topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 145;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 52px;
+  padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+  background: rgba(15, 20, 29, 0.96);
+  border-bottom: 2px solid var(--brand-lime);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(10px);
+}
+
+.f-tour-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.f-tour-topbar-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--brand-lime);
+  box-shadow: 0 0 8px rgba(209, 214, 38, 0.7);
+  flex-shrink: 0;
+}
+
+.f-tour-topbar-dot.is-done {
+  background: #4ade80;
+  box-shadow: 0 0 8px rgba(74, 222, 128, 0.75);
+}
+
+.f-tour-topbar-text {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.f-tour-topbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.f-tour-topbar-ico {
+  appearance: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--bg-elevated);
+  color: var(--brand-lime);
+  font-size: 13px;
+  font-weight: 800;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.f-tour-topbar-next {
+  padding: 5px 11px;
+  font-size: 12px;
+  min-height: 30px;
+}
+
+.f-tour-topbar-skip {
+  appearance: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.f-tour-topbar-skip:hover {
+  color: var(--text);
+  background: var(--bg-elevated);
+}
+
+/* Keep mobile Market & Slot sheets strictly below the 52px docked top coach bar */
+body.f-tour-mobile-bar .f-market-col.is-sheet-mode,
+body.f-tour-mobile-bar .f-market-panel.is-sheet {
+  max-height: calc(100dvh - 64px - env(safe-area-inset-top));
+}
+
+body.f-tour-mobile-bar .f-slot-sheet {
+  max-height: calc(100dvh - 64px - env(safe-area-inset-top));
 }
 
 .f-tour-card.is-budget-alert {

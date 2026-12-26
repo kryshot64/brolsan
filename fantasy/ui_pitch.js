@@ -691,7 +691,7 @@ export function renderPitchView(
           if (onRemoveSlot) onRemoveSlot(group, idx);
         });
 
-        if (!isCaptainSlot && group === "starter") {
+        if (!isCaptainSlot && group === "starter" && onMakeCaptain) {
           const starred = hasGoldStar(deb);
           const starGlyph = Math.floor(Number(deb.wsdc_count || 0)) >= 1 ? "WSDC ★" : "WSDC ☆";
           addRailBtn(
@@ -707,7 +707,7 @@ export function renderPitchView(
               sub: starred ? `${starGlyph} blocked` : "",
             }
           );
-        } else if (group === "sub") {
+        } else if (group === "sub" && onPromoteSub) {
           addRailBtn("To Starter", "arrowUp", "is-promote", () => {
             if (onPromoteSub) onPromoteSub(idx);
           });
@@ -1087,7 +1087,7 @@ export function renderMobileSlotActionSheet(
     () => onSwap && onSwap(slot)
   );
 
-  if (slot.group === "starter" && !slot.isCaptain) {
+  if (slot.group === "starter" && !slot.isCaptain && onMakeCaptain) {
     const starred = hasGoldStar(debater);
     const starGlyph = Math.floor(Number((debater && debater.wsdc_count) || 0)) >= 1 ? "WSDC ★" : "WSDC ☆";
     addAction(
@@ -1098,7 +1098,7 @@ export function renderMobileSlotActionSheet(
       () => onMakeCaptain && onMakeCaptain(debater.id),
       { disabled: starred }
     );
-  } else if (slot.group === "sub") {
+  } else if (slot.group === "sub" && onPromoteSub) {
     addAction(
       "Move to Starting Lineup",
       "Swaps directly into an active starter slot (free)",

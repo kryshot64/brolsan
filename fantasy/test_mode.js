@@ -52,7 +52,7 @@ import {
   renderPitchView,
   renderStickySaveBar,
   resolveFormationOrder,
-} from "./ui_pitch.js?v=12";
+} from "./ui_pitch.js?v=13";
 import { renderMarketPanel } from "./ui_market.js?v=12";
 import { renderPickemsView } from "./ui_pickems.js?v=11";
 import { renderLeagueView } from "./ui_league.js?v=11";

@@ -71,14 +71,14 @@ import {
   renderPitchView,
   renderStickySaveBar,
   resolveFormationOrder,
-} from "./ui_pitch.js?v=12";
+} from "./ui_pitch.js?v=13";
 import { renderMarketPanel } from "./ui_market.js?v=12";
 import {
   SAMPLE_PICKEM_QUESTION,
   getSpotlightSteps,
   renderRulesCarouselModal,
   renderSpotlightTour,
-} from "./ui_tutorial.js?v=4";
+} from "./ui_tutorial.js?v=9";
 
 // Lazy-loaded non-initial UI modules (keeps initial JS critical path lean)
 let _shareCardModPromise = null;
@@ -346,6 +346,8 @@ const state = {
   tourBudgetTipShown: false,
   tourBudgetAlertOpen: false,
   tourSamplePickem: null,
+  tourMobileIntroOpen: true,
+  tourReplaySnapshot: null,
   savingEntry: false,
   justSaved: false,
 
@@ -570,6 +572,15 @@ function isInitialDraftMode() {
   const ev = getSelectedEvent();
   if (ev && (isEventLocked(ev) || isEventEvaluated(ev.event_id))) return false;
   return true;
+}
+
+function syncActiveTabDom(tabName) {
+  document.querySelectorAll("[data-tab-btn]").forEach((btn) => {
+    btn.classList.toggle("is-active", btn.dataset.tabBtn === tabName);
+  });
+  document.querySelectorAll("[data-tab-panel]").forEach((panel) => {
+    panel.classList.toggle("hidden", panel.dataset.tabPanel !== tabName);
+  });
 }
 
 function userHasAnyCompiledReceipt() {
@@ -1004,6 +1015,11 @@ async function loadFantasyStateForUser(user, seq) {
       setLocalFlag(INITIAL_DRAFT_DONE_PREFIX, user.uid);
     } else {
       state.activeTab = "roster";
+      const chosenEv = getSelectedEvent();
+      if (chosenEv && (isEventLocked(chosenEv) || isEventEvaluated(chosenEv.event_id))) {
+        state.selectedEventId = null;
+        applyLoadedEntry(null);
+      }
     }
 
     writeBootCache();
@@ -1047,10 +1063,35 @@ function setSlotValue(group, idx, val) {
 
 function canDropOnSocket(source, target) {
   const ev = getSelectedEvent();
-  if (ev && isEventLocked(ev)) return { ok: false, reason: "Lineup is locked." };
+  if (ev && isEventLocked(ev)) {
+    return { ok: false, reason: "Lineup is locked." };
+  }
 
   const capSlotIdx = currentTopCaptainSlotIdx();
   const targetIsCaptainPos = target.group === "starter" && target.idx === capSlotIdx;
+
+  // Enforce Phase 1 guided tour step locks so users cannot draft into locked slots
+  // (e.g., placing a Captain before Step 2 explains the Captain rules).
+  if (state.tourActive && state.tourPhase === 1) {
+    if (state.tourBudgetAlertOpen) {
+      return { ok: false, reason: "Dismiss the budget tip first." };
+    }
+    if (state.tourStep === 0) {
+      return { ok: false, reason: "Start the guide first." };
+    }
+    if (state.tourStep === 1 && !(target.group === "starter" && !targetIsCaptainPos)) {
+      return { ok: false, reason: "Draft your 2 Starters first!" };
+    }
+    if (state.tourStep === 2 && !targetIsCaptainPos) {
+      return { ok: false, reason: "Place your 2× Captain in the top slot!" };
+    }
+    if (state.tourStep === 3 && target.group !== "sub") {
+      return { ok: false, reason: "Fill your 2 Substitute slots!" };
+    }
+    if (state.tourStep >= 4) {
+      return { ok: false, reason: "Hit SAVE below to lock in your squad!" };
+    }
+  }
 
   const incomingDeb = state.debatersById.get(source.debaterId);
   if (!incomingDeb) return { ok: false, reason: "Unknown debater." };
@@ -1112,6 +1153,29 @@ function handleDropOnSocket(source, target) {
   const capSlotIdx = currentTopCaptainSlotIdx();
   const targetIsCaptainPos = target.group === "starter" && target.idx === capSlotIdx;
 
+  // Enforce Phase 1 guided tour step locks so users cannot draft into locked slots
+  // (e.g., placing a Captain before Step 2 explains the Captain rules).
+  if (state.tourActive && state.tourPhase === 1) {
+    if (state.tourBudgetAlertOpen) {
+      return { ok: false, reason: "Dismiss the budget tip first." };
+    }
+    if (state.tourStep === 0) {
+      return { ok: false, reason: "Start the guide first." };
+    }
+    if (state.tourStep === 1 && !(target.group === "starter" && !targetIsCaptainPos)) {
+      return { ok: false, reason: "Draft your 2 Starters first!" };
+    }
+    if (state.tourStep === 2 && !targetIsCaptainPos) {
+      return { ok: false, reason: "Place your 2× Captain in the top slot!" };
+    }
+    if (state.tourStep === 3 && target.group !== "sub") {
+      return { ok: false, reason: "Fill your 2 Substitute slots!" };
+    }
+    if (state.tourStep >= 4) {
+      return { ok: false, reason: "Hit SAVE below to lock in your squad!" };
+    }
+  }
+
   let landedDebId = null;
   let promotedCaptain = false;
 
@@ -1139,10 +1203,13 @@ function handleDropOnSocket(source, target) {
     const incomingDeb = state.debatersById.get(source.debaterId);
     setSlotValue(target.group, target.idx, source.debaterId);
     landedDebId = source.debaterId;
+    const deferCaptainAutoPick = Boolean(
+      state.tourActive && state.tourPhase === 1 && state.tourStep === 1 && !targetIsCaptainPos
+    );
     if (
       incomingDeb &&
       !hasGoldStar(incomingDeb) &&
-      (targetIsCaptainPos || (!state.captainId && target.group === "starter"))
+      (targetIsCaptainPos || (!deferCaptainAutoPick && !state.captainId && target.group === "starter"))
     ) {
       state.captainId = source.debaterId;
       promotedCaptain = true;
@@ -1173,13 +1240,16 @@ function handleDropOnSocket(source, target) {
 
     if (state.tourStep === 1 && startersFilled >= 2) {
       state.tourStep = 2;
+      state.tourMobileIntroOpen = true;
       state.targetSlot = { group: "starter", idx: topIdx };
     } else if (state.tourStep === 2 && capFilled) {
       state.tourStep = 3;
+      state.tourMobileIntroOpen = true;
       const openSubIdx = state.subs.indexOf(null);
       if (openSubIdx !== -1) state.targetSlot = { group: "sub", idx: openSubIdx };
     } else if (state.tourStep === 3 && subsFilled >= 2 && totalFilled === 5) {
       state.tourStep = 4;
+      state.tourMobileIntroOpen = true;
       state.targetSlot = null;
     }
 
@@ -1274,7 +1344,10 @@ function handleRemoveFromSlot(group, idx) {
   const removed = getSlotValue(group, idx);
   setSlotValue(group, idx, null);
   if (state.captainId === removed) {
-    state.captainId = firstNonStarStarter(state.starters);
+    const inTourBeforeCaptainDone = Boolean(
+      state.tourActive && state.tourPhase === 1 && state.tourStep <= 2
+    );
+    state.captainId = inTourBeforeCaptainDone ? null : firstNonStarStarter(state.starters);
   }
   state.activeActionSlot = null;
   state.targetSlot = { group, idx };
@@ -1301,13 +1374,16 @@ function handleRemoveFromSlot(group, idx) {
 
     if (state.tourStep === 1 && startersFilled >= 2) {
       state.tourStep = 2;
+      state.tourMobileIntroOpen = true;
       state.targetSlot = { group: "starter", idx: topIdx };
     } else if (state.tourStep === 2 && capFilled) {
       state.tourStep = 3;
+      state.tourMobileIntroOpen = true;
       const openSubIdx = state.subs.indexOf(null);
       if (openSubIdx !== -1) state.targetSlot = { group: "sub", idx: openSubIdx };
     } else if (state.tourStep === 3 && subsFilled >= 2 && totalFilled === 5) {
       state.tourStep = 4;
+      state.tourMobileIntroOpen = true;
       state.targetSlot = null;
     }
 
@@ -1323,6 +1399,7 @@ function handleRemoveFromSlot(group, idx) {
 }
 
 function handleMakeCaptain(debaterId) {
+  if (state.tourActive && state.tourPhase === 1 && state.tourStep <= 1) return;
   if (!state.starters.includes(debaterId)) return;
   const deb = state.debatersById.get(debaterId);
   if (deb && hasGoldStar(deb)) {
@@ -1347,6 +1424,7 @@ function handleMakeCaptain(debaterId) {
 }
 
 function handlePromoteSub(subIdx) {
+  if (state.tourActive && state.tourPhase === 1 && state.tourStep <= 3) return;
   const pitchRoot = $("pitch-mount");
   const prevRects = captureSocketRects(pitchRoot);
   const targetIdx = state.starters.findIndex((s) => s !== state.captainId);
@@ -1405,10 +1483,34 @@ function handleSaveClick() {
   executeEntrySave();
 }
 
+function restoreTourReplaySnapshot() {
+  const snap = state.tourReplaySnapshot;
+  state.tourReplaySnapshot = null;
+  if (!snap) return;
+  state.selectedEventId = snap.selectedEventId;
+  state.starters = [...snap.starters];
+  state.subs = [...snap.subs];
+  state.captainId = snap.captainId;
+  state.hasSavedSquadForEvent = snap.hasSavedSquadForEvent;
+  state.hasSavedEntryForEvent = snap.hasSavedEntryForEvent;
+  state.savedEntryRoster = {
+    starters: [...snap.savedEntryRoster.starters],
+    subs: [...snap.savedEntryRoster.subs],
+    captain_id: snap.savedEntryRoster.captain_id,
+  };
+  state.savedSnapshot = snap.savedSnapshot;
+  state.savedRosterSig = snap.savedRosterSig;
+  state.hasCompletedInitialDraft = snap.hasCompletedInitialDraft;
+  if (state.user && snap.hasCompletedInitialDraft) {
+    setLocalFlag(INITIAL_DRAFT_DONE_PREFIX, state.user.uid);
+  }
+}
+
 function completeInitialDraftAndStartPhase2() {
   if (!state.user) return;
   const uid = state.user.uid;
   state.hasCompletedInitialDraft = true;
+  state.tourReplaySnapshot = null;
   setLocalFlag(INITIAL_DRAFT_DONE_PREFIX, uid);
   setLocalFlag(TOUR_SEEN_PREFIX, uid, ":p1");
   state.tourActive = false;
@@ -1575,13 +1677,21 @@ function flushTiebreakerAutoSave() {
 // Active Spotlight Tour & Visual Rules Carousel Controllers
 // ---------------------------------------------------------------------------
 
+function getCurrentTourStep() {
+  if (!state.tourActive) return null;
+  const steps = getSpotlightSteps(state.tourPhase, { hasLeague: state.leagues.length > 0 });
+  return steps[Math.max(0, Math.min(steps.length - 1, state.tourStep))] || null;
+}
+
 function isTutorialPickemsDemoActive() {
-  return Boolean(state.tourActive && state.tourPhase === 2 && state.tourStep === 1);
+  const step = getCurrentTourStep();
+  return Boolean(step && step.id === "hub_pickems_live");
 }
 
 function startSpotlightTour(phase) {
   state.tourPhase = phase;
   state.tourStep = 0;
+  state.tourMobileIntroOpen = true;
   state.tourSamplePickem = null;
   state.tourBudgetAlertOpen = false;
   if (phase === 1) state.tourBudgetTipShown = false;
@@ -1590,14 +1700,20 @@ function startSpotlightTour(phase) {
 }
 
 function finishSpotlightTour() {
-  const wasPickemDemo = isTutorialPickemsDemoActive();
+  const wasPhase1Skip = Boolean(state.tourPhase === 1 && state.tourReplaySnapshot);
+  const wasPhase2 = state.tourPhase === 2;
   if (state.user) {
     setLocalFlag(TOUR_SEEN_PREFIX, state.user.uid, state.tourPhase === 1 ? ":p1" : ":p2");
   }
   state.tourActive = false;
   state.tourBudgetAlertOpen = false;
+  if (wasPhase1Skip) {
+    restoreTourReplaySnapshot();
+    renderAll();
+    return;
+  }
   renderTourOverlay();
-  if (wasPickemDemo && state.activeTab === "pickems") {
+  if (wasPhase2 && state.activeTab === "pickems") {
     renderPickemsTab();
   }
 }
@@ -1619,14 +1735,11 @@ function applyTourStepSideEffects() {
       renderRosterAndMarket();
     }
   } else if (state.tourPhase === 2) {
-    if (state.tourStep === 0 && state.activeTab !== "roster") {
-      switchTab("roster");
-    } else if (state.tourStep === 1) {
-      if (state.activeTab !== "pickems") switchTab("pickems");
-      else renderPickemsTab();
-    } else if (state.tourStep === 2) {
-      if (state.activeTab !== "league") switchTab("league");
-      else renderLeagueTab();
+    const step = getCurrentTourStep();
+    if (step && step.id === "hub_pickems_live" && state.activeTab === "pickems") {
+      renderPickemsTab();
+    } else if (step && step.id === "hub_league_live" && state.activeTab === "league") {
+      renderLeagueTab();
     }
   }
 }
@@ -1647,6 +1760,13 @@ function renderTourOverlay() {
     budget: DEFAULT_BUDGET,
   });
 
+  const emptySlots = 5 - [...state.starters, ...state.subs].filter(Boolean).length;
+  const allowSellExisting = Boolean(
+    state.tourPhase === 1 &&
+      (state.tourStep === 2 || state.tourStep === 3) &&
+      checkNow.remainingBudget < 5.0 * Math.max(1, emptySlots)
+  );
+
   renderSpotlightTour(overlayEl, {
     active: Boolean(state.tourActive && state.user && !state.rulesModalOpen && !state.accountModalOpen),
     phase: state.tourPhase,
@@ -1657,15 +1777,26 @@ function renderTourOverlay() {
     subsDrafted,
     remainingBudget: checkNow.remainingBudget,
     budgetAlertOpen: Boolean(state.tourBudgetAlertOpen),
+    allowSellExisting,
+    mobileIntroOpen: Boolean(state.tourMobileIntroOpen),
     samplePickemChoice: state.tourSamplePickem,
     onDismissBudgetAlert: () => {
       state.tourBudgetAlertOpen = false;
+      renderTourOverlay();
+    },
+    onDismissMobileIntro: () => {
+      state.tourMobileIntroOpen = false;
+      renderTourOverlay();
+    },
+    onOpenMobileIntro: () => {
+      state.tourMobileIntroOpen = true;
       renderTourOverlay();
     },
     onNext: () => {
       const steps = getSpotlightSteps(state.tourPhase, { hasLeague: state.leagues.length > 0 });
       if (state.tourStep < steps.length - 1) {
         state.tourStep += 1;
+        state.tourMobileIntroOpen = true;
         applyTourStepSideEffects();
         renderTourOverlay();
       } else {
@@ -1675,6 +1806,7 @@ function renderTourOverlay() {
     onBack: () => {
       if (state.tourStep > 0) {
         state.tourStep -= 1;
+        state.tourMobileIntroOpen = true;
         applyTourStepSideEffects();
         renderTourOverlay();
       }
@@ -1690,6 +1822,35 @@ function redoFullTutorial() {
   clearLocalFlag(TOUR_SEEN_PREFIX, uid, ":p1");
   clearLocalFlag(TOUR_SEEN_PREFIX, uid, ":p2");
 
+  // Snapshot prior state only for rollback if the user clicks "Skip guide" before saving.
+  // When the user hits SAVE at the end of Phase 1, their drafted team is saved for real!
+  if (!state.tourReplaySnapshot) {
+    state.tourReplaySnapshot = {
+      selectedEventId: state.selectedEventId,
+      starters: [...state.starters],
+      subs: [...state.subs],
+      captainId: state.captainId,
+      hasSavedSquadForEvent: state.hasSavedSquadForEvent,
+      hasSavedEntryForEvent: state.hasSavedEntryForEvent,
+      savedEntryRoster: {
+        starters: [...(state.savedEntryRoster.starters || [null, null, null])],
+        subs: [...(state.savedEntryRoster.subs || [null, null])],
+        captain_id: state.savedEntryRoster.captain_id || null,
+      },
+      savedSnapshot: state.savedSnapshot,
+      savedRosterSig: state.savedRosterSig,
+      hasCompletedInitialDraft: state.hasCompletedInitialDraft,
+    };
+  }
+
+  // Ensure an unlocked draftable target so Phase 1 drafting & SAVE genuinely work
+  // (prefer an open upcoming event, otherwise Draft Mode).
+  const currentEv = getSelectedEvent();
+  if (currentEv && (isEventLocked(currentEv) || isEventEvaluated(currentEv.event_id))) {
+    const openEv = state.events.find((e) => !isEventLocked(e) && !isEventEvaluated(e.event_id)) || null;
+    state.selectedEventId = openEv ? openEv.event_id : null;
+  }
+
   state.rulesModalOpen = false;
   state.accountModalOpen = false;
   state.hasCompletedInitialDraft = false;
@@ -1697,22 +1858,18 @@ function redoFullTutorial() {
   state.targetSlot = null;
   state.activeActionSlot = null;
   state.marketSheetOpen = false;
-
-  // Reset local editable pitch so you can replay the full fresh draft -> save -> Phase 2 flow
-  // (Your existing saved Firestore squad stays untouched unless you hit SAVE.)
-  const ev = getSelectedEvent();
-  if (!ev || (!isEventLocked(ev) && !isEventEvaluated(ev.event_id))) {
-    state.starters = [null, null, null];
-    state.subs = [null, null];
-    state.captainId = null;
-    state.hasSavedSquadForEvent = false;
-    state.hasSavedEntryForEvent = false;
-    snapshotSavedState();
-  }
+  state.scorecardSheetOpen = false;
+  state.starters = [null, null, null];
+  state.subs = [null, null];
+  state.captainId = null;
+  state.hasSavedSquadForEvent = false;
+  state.hasSavedEntryForEvent = false;
+  snapshotSavedState();
+  syncActiveTabDom("roster");
 
   renderAll();
   window.setTimeout(() => {
-    startSpotlightTour(isInitialDraftMode() ? 1 : 2);
+    startSpotlightTour(1);
   }, 80);
 }
 
@@ -1863,9 +2020,7 @@ function renderAll() {
   hubEl.classList.toggle("is-initial-draft", initialDraft);
   if (initialDraft && state.activeTab !== "roster") {
     state.activeTab = "roster";
-    document.querySelectorAll("[data-tab-panel]").forEach((panel) => {
-      panel.classList.toggle("hidden", panel.dataset.tabPanel !== "roster");
-    });
+    syncActiveTabDom("roster");
   }
 
   const heroMount = $("tournament-hero-mount");
@@ -1970,7 +2125,8 @@ function renderRosterAndMarket() {
   const lgCompiled = getSelectedLeagueCompiled();
   const myStanding =
     lgCompiled && state.user ? (lgCompiled.standings || []).find((s) => s.uid === state.user.uid) : null;
-  const { prevRoster, freeTransfers } = getMyPreviousRosterAndTransfers();
+  const { prevRoster: realPrevRoster, freeTransfers } = getMyPreviousRosterAndTransfers();
+  const prevRoster = isInitialDraftMode() ? null : realPrevRoster;
   const diff = computeTransferDiff(prevRoster, [...state.starters, ...state.subs].filter(Boolean));
   const paidSwaps = Math.max(0, diff.transferCount - freeTransfers);
   const estPenalty = paidSwaps * EXTRA_TRANSFER_COST;
@@ -1987,6 +2143,9 @@ function renderRosterAndMarket() {
       state.targetSlot.group === "starter" &&
       state.targetSlot.idx === capSlotIdx
   );
+
+  const allowCaptainAction = !(state.tourActive && state.tourPhase === 1 && state.tourStep <= 1);
+  const allowPromoteSub = !(state.tourActive && state.tourPhase === 1 && state.tourStep <= 3);
 
   renderPitchView($("pitch-mount"), {
     event: ev,
@@ -2027,8 +2186,8 @@ function renderRosterAndMarket() {
       renderRosterAndMarket();
     },
     onRemoveSlot: handleRemoveFromSlot,
-    onMakeCaptain: handleMakeCaptain,
-    onPromoteSub: handlePromoteSub,
+    onMakeCaptain: allowCaptainAction ? handleMakeCaptain : null,
+    onPromoteSub: allowPromoteSub ? handlePromoteSub : null,
     onSwapSubsOrder: handleSwapSubsOrder,
     onCanDropOnSocket: canDropOnSocket,
     onDropOnSocket: handleDropOnSocket,
@@ -2117,8 +2276,8 @@ function renderRosterAndMarket() {
       if (compact) state.marketSheetOpen = true;
       renderRosterAndMarket();
     },
-    onMakeCaptain: handleMakeCaptain,
-    onPromoteSub: handlePromoteSub,
+    onMakeCaptain: allowCaptainAction ? handleMakeCaptain : null,
+    onPromoteSub: allowPromoteSub ? handlePromoteSub : null,
     onRemove: handleRemoveFromSlot,
   });
 
@@ -2424,6 +2583,7 @@ function renderLeagueTab() {
     onOpenLeagueModal: () => {
       state.accountModalOpen = true;
       renderSaveBarAndModals();
+      renderTourOverlay();
     },
     onShareH2H: async ({ myReceipt, rivalReceipt, myRow, rivalRow, eventLabel }) => {
       try {
@@ -2483,7 +2643,8 @@ function renderSaveBarAndModals() {
     captainId: state.captainId,
     debatersById: state.debatersById,
   });
-  const { prevRoster, freeTransfers } = getMyPreviousRosterAndTransfers();
+  const { prevRoster: realPrevRoster, freeTransfers } = getMyPreviousRosterAndTransfers();
+  const prevRoster = isInitialDraftMode() ? null : realPrevRoster;
   const diff = computeTransferDiff(prevRoster, [...state.starters, ...state.subs].filter(Boolean));
   const paidSwaps = Math.max(0, diff.transferCount - freeTransfers);
   const estPenalty = paidSwaps * EXTRA_TRANSFER_COST;
@@ -2526,6 +2687,7 @@ function renderSaveBarAndModals() {
     onClose: () => {
       state.accountModalOpen = false;
       renderSaveBarAndModals();
+      renderTourOverlay();
     },
     onSaveProfile: async ({ display_name, linked_debater_id }) => {
       try {
@@ -2606,6 +2768,22 @@ function switchTab(tabName) {
   state.activeTab = tabName;
   state.activeActionSlot = null;
   if (tabName !== "league") state.scorecardSheetOpen = false;
+
+  // Phase 2 guided tour: advance when the user clicks the prompted tab themselves!
+  let tourAdvanced = false;
+  if (state.tourActive && state.tourPhase === 2) {
+    const curStep = getCurrentTourStep();
+    if (curStep && curStep.id === "hub_go_pickems" && tabName === "pickems") {
+      state.tourStep += 1;
+      state.tourMobileIntroOpen = true;
+      tourAdvanced = true;
+    } else if (curStep && curStep.id === "hub_go_league" && tabName === "league") {
+      state.tourStep += 1;
+      state.tourMobileIntroOpen = true;
+      tourAdvanced = true;
+    }
+  }
+
   sfx.pick();
   document.querySelectorAll("[data-tab-btn]").forEach((btn) => {
     btn.classList.toggle("is-active", btn.dataset.tabBtn === tabName);
@@ -2629,6 +2807,9 @@ function switchTab(tabName) {
     else if (tabName === "league") renderLeagueTab();
   }
   renderSaveBarAndModals();
+  if (tourAdvanced || state.tourActive) {
+    renderTourOverlay();
+  }
 }
 
 function startCountdownTicker() {
@@ -2748,6 +2929,7 @@ function bindStaticEvents() {
     if (e.target === $("account-modal")) {
       state.accountModalOpen = false;
       renderSaveBarAndModals();
+      renderTourOverlay();
     }
   });
 
@@ -2776,6 +2958,7 @@ function bindStaticEvents() {
       state.marketSheetOpen = false;
       clear($("market-mount"));
       if (state.user && !shouldShowOnboarding()) renderRosterAndMarket();
+      if (state.tourActive) renderTourOverlay();
     }
     if (nowLeagueSheet !== lastLeagueSheet) {
       lastLeagueSheet = nowLeagueSheet;
@@ -2894,6 +3077,7 @@ async function boot() {
         state.savedEntryRoster = { starters: [null, null, null], subs: [null, null], captain_id: null };
         state.pickemSaveState = "idle";
         state.tourActive = false;
+        state.tourReplaySnapshot = null;
         state.rulesModalOpen = false;
         state.onboardingSkipped = true;
         state.onboardingCreatedLeague = null;
