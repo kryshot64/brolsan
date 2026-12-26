@@ -309,28 +309,30 @@ def test_weekend_greybox_auto_match_and_mismatch_warnings():
 
 def test_github_actions_fantasy_workflows_well_formed():
     root = Path(__file__).resolve().parents[2]
-    admin_wf = (root / ".github" / "workflows" / "fantasy-admin.yml").read_text(encoding="utf-8")
-    sync_wf = (root / ".github" / "workflows" / "fantasy-sync.yml").read_text(encoding="utf-8")
-    sched_wf = (root / ".github" / "workflows" / "fantasy-schedule-event.yml").read_text(encoding="utf-8")
-    pick_wf = (root / ".github" / "workflows" / "fantasy-set-pickems.yml").read_text(encoding="utf-8")
-    res_wf = (root / ".github" / "workflows" / "fantasy-resolve-event.yml").read_text(encoding="utf-8")
-    add_tab_wf = (root / ".github" / "workflows" / "add-tab.yml").read_text(encoding="utf-8")
-    weekly_wf = (root / ".github" / "workflows" / "weekly-update.yml").read_text(encoding="utf-8")
+    wf_dir = root / ".github" / "workflows"
 
-    for act in ("add-event", "link-tournament", "set-active-split", "set-pickems", "grade-pickems", "set-tryouts"):
-        assert act in admin_wf
-    for removed in ("set-coi", "set-break-bonuses", "set-ca-bans"):
-        assert removed not in admin_wf
+    # Legacy raw-JSON insertion & redundant manual sync workflows were intentionally removed
+    assert not (wf_dir / "fantasy-admin.yml").exists()
+    assert not (wf_dir / "fantasy-sync.yml").exists()
+
+    sched_wf = (wf_dir / "fantasy-schedule-event.yml").read_text(encoding="utf-8")
+    pick_wf = (wf_dir / "fantasy-set-pickems.yml").read_text(encoding="utf-8")
+    res_wf = (wf_dir / "fantasy-resolve-event.yml").read_text(encoding="utf-8")
+    tryouts_wf = (wf_dir / "tryouts-stars.yml").read_text(encoding="utf-8")
+    add_tab_wf = (wf_dir / "add-tab.yml").read_text(encoding="utf-8")
+    weekly_wf = (wf_dir / "weekly-update.yml").read_text(encoding="utf-8")
+
+    # Tryouts inputs were moved out of Resolve into the dedicated tryouts-stars.yml workflow
+    for moved in ("tryouts_nt", "tryouts_backups", "tryouts_attendees", "set-tryouts"):
+        assert moved not in res_wf
+    assert "python -m scraper.tryouts" in tryouts_wf
     assert "break_bonuses" not in res_wf
     assert "coi_judged" not in res_wf
     assert "prize_token" not in sched_wf
     assert "prize_token" not in pick_wf
-    assert "FIREBASE_SERVICE_ACCOUNT_JSON" in admin_wf
-    assert "git diff --exit-code -- CNAME" in admin_wf
-    assert "python -m scraper.fantasy_sync" in sync_wf
 
     # All data & fantasy workflows share the unified data-and-fantasy concurrency group
-    for wf_text in (admin_wf, sync_wf, sched_wf, pick_wf, res_wf, add_tab_wf, weekly_wf):
+    for wf_text in (sched_wf, pick_wf, res_wf, tryouts_wf, add_tab_wf, weekly_wf):
         assert "group: data-and-fantasy" in wf_text
 
     # Cut tokens removed from workflow dropdowns (free_transfer is the sole Pick'em reward)
@@ -338,23 +340,24 @@ def test_github_actions_fantasy_workflows_well_formed():
         assert cut_tok not in sched_wf
         assert cut_tok not in pick_wf
 
-    # Commit happens before Firestore sync in fantasy-resolve-event.yml
+    # Commit happens before Firestore sync in fantasy-resolve-event.yml and tryouts-stars.yml
     assert res_wf.index("git push") < res_wf.index("python -m scraper.fantasy_sync")
+    assert tryouts_wf.index("git push") < tryouts_wf.index("python -m scraper.fantasy_sync")
 
     for wf_name in (
-        "fantasy-admin.yml",
-        "fantasy-sync.yml",
         "fantasy-schedule-event.yml",
         "fantasy-set-pickems.yml",
         "fantasy-resolve-event.yml",
+        "tryouts-stars.yml",
         "add-tab.yml",
         "weekly-update.yml",
     ):
-        parsed = _parse_workflow_yaml(root / ".github" / "workflows" / wf_name)
+        parsed = _parse_workflow_yaml(wf_dir / wf_name)
         inps = (parsed.get("on") or {}).get("workflow_dispatch", {}).get("inputs") or {}
         assert len(inps) <= 10, f"{wf_name} exceeds GitHub Actions 10-input limit ({len(inps)})"
 
-    for wf in (sched_wf, pick_wf, res_wf):
+    for wf in (sched_wf, pick_wf, res_wf, tryouts_wf):
+        assert "FIREBASE_SERVICE_ACCOUNT_JSON" in wf
         assert "git diff --exit-code -- CNAME" in wf
         assert "python -m scraper.fantasy_sync" in wf
     assert "lock_at_prague" in sched_wf
