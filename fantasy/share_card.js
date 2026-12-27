@@ -12,7 +12,7 @@ import {
   formatFantasyPoints,
   sanitizeFilenameSlug,
   speakerTierLabel,
-} from "./ui_dom.js?v=12";
+} from "./ui_dom.js?v=13";
 
 const W = 1080;
 const H = 1350;

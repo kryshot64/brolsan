@@ -506,14 +506,14 @@ export function speakerTierLabel(pts, compact = false) {
   if (compact) {
     if (p >= 9) return `+${p} Historický`;
     if (p >= 7) return `+${p} Elitní`;
-    if (p >= 5) return `+${p} Top`;
+    if (p >= 5) return `+${p} Skvělý`;
     if (p >= 3) return `+${p} Silný`;
     if (p >= 2) return `+${p} Solidní`;
     return `+${p} Nadprůměr`;
   }
   if (p >= 9) return `+${p} Historický řečník`;
   if (p >= 7) return `+${p} Elitní řečník`;
-  if (p >= 5) return `+${p} Top řečník`;
+  if (p >= 5) return `+${p} Skvělý řečník`;
   if (p >= 3) return `+${p} Silný řečník`;
   if (p >= 2) return `+${p} Solidní řečník`;
   return `+${p} Nadprůměrný řečník`;

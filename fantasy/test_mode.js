@@ -32,7 +32,7 @@ import {
   friendlySplitLabel,
   parseEventLockDate,
   svgIcon,
-} from "./ui_dom.js?v=12";
+} from "./ui_dom.js?v=13";
 import {
   captureSocketRects,
   playFlipSwaps,
@@ -52,12 +52,12 @@ import {
   renderPitchView,
   renderStickySaveBar,
   resolveFormationOrder,
-} from "./ui_pitch.js?v=16";
+} from "./ui_pitch.js?v=18";
 import { renderMarketPanel } from "./ui_market.js?v=17";
 import { renderPickemsView } from "./ui_pickems.js?v=13";
-import { renderLeagueView } from "./ui_league.js?v=16";
+import { renderLeagueView } from "./ui_league.js?v=17";
 import { shareH2HCard, shareScorecardCard, shareSquadCard } from "./share_card.js?v=12";
-import { renderMatchdayReveal } from "./ui_reveal.js?v=13";
+import { renderMatchdayReveal } from "./ui_reveal.js?v=14";
 
 const TEST_PASSWORD = "brolsan";
 const PINNED_STORAGE_KEY = "karticky_pinned_debater_id";

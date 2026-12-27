@@ -19,7 +19,7 @@ import {
   renderShieldToken,
   speakerTierLabel,
   svgIcon,
-} from "./ui_dom.js?v=12";
+} from "./ui_dom.js?v=13";
 import {
   animateNumber,
   attachSheetSwipeDismiss,

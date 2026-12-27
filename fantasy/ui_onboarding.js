@@ -14,7 +14,7 @@ import {
   renderShieldToken,
   svgEl,
   svgIcon,
-} from "./ui_dom.js?v=12";
+} from "./ui_dom.js?v=13";
 import { attachShieldHoverTilt, sfx } from "./ui_motion.js?v=13";
 
 function buildGoogleGIcon() {

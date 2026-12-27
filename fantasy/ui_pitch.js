@@ -29,7 +29,7 @@ import {
   renderShieldToken,
   speakerTierLabel,
   svgIcon,
-} from "./ui_dom.js?v=12";
+} from "./ui_dom.js?v=13";
 import {
   animateNumber,
   attachSheetSwipeDismiss,
@@ -696,7 +696,7 @@ export function renderPitchView(
           const starred = hasGoldStar(deb);
           const starGlyph = Math.floor(Number(deb.wsdc_count || 0)) >= 1 ? "WSDC ★" : "WSDC ☆";
           addRailBtn(
-            starred ? "Bez C" : "Zvolit Kapitána",
+            starred ? "Bez C" : "Povýšit",
             "crown",
             "is-captain",
             () => {
@@ -1091,7 +1091,7 @@ export function renderMobileSlotActionSheet(
   if (slot.group === "starter" && !slot.isCaptain && onMakeCaptain) {
     const starred = hasGoldStar(debater);
     addAction(
-      starred ? "Nemůže být Kapitán" : "Zvolit Kapitána (2×)",
+      starred ? "Nemůže být Kapitán" : "Povýšit (2×)",
       starred ? "Debatér se zlatou hvězdou WSDC" : "",
       "crown",
       "is-captain",

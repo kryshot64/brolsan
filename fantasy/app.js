@@ -66,7 +66,7 @@ import {
   parseEventUnlockDate,
   plural,
   svgIcon,
-} from "./ui_dom.js?v=12";
+} from "./ui_dom.js?v=13";
 import {
   captureSocketRects,
   playFlipSwaps,
@@ -86,7 +86,7 @@ import {
   renderPitchView,
   renderStickySaveBar,
   resolveFormationOrder,
-} from "./ui_pitch.js?v=16";
+} from "./ui_pitch.js?v=18";
 import { renderMarketPanel } from "./ui_market.js?v=17";
 import {
   SAMPLE_PICKEM_QUESTION,
@@ -96,7 +96,7 @@ import {
   getSpotlightSteps,
   renderRulesCarouselModal,
   renderSpotlightTour,
-} from "./ui_tutorial.js?v=19";
+} from "./ui_tutorial.js?v=20";
 
 // Lazy-loaded non-initial UI modules (keeps initial JS critical path lean)
 let _shareCardModPromise = null;
@@ -121,7 +121,7 @@ let _leagueMod = null;
 let _leagueModPromise = null;
 function loadLeagueModule() {
   if (!_leagueModPromise) {
-    _leagueModPromise = import("./ui_league.js?v=16").then((m) => {
+    _leagueModPromise = import("./ui_league.js?v=17").then((m) => {
       _leagueMod = m;
       return m;
     });
@@ -133,7 +133,7 @@ let _revealMod = null;
 let _revealModPromise = null;
 function loadRevealModule() {
   if (!_revealModPromise) {
-    _revealModPromise = import("./ui_reveal.js?v=13").then((m) => {
+    _revealModPromise = import("./ui_reveal.js?v=14").then((m) => {
       _revealMod = m;
       return m;
     });

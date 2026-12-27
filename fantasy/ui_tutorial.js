@@ -5,7 +5,7 @@
  * Strict safe DOM APIs only (createElement / textContent).
  */
 
-import { clear, el, renderShieldToken, svgEl, svgIcon } from "./ui_dom.js?v=12";
+import { clear, el, renderShieldToken, svgEl, svgIcon } from "./ui_dom.js?v=13";
 import { sfx } from "./ui_motion.js?v=13";
 
 function buildBulletList(items, className = "f-tut-bullets") {
@@ -36,7 +36,7 @@ const SPEAKER_TIERS = [
   { label: "Nadprůměr", z: "0.00 – 0.49σ", pts: "+1", pct: 18, tone: "blue" },
   { label: "Solidní", z: "0.50 – 0.99σ", pts: "+2", pct: 32, tone: "blue" },
   { label: "Silný", z: "1.00 – 1.49σ", pts: "+3", pct: 46, tone: "blue" },
-  { label: "Top", z: "1.50 – 1.99σ", pts: "+5", pct: 66, tone: "lime" },
+  { label: "Skvělý", z: "1.50 – 1.99σ", pts: "+5", pct: 66, tone: "lime" },
   { label: "Elitní", z: "2.00 – 2.49σ", pts: "+7", pct: 84, tone: "lime" },
   { label: "Historický", z: "≥ 2.50σ", pts: "+9", pct: 100, tone: "lime" },
 ];

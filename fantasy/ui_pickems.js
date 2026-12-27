@@ -8,7 +8,7 @@ import {
   el,
   friendlyEventLabel,
   svgIcon,
-} from "./ui_dom.js?v=12";
+} from "./ui_dom.js?v=13";
 import { sfx } from "./ui_motion.js?v=13";
 
 /**

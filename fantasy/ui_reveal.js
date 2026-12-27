@@ -12,7 +12,7 @@ import {
   renderShieldToken,
   speakerTierLabel,
   svgIcon,
-} from "./ui_dom.js?v=12";
+} from "./ui_dom.js?v=13";
 import { animateNumber, prefersReducedMotion, sfx, spawnTierSparks } from "./ui_motion.js?v=13";
 
 const REVEAL_STORAGE_PREFIX = "karticky_reveal_seen_v1:";

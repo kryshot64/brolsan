@@ -6,7 +6,7 @@
  * Strict safe DOM APIs only (createElement / textContent) — zero neon glow.
  */
 
-import { debaterSparkColor, el, renderShieldToken, svgIcon } from "./ui_dom.js?v=12";
+import { debaterSparkColor, el, renderShieldToken, svgIcon } from "./ui_dom.js?v=13";
 
 const SFX_STORAGE_KEY = "karticky_fantasy_sfx";
 

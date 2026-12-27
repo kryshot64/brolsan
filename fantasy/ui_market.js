@@ -16,7 +16,7 @@ import {
   plural,
   renderShieldToken,
   svgIcon,
-} from "./ui_dom.js?v=12";
+} from "./ui_dom.js?v=13";
 import { attachSheetSwipeDismiss, attachShieldDrag, sfx } from "./ui_motion.js?v=13";
 
 export function renderMarketPanel(
