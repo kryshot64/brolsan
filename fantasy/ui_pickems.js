@@ -8,8 +8,8 @@ import {
   el,
   friendlyEventLabel,
   svgIcon,
-} from "./ui_dom.js?v=10";
-import { sfx } from "./ui_motion.js?v=12";
+} from "./ui_dom.js?v=12";
+import { sfx } from "./ui_motion.js?v=13";
 
 /**
  * Renders Tab 2: Free Transfer Reward Card, Tap-to-Pick Question Cards with crowd splits,
@@ -43,54 +43,34 @@ export function renderPickemsView(
   const mainCol = el("div", "f-pickems-main");
 
   // 1. Clear Free Transfer Reward Card (zero "token" jargon)
-  const rewardCard = el("section", `f-trophy-card tone-${event ? "lime" : "neutral"}`);
+  const rewardCard = el("section", `f-trophy-card tone-${event ? "lime" : "neutral"}${event ? " is-compact" : ""}`);
 
   if (!event) {
-    rewardCard.appendChild(el("div", "f-eyebrow mono", "PICK'EMS REWARD"));
-    rewardCard.appendChild(el("h2", "f-trophy-title", "No Scheduled Tournament Yet"));
+    rewardCard.appendChild(el("h2", "f-trophy-title", "Zatím bez vypsaného turnaje"));
     rewardCard.appendChild(
       el(
         "p",
         "f-trophy-desc",
-        "Once the next tournament is posted, its Pick'em questions will appear here. Top your friend league to win +1 Free Transfer."
+        "Otázky do Tipovačky se objeví před dalším turnajem."
       )
     );
   } else {
     const top = el("div", "f-trophy-top");
     const badgeWrap = el("div", "f-trophy-emblem tone-lime");
-    badgeWrap.appendChild(svgIcon("swap", 22));
+    badgeWrap.appendChild(svgIcon("swap", 20));
     top.appendChild(badgeWrap);
 
     const copy = el("div", "f-trophy-copy");
-    copy.appendChild(el("span", "f-eyebrow mono", "PICK'EMS PRIZE"));
-    copy.appendChild(el("h2", "f-trophy-title", "Top your league → +1 Free Transfer"));
-    copy.appendChild(
-      el(
-        "p",
-        "f-trophy-desc",
-        "Finish #1 in your league's predictions to bank an extra free swap for the split."
-      )
-    );
+    copy.appendChild(el("h2", "f-trophy-title", "Nejlepší tipér ligy získá +1 Přestup zdarma"));
     top.appendChild(copy);
     rewardCard.appendChild(top);
-
-    const rulesDetails = el("details", "f-inline-rules");
-    rulesDetails.appendChild(el("summary", "f-inline-rules-sum mono", "? How Pick'ems work"));
-    rulesDetails.appendChild(
-      el(
-        "p",
-        "f-inline-rules-body",
-        "Pick'ems give 0 direct Fantasy points — they exist for bragging rights and winning extra Free Transfers (saving −8 pts on extra swaps). Numeric tiebreakers break ties; unanimous identical ballots in 3+ player leagues void the bonus transfer."
-      )
-    );
-    rewardCard.appendChild(rulesDetails);
 
     if (collusionVoided) {
       rewardCard.appendChild(
         el(
           "div",
           "f-inline-alert is-error",
-          "Bonus Free Transfer voided for this tournament: all active entrants submitted identical Pick'em answers."
+          "Bonusový Přestup zdarma se neuděluje: všichni tipéři poslali stejné odpovědi."
         )
       );
     } else if (tiebreakerApplied) {
@@ -98,7 +78,7 @@ export function renderPickemsView(
         el(
           "div",
           "f-inline-alert",
-          "Tied #1 Pick'em score was decided by the numeric tiebreaker."
+          "Shodu na #1 místě rozhodla číselná otázka."
         )
       );
     }
@@ -112,16 +92,10 @@ export function renderPickemsView(
 
   const qHead = el("div", "f-section-head");
   const qHeadLeft = el("div");
-  qHeadLeft.appendChild(el("h3", "f-section-title", "Tournament Pick'ems"));
-  qHeadLeft.appendChild(
-    el(
-      "p",
-      "f-section-sub",
-      locked
-        ? "Picks are locked for this tournament."
-        : "Tap your predictions below — every pick auto-saves immediately."
-    )
-  );
+  qHeadLeft.appendChild(el("h3", "f-section-title", "Tipovačka turnaje"));
+  if (locked) {
+    qHeadLeft.appendChild(el("p", "f-section-sub", "Tipy jsou uzavřené."));
+  }
   qHead.appendChild(qHeadLeft);
 
   if (questions.length > 0) {
@@ -129,10 +103,10 @@ export function renderPickemsView(
     if (!locked && pickemSaveState && pickemSaveState !== "idle") {
       const saveLabel =
         pickemSaveState === "saving"
-          ? "Saving…"
+          ? "Ukládám…"
           : pickemSaveState === "saved"
-            ? "Saved ✓"
-            : "Save failed";
+            ? "Uloženo ✓"
+            : "Chyba uložení";
       const savePill = el(
         "span",
         `f-pickem-save-pill mono is-${pickemSaveState}`,
@@ -141,7 +115,7 @@ export function renderPickemsView(
       savePill.dataset.pickemSavePill = "1";
       qHeadRight.appendChild(savePill);
     }
-    const prog = el("div", "f-pickem-progress mono", `${answeredCount} / ${questions.length} picked`);
+    const prog = el("div", "f-pickem-progress mono", `Natipováno ${answeredCount} / ${questions.length}`);
     if (answeredCount === questions.length) prog.classList.add("is-complete");
     qHeadRight.appendChild(prog);
     qHead.appendChild(qHeadRight);
@@ -154,11 +128,11 @@ export function renderPickemsView(
       el(
         "span",
         "",
-        "Your Pick'ems are saved and count for the +1 Free Transfer prize. Don't forget to draft your 5-debater squad before lock!"
+        "Ještě nemáš uložený tým pro tento turnaj."
       )
     );
     if (onGoToSquad) {
-      const goBtn = el("button", "f-mini-btn f-mini-accent", "Draft Squad →");
+      const goBtn = el("button", "f-mini-btn f-mini-accent", "Poskládat tým →");
       goBtn.type = "button";
       goBtn.addEventListener("click", () => {
         sfx.pick();
@@ -171,7 +145,7 @@ export function renderPickemsView(
 
   if (questions.length === 0) {
     qPanel.appendChild(
-      el("div", "f-empty", "No Pick'em questions have been posted for this tournament yet. Check back before lock!")
+      el("div", "f-empty", "Pro tento turnaj zatím nejsou vypsané otázky.")
     );
   } else {
     const qList = el("div", "f-pickem-list");
@@ -190,7 +164,7 @@ export function renderPickemsView(
           el(
             "span",
             `f-tag-pill mono ${isHit ? "tone-lime" : "tone-neutral"}`,
-            isHit ? "Correct" : picked ? "Missed" : "No pick"
+            isHit ? "Správně" : picked ? "Vedle" : "Bez tipu"
           )
         );
       }
@@ -259,17 +233,17 @@ export function renderPickemsView(
           : "";
       const tbCard = el("article", `f-pickem-qcard${tbVal ? " has-pick" : ""}`);
       const tbTop = el("div", "f-pickem-qtop");
-      tbTop.appendChild(el("span", "f-pickem-num mono", "TB"));
+      tbTop.appendChild(el("span", "f-pickem-num mono", "ROZ"));
       tbTop.appendChild(el("div", "f-pickem-prompt", tb.prompt));
       if (tb.graded && tb.actual_value !== undefined && tb.actual_value !== null) {
-        tbTop.appendChild(el("span", "f-tag-pill tone-lime mono", `Actual: ${tb.actual_value}`));
+        tbTop.appendChild(el("span", "f-tag-pill tone-lime mono", `Skutečnost: ${tb.actual_value}`));
       }
       tbCard.appendChild(tbTop);
 
       const tbInput = el("input", "f-input mono");
       tbInput.type = "number";
       tbInput.step = "any";
-      tbInput.placeholder = "Your number…";
+      tbInput.placeholder = "Tvoje číslo…";
       tbInput.value = tbVal;
       tbInput.disabled = locked;
       tbInput.addEventListener("input", () => {
@@ -300,14 +274,13 @@ export function renderPickemsView(
   const lbPanel = el("section", "f-panel");
   const lbHead = el("div", "f-section-head");
   const lbLeft = el("div");
-  lbLeft.appendChild(el("h3", "f-section-title", "Pick'em Leaderboard"));
-  lbLeft.appendChild(el("p", "f-section-sub", "Accuracy & Free Transfers won this split."));
+  lbLeft.appendChild(el("h3", "f-section-title", "Žebříček Tipovačky"));
   lbHead.appendChild(lbLeft);
   lbPanel.appendChild(lbHead);
 
   if (!pickemLeaderboard || pickemLeaderboard.length === 0) {
     lbPanel.appendChild(
-      el("div", "f-empty", "League Pick'em rankings appear once the first tournament is graded.")
+      el("div", "f-empty", "Žebříček se zobrazí po prvním vyhodnoceném turnaji.")
     );
   } else {
     const rows = el("div", "f-pk-board-list");
@@ -323,8 +296,8 @@ export function renderPickemsView(
       const info = el("div", "f-pk-info");
       const nameRow = el("div", "f-pk-name-row");
       nameRow.appendChild(el("span", "f-pk-name", row.display_name));
-      if (isMe) nameRow.appendChild(el("span", "f-tag-pill tone-blue mono", "You"));
-      if (wonNow) nameRow.appendChild(el("span", "f-tag-pill tone-lime mono", "Won +1 FT"));
+      if (isMe) nameRow.appendChild(el("span", "f-tag-pill tone-blue mono", "Ty"));
+      if (wonNow) nameRow.appendChild(el("span", "f-tag-pill tone-lime mono", "Výhra +1 PZ"));
       info.appendChild(nameRow);
 
       const accTrack = el("div", "f-pk-acc-row");
@@ -340,9 +313,9 @@ export function renderPickemsView(
 
       const ftWon = Number(row.transfers_won ?? row.tokens_won ?? 0);
       const right = el("div", "f-pk-tokens mono");
-      right.title = `${ftWon} Free Transfer${ftWon === 1 ? "" : "s"} won via Pick'ems`;
+      right.title = `Přestupy zdarma vyhrané v Tipovačce: ${ftWon}`;
       right.appendChild(svgIcon("swap", 13));
-      right.appendChild(el("span", "", `+${ftWon} FT`));
+      right.appendChild(el("span", "", `+${ftWon} PZ`));
       item.appendChild(right);
 
       rows.appendChild(item);

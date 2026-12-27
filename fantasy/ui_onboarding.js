@@ -3,17 +3,19 @@
  * Strict safe DOM APIs only (createElement / textContent).
  */
 
-import { normalizeSearch } from "./pricing.js?v=10";
+import { normalizeSearch } from "./pricing.js?v=12";
 import {
   buildInviteLink,
   clear,
   copyTextWithFallback,
+  detectInAppBrowser,
   el,
+  plural,
   renderShieldToken,
   svgEl,
   svgIcon,
-} from "./ui_dom.js?v=10";
-import { attachShieldHoverTilt, sfx } from "./ui_motion.js?v=12";
+} from "./ui_dom.js?v=12";
+import { attachShieldHoverTilt, sfx } from "./ui_motion.js?v=13";
 
 function buildGoogleGIcon() {
   const svg = svgEl("svg", {
@@ -51,15 +53,15 @@ function buildGoogleGIcon() {
 }
 
 const AUTH_TEASER_DEBATERS = [
-  { id: "_t1", display_name: "Star", overall_rating: 97, wsdc_count: 2, ib_tier: "ruby" },
-  { id: "_t2", display_name: "Captain", overall_rating: 89, wsdc_count: 0, eurosdc_count: 1, ib_tier: "gold" },
-  { id: "_t3", display_name: "Sleeper", overall_rating: 79, wsdc_count: 0, ib_tier: "silver" },
+  { id: "_t1", display_name: "Hvězda", overall_rating: 97, wsdc_count: 2, ib_tier: "ruby" },
+  { id: "_t2", display_name: "Kapitán", overall_rating: 89, wsdc_count: 0, eurosdc_count: 1, ib_tier: "gold" },
+  { id: "_t3", display_name: "Talent", overall_rating: 79, wsdc_count: 0, ib_tier: "silver" },
 ];
 
 /**
  * Renders the matte dark Google Sign-In landing gate with a live 3-shield formation teaser.
  */
-export function renderAuthGate(mountEl, { onSignIn }) {
+export function renderAuthGate(mountEl, { onSignIn, forceInApp = null } = {}) {
   clear(mountEl);
   const card = el("div", "f-auth-card");
 
@@ -71,7 +73,7 @@ export function renderAuthGate(mountEl, { onSignIn }) {
   card.appendChild(rule);
 
   const body = el("div", "f-auth-body");
-  body.appendChild(el("div", "f-eyebrow mono", "BUZERNAT FANTASY · SEASON 2026/27"));
+  body.appendChild(el("div", "f-eyebrow mono", "BUZERNAT FANTASY · SEZÓNA 2026/27"));
 
   // Live 3-shield metallic formation teaser (hover tilt enabled!)
   const teaser = el("div", "f-auth-teaser");
@@ -87,55 +89,79 @@ export function renderAuthGate(mountEl, { onSignIn }) {
     attachShieldHoverTilt(tok);
     slot.appendChild(tok);
     slot.appendChild(
-      el("span", `f-auth-teaser-tag mono${isCap ? " is-cap" : ""}`, isCap ? "2× CAPTAIN" : idx === 0 ? "WSDC ICON" : "VALUE PICK")
+      el("span", `f-auth-teaser-tag mono${isCap ? " is-cap" : ""}`, isCap ? "2× KAPITÁN" : idx === 0 ? "WSDC HVĚZDA" : "DOBRÝ POMĚR")
     );
     teaser.appendChild(slot);
   });
   body.appendChild(teaser);
 
-  body.appendChild(el("h1", "f-auth-title", "Friends-League Fantasy Debate"));
+  body.appendChild(el("h1", "f-auth-title", "DEBATNÍ FANTASY"));
   body.appendChild(
     el(
       "p",
       "f-auth-sub",
-      "Draft 5 active Czech debaters under 100M, play weekend Pick'ems, and outscore your friends."
+      "Poskládej tým 5 debatérů do 100M, tipuj turnaje a poraz kamarády."
     )
   );
 
-  const disc = el("div", "f-auth-disclaimer");
-  disc.setAttribute("role", "note");
-  disc.setAttribute("aria-label", "Unofficial project disclaimer");
-  disc.appendChild(
-    el("div", "f-auth-disclaimer-kicker mono", "UNOFFICIAL COMMUNITY PROJECT · NOT AFFILIATED WITH ADK")
-  );
-  disc.appendChild(
-    el(
-      "p",
-      "f-auth-disclaimer-body",
-      "Buzernat is an independent community project and is NOT affiliated with, endorsed by, or operated by Asociace debatních klubů, z. s. (ADK)."
-    )
-  );
-  body.appendChild(disc);
+  const detected = forceInApp || detectInAppBrowser();
+  if (detected && detected.inApp) {
+    const panel = el("div", "f-inapp-warning");
+    panel.setAttribute("role", "alert");
+    panel.appendChild(el("div", "f-inapp-kicker mono", "OTEVŘI V PROHLÍŽEČI"));
+    panel.appendChild(
+      el(
+        "p",
+        "f-inapp-body",
+        detected.name && detected.name !== "aplikaci"
+          ? `V aplikaci ${detected.name} nejde přihlásit přes Google. Otevři stránku v Chrome nebo Safari.`
+          : "V téhle aplikaci nejde přihlásit přes Google. Otevři stránku v Chrome nebo Safari."
+      )
+    );
+    const actions = el("div", "f-inapp-actions");
+    const copyBtn = el("button", "f-btn f-btn-primary f-btn-sm");
+    copyBtn.type = "button";
+    copyBtn.appendChild(svgIcon("copy", 14));
+    const copyTxt = el("span", "", "Zkopírovat odkaz");
+    copyBtn.appendChild(copyTxt);
+    copyBtn.addEventListener("click", async () => {
+      if (await copyTextWithFallback(window.location.href)) {
+        sfx.pick();
+        copyTxt.textContent = "Odkaz zkopírován!";
+        window.setTimeout(() => {
+          copyTxt.textContent = "Zkopírovat odkaz";
+        }, 1600);
+      }
+    });
+    actions.appendChild(copyBtn);
 
-  const btn = el("button", "f-btn f-btn-primary f-btn-lg f-auth-cta");
-  btn.type = "button";
-  btn.id = "btn-google-signin";
-  const gWrap = el("span", "f-google-g-badge");
-  gWrap.appendChild(buildGoogleGIcon());
-  btn.appendChild(gWrap);
-  btn.appendChild(el("span", "", "Continue with Google"));
-  btn.addEventListener("click", () => {
-    if (onSignIn) onSignIn();
-  });
-  body.appendChild(btn);
+    if (detected.platform === "android") {
+      const intentUrl = `intent://${window.location.host}${window.location.pathname}${window.location.search}#Intent;scheme=https;package=com.android.chrome;end`;
+      const chromeLink = el("a", "f-btn f-btn-secondary f-btn-sm", "Otevřít v Chrome");
+      chromeLink.href = intentUrl;
+      actions.appendChild(chromeLink);
+    }
+    panel.appendChild(actions);
 
-  body.appendChild(
-    el(
-      "p",
-      "f-auth-privacy mono",
-      "Google Sign-In is for login only — your email is never stored."
-    )
-  );
+    if (detected.platform === "ios") {
+      panel.appendChild(
+        el("p", "f-inapp-hint mono", "Klepni na ⋯ / sdílet → Otevřít v Safari")
+      );
+    }
+    body.appendChild(panel);
+  } else {
+    const btn = el("button", "f-btn f-btn-primary f-btn-lg f-auth-cta");
+    btn.type = "button";
+    btn.id = "btn-google-signin";
+    const gWrap = el("span", "f-google-g-badge");
+    gWrap.appendChild(buildGoogleGIcon());
+    btn.appendChild(gWrap);
+    btn.appendChild(el("span", "", "Pokračovat přes Google"));
+    btn.addEventListener("click", () => {
+      if (onSignIn) onSignIn();
+    });
+    body.appendChild(btn);
+  }
 
   card.appendChild(body);
   mountEl.appendChild(card);
@@ -151,7 +177,7 @@ function buildDebaterAutocomplete({ debaters = [], initialId = null, onSelect })
 
   const input = el("input", "f-input");
   input.type = "search";
-  input.placeholder = "Search your name (optional)…";
+  input.placeholder = "Najdi své jméno (nepovinné)…";
   input.autocomplete = "off";
   input.value = current ? current.display_name : "";
   wrap.appendChild(input);
@@ -236,8 +262,8 @@ export function renderOnboardingFlow(
   // Progress bar header
   const head = el("div", "f-onb-head");
   const stepper = el("div", "f-onb-stepper mono");
-  const s1 = el("span", `f-onb-pill${step === 1 ? " is-active" : step > 1 ? " is-done" : ""}`, "1 · Manager Profile");
-  const s2 = el("span", `f-onb-pill${step === 2 ? " is-active" : ""}`, "2 · Friend League");
+  const s1 = el("span", `f-onb-pill${step === 1 ? " is-active" : step > 1 ? " is-done" : ""}`, "1 · Profil trenéra");
+  const s2 = el("span", `f-onb-pill${step === 2 ? " is-active" : ""}`, "2 · Kamarádská liga");
   stepper.appendChild(s1);
   stepper.appendChild(el("span", "f-onb-sep", "→"));
   stepper.appendChild(s2);
@@ -251,29 +277,29 @@ export function renderOnboardingFlow(
   }
 
   if (step === 1) {
-    body.appendChild(el("h2", "f-onb-title", "Welcome to Buzernat Fantasy"));
+    body.appendChild(el("h2", "f-onb-title", "Vítej v Buzernat Fantasy"));
     body.appendChild(
       el(
         "p",
         "f-onb-desc",
-        "Choose the public manager name your friends will see on league standings and Pick'em leaderboards."
+        "Zvol si veřejné jméno trenéra, které uvidí kamarádi v tabulce ligy a v Tipovačce."
       )
     );
 
     const form = el("form", "f-onb-form");
     const nameField = el("label", "f-field");
-    nameField.appendChild(el("span", "", "Public Manager Name"));
+    nameField.appendChild(el("span", "", "Veřejné jméno trenéra"));
     const nameInput = el("input", "f-input f-input-lg");
     nameInput.type = "text";
     nameInput.maxLength = 60;
     nameInput.required = true;
-    nameInput.placeholder = "e.g. Honza Novak";
+    nameInput.placeholder = "např. Honza Novák";
     nameInput.value = (profile && profile.display_name) || "";
     nameField.appendChild(nameInput);
     form.appendChild(nameField);
 
     const debField = el("div", "f-field");
-    debField.appendChild(el("span", "", "Your Debater Profile (Optional)"));
+    debField.appendChild(el("span", "", "Tvůj debatérský profil (nepovinné)"));
     let chosenDebaterId = (profile && profile.linked_debater_id) || null;
     const ac = buildDebaterAutocomplete({
       debaters,
@@ -283,11 +309,11 @@ export function renderOnboardingFlow(
       },
     });
     debField.appendChild(ac.node);
-    debField.appendChild(el("span", "f-field-hint", "Only used to link your manager profile — never required."));
+    debField.appendChild(el("span", "f-field-hint", "Slouží jen k propojení profilu — není povinné."));
     form.appendChild(debField);
 
     const actions = el("div", "f-onb-actions");
-    const nextBtn = el("button", "f-btn f-btn-primary f-btn-lg", busy ? "Saving…" : "Continue to Friend League →");
+    const nextBtn = el("button", "f-btn f-btn-primary f-btn-lg", busy ? "Ukládám…" : "Pokračovat do kamarádské ligy →");
     nextBtn.type = "submit";
     nextBtn.disabled = busy;
     actions.appendChild(nextBtn);
@@ -305,14 +331,13 @@ export function renderOnboardingFlow(
 
     body.appendChild(form);
   } else if (createdLeague) {
-    // Success celebration card right after creating a league!
-    body.appendChild(el("div", "f-eyebrow mono", "LEAGUE CREATED"));
+    body.appendChild(el("div", "f-eyebrow mono", "LIGA VYTVOŘENA"));
     body.appendChild(el("h2", "f-onb-title", createdLeague.name));
     body.appendChild(
       el(
         "p",
         "f-onb-desc",
-        "Share this 6-character invite code with your friends so they can join your league before Friday lock."
+        "Pošli tento 6znakový kód kamarádům, aby se mohli přidat do tvé ligy před uzávěrkou."
       )
     );
 
@@ -321,15 +346,15 @@ export function renderOnboardingFlow(
     const copyBtn = el("button", "f-btn f-btn-secondary");
     copyBtn.type = "button";
     copyBtn.appendChild(svgIcon("copy", 14));
-    const copyLbl = el("span", "", "Copy Invite Link");
+    const copyLbl = el("span", "", "Zkopírovat pozvánku");
     copyBtn.appendChild(copyLbl);
     copyBtn.addEventListener("click", async () => {
       const ok = await copyTextWithFallback(buildInviteLink(createdLeague.invite_code));
       if (ok) {
         sfx.pick();
-        copyLbl.textContent = "Link Copied!";
+        copyLbl.textContent = "Odkaz zkopírován!";
         window.setTimeout(() => {
-          copyLbl.textContent = "Copy Invite Link";
+          copyLbl.textContent = "Zkopírovat pozvánku";
         }, 1600);
       }
     });
@@ -337,7 +362,7 @@ export function renderOnboardingFlow(
     body.appendChild(codeBox);
 
     const actions = el("div", "f-onb-actions");
-    const startBtn = el("button", "f-btn f-btn-primary f-btn-lg", "Start Drafting My 5-Debater Squad →");
+    const startBtn = el("button", "f-btn f-btn-primary f-btn-lg", "Poskládat můj tým (5 debatérů) →");
     startBtn.type = "button";
     startBtn.addEventListener("click", () => {
       sfx.save();
@@ -346,24 +371,22 @@ export function renderOnboardingFlow(
     actions.appendChild(startBtn);
     body.appendChild(actions);
   } else {
-    // Step 2: Create OR Join a Friend League
-    body.appendChild(el("h2", "f-onb-title", "Join or Create a Friend League"));
+    body.appendChild(el("h2", "f-onb-title", "Připoj se nebo založ kamarádskou ligu"));
     body.appendChild(
       el(
         "p",
         "f-onb-desc",
-        "Compete on cumulative split standings and win extra Free Transfers through Pick'ems inside a private friend league."
+        "Porovnej body za celou půlsezónu a vyhraj extra Přestupy zdarma díky Tipovačce v soukromé lize s kamarády."
       )
     );
 
     const grid = el("div", "f-onb-split");
 
-    // Card A: Join via 6-char code (pre-filled when opened from ?join=CODE invite link)
     const joinCard = el("form", `f-onb-choice${pendingInviteCode ? " is-invited" : ""}`);
     joinCard.appendChild(
-      el("div", "f-eyebrow mono", pendingInviteCode ? "INVITE LINK DETECTED" : "HAVE AN INVITE CODE?")
+      el("div", "f-eyebrow mono", pendingInviteCode ? "NAČTEN ODKAZ S POZVÁNKOU" : "MÁŠ KÓD POZVÁNKY?")
     );
-    joinCard.appendChild(el("h3", "f-onb-choice-title", "Join a Friend League"));
+    joinCard.appendChild(el("h3", "f-onb-choice-title", "Připojit se do kamarádské ligy"));
     const codeInput = el("input", "f-input f-input-code mono");
     codeInput.type = "text";
     codeInput.maxLength = 6;
@@ -377,7 +400,7 @@ export function renderOnboardingFlow(
     const joinBtn = el(
       "button",
       "f-btn f-btn-primary",
-      busy ? "Joining…" : pendingInviteCode ? `Join League ${pendingInviteCode}` : "Join League"
+      busy ? "Připojuji…" : pendingInviteCode ? `Připojit se k ${pendingInviteCode}` : "Připojit se"
     );
     joinBtn.type = "submit";
     joinBtn.disabled = busy;
@@ -388,17 +411,16 @@ export function renderOnboardingFlow(
     });
     grid.appendChild(joinCard);
 
-    // Card B: Create new league
     const createCard = el("form", "f-onb-choice");
-    createCard.appendChild(el("div", "f-eyebrow mono", "START YOUR OWN"));
-    createCard.appendChild(el("h3", "f-onb-choice-title", "Create a Friend League"));
+    createCard.appendChild(el("div", "f-eyebrow mono", "ZALOŽ SI VLASTNÍ"));
+    createCard.appendChild(el("h3", "f-onb-choice-title", "Vytvořit kamarádskou ligu"));
     const lgNameInput = el("input", "f-input");
     lgNameInput.type = "text";
     lgNameInput.maxLength = 60;
     lgNameInput.required = true;
-    lgNameInput.placeholder = "e.g. Brno Debate Club";
+    lgNameInput.placeholder = "např. Debatní klub Brno";
     createCard.appendChild(lgNameInput);
-    const createBtn = el("button", "f-btn f-btn-secondary", busy ? "Creating…" : "Create League");
+    const createBtn = el("button", "f-btn f-btn-secondary", busy ? "Vytvářím…" : "Vytvořit ligu");
     createBtn.type = "submit";
     createBtn.disabled = busy;
     createCard.appendChild(createBtn);
@@ -411,14 +433,14 @@ export function renderOnboardingFlow(
     body.appendChild(grid);
 
     const foot = el("div", "f-onb-footer");
-    const backBtn = el("button", "f-link-btn", "← Edit Display Name");
+    const backBtn = el("button", "f-link-btn", "← Upravit jméno");
     backBtn.type = "button";
     backBtn.addEventListener("click", () => {
       if (onStepChange) onStepChange(1);
     });
     foot.appendChild(backBtn);
 
-    const skipBtn = el("button", "f-link-btn f-link-muted", "Skip for now & draft solo →");
+    const skipBtn = el("button", "f-link-btn f-link-muted", "Přeskočit a hrát sólo →");
     skipBtn.type = "button";
     skipBtn.addEventListener("click", () => {
       if (onSkip) onSkip();
@@ -445,8 +467,7 @@ export function renderLeagueProfileModal(
     canSignOut = true,
     onClose,
     onSaveProfile,
-    onCreateLeague,
-    onJoinLeague,
+    onGoToLeagueTab,
     onLeaveLeague,
     onRedoTutorial,
     onSignOut,
@@ -466,13 +487,13 @@ export function renderLeagueProfileModal(
 
   const header = el("div", "f-modal-head");
   const titleWrap = el("div");
-  titleWrap.appendChild(el("div", "f-eyebrow mono", "MANAGER & FRIEND LEAGUE"));
-  titleWrap.appendChild(el("h2", "f-modal-title", (profile && profile.display_name) || "Manager Settings"));
+  titleWrap.appendChild(el("div", "f-eyebrow mono", "TRENÉR A KAMARÁDSKÁ LIGA"));
+  titleWrap.appendChild(el("h2", "f-modal-title", (profile && profile.display_name) || "Nastavení trenéra"));
   header.appendChild(titleWrap);
 
   const closeBtn = el("button", "f-icon-btn");
   closeBtn.type = "button";
-  closeBtn.setAttribute("aria-label", "Close");
+  closeBtn.setAttribute("aria-label", "Zavřít");
   closeBtn.appendChild(svgIcon("close", 16));
   closeBtn.addEventListener("click", () => onClose && onClose());
   header.appendChild(closeBtn);
@@ -480,9 +501,8 @@ export function renderLeagueProfileModal(
 
   const sections = el("div", "f-modal-sections");
 
-  // 1. Single Friend League Enrollment (1 league per profile)
   const lgSec = el("section", "f-modal-section");
-  lgSec.appendChild(el("h3", "f-section-kicker mono", "YOUR FRIEND LEAGUE (1 PER PROFILE)"));
+  lgSec.appendChild(el("h3", "f-section-kicker mono", "KAMARÁDSKÁ LIGA"));
 
   if (league) {
     const row = el("div", "f-league-manage-row is-active");
@@ -490,7 +510,11 @@ export function renderLeagueProfileModal(
     left.appendChild(el("div", "f-league-manage-name", league.name));
     const count = Array.isArray(league.member_uids) ? league.member_uids.length : league.member_count || 1;
     left.appendChild(
-      el("div", "f-league-manage-sub mono", `${count} manager${count === 1 ? "" : "s"} · Invite code ${league.invite_code}`)
+      el(
+        "div",
+        "f-league-manage-sub mono",
+        `${count} ${plural(count, "trenér", "trenéři", "trenérů")} · Kód pozvánky ${league.invite_code}`
+      )
     );
     row.appendChild(left);
 
@@ -498,21 +522,21 @@ export function renderLeagueProfileModal(
     const copyBtn = el("button", "f-mini-btn f-mini-accent");
     copyBtn.type = "button";
     copyBtn.appendChild(svgIcon("copy", 12));
-    const cLbl = el("span", "", "Copy Invite Link");
+    const cLbl = el("span", "", "Zkopírovat pozvánku");
     copyBtn.appendChild(cLbl);
     copyBtn.addEventListener("click", async () => {
       if (await copyTextWithFallback(buildInviteLink(league.invite_code))) {
         sfx.pick();
-        cLbl.textContent = "Link Copied!";
+        cLbl.textContent = "Zkopírováno!";
         window.setTimeout(() => {
-          cLbl.textContent = "Copy Invite Link";
+          cLbl.textContent = "Zkopírovat pozvánku";
         }, 1400);
       }
     });
     right.appendChild(copyBtn);
 
     if (onLeaveLeague) {
-      const leaveBtn = el("button", "f-mini-btn", "Leave League");
+      const leaveBtn = el("button", "f-mini-btn", "Opustit ligu");
       leaveBtn.type = "button";
       leaveBtn.addEventListener("click", () => onLeaveLeague(league.invite_code));
       right.appendChild(leaveBtn);
@@ -520,67 +544,31 @@ export function renderLeagueProfileModal(
     row.appendChild(right);
     lgSec.appendChild(row);
     lgSec.appendChild(
-      el("p", "f-field-hint", "Each manager can be enrolled in one friend league at a time. Leave this league to join another.")
+      el("p", "f-field-hint", "Pro vstup do jiné ligy tuto nejdřív opusť.")
     );
   } else {
-    lgSec.appendChild(el("p", "f-empty", "Not enrolled in a friend league yet. Join with an invite code or create one below."));
-
-    const dual = el("div", "f-modal-dual");
-
-    const joinForm = el("form", "f-compact-form");
-    joinForm.appendChild(el("span", "f-compact-lbl mono", "Join with 6-char code"));
-    const joinRow = el("div", "f-compact-row");
-    const jInput = el("input", "f-input mono");
-    jInput.type = "text";
-    jInput.maxLength = 6;
-    jInput.placeholder = "ABC123";
-    jInput.required = true;
-    jInput.addEventListener("input", () => {
-      jInput.value = jInput.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
-    });
-    joinRow.appendChild(jInput);
-    const jBtn = el("button", "f-btn f-btn-primary", "Join");
-    jBtn.type = "submit";
-    joinRow.appendChild(jBtn);
-    joinForm.appendChild(joinRow);
-    joinForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (onJoinLeague) await onJoinLeague(jInput.value);
-      jInput.value = "";
-    });
-    dual.appendChild(joinForm);
-
-    const createForm = el("form", "f-compact-form");
-    createForm.appendChild(el("span", "f-compact-lbl mono", "Create new friend league"));
-    const createRow = el("div", "f-compact-row");
-    const cInput = el("input", "f-input");
-    cInput.type = "text";
-    cInput.maxLength = 60;
-    cInput.placeholder = "League name…";
-    cInput.required = true;
-    createRow.appendChild(cInput);
-    const cBtn = el("button", "f-btn f-btn-secondary", "Create");
-    cBtn.type = "submit";
-    createRow.appendChild(cBtn);
-    createForm.appendChild(createRow);
-    createForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (onCreateLeague) await onCreateLeague(cInput.value);
-      cInput.value = "";
-    });
-    dual.appendChild(createForm);
-
-    lgSec.appendChild(dual);
+    const emptyRow = el("div", "f-league-manage-row");
+    const msg = el("p", "f-empty f-league-modal-empty", "Připoj se nebo založ ligu v záložce Liga.");
+    emptyRow.appendChild(msg);
+    if (onGoToLeagueTab) {
+      const goBtn = el("button", "f-btn f-btn-primary", "Otevřít záložku Liga →");
+      goBtn.type = "button";
+      goBtn.addEventListener("click", () => {
+        sfx.pick();
+        onGoToLeagueTab();
+      });
+      emptyRow.appendChild(goBtn);
+    }
+    lgSec.appendChild(emptyRow);
   }
   sections.appendChild(lgSec);
 
-  // 2. Public Manager Profile
   const profSec = el("section", "f-modal-section");
-  profSec.appendChild(el("h3", "f-section-kicker mono", "PUBLIC MANAGER PROFILE"));
+  profSec.appendChild(el("h3", "f-section-kicker mono", "VEŘEJNÝ PROFIL TRENÉRA"));
   const profForm = el("form", "f-profile-form");
 
   const pName = el("label", "f-field");
-  pName.appendChild(el("span", "", "Display Name"));
+  pName.appendChild(el("span", "", "Zobrazované jméno"));
   const pNameInput = el("input", "f-input");
   pNameInput.type = "text";
   pNameInput.maxLength = 60;
@@ -590,7 +578,7 @@ export function renderLeagueProfileModal(
   profForm.appendChild(pName);
 
   const pDeb = el("div", "f-field");
-  pDeb.appendChild(el("span", "", "Linked Debater Card (Optional)"));
+  pDeb.appendChild(el("span", "", "Propojená karta debatéra (nepovinné)"));
   let linkedId = (profile && profile.linked_debater_id) || null;
   const ac = buildDebaterAutocomplete({
     debaters,
@@ -605,7 +593,7 @@ export function renderLeagueProfileModal(
   const profActions = el("div", "f-modal-foot");
   const footLeft = el("div", "f-modal-foot-left");
   if (canSignOut) {
-    const signoutBtn = el("button", "f-btn f-btn-danger-ghost", "Sign out");
+    const signoutBtn = el("button", "f-btn f-btn-danger-ghost", "Odhlásit se");
     signoutBtn.type = "button";
     signoutBtn.addEventListener("click", () => {
       if (onSignOut) onSignOut();
@@ -613,7 +601,7 @@ export function renderLeagueProfileModal(
     footLeft.appendChild(signoutBtn);
   }
   if (onRedoTutorial) {
-    const redoBtn = el("button", "f-btn f-btn-secondary", "Redo Tutorial");
+    const redoBtn = el("button", "f-btn f-btn-secondary", "Zopakovat tutoriál");
     redoBtn.type = "button";
     redoBtn.addEventListener("click", () => {
       sfx.pick();
@@ -622,7 +610,7 @@ export function renderLeagueProfileModal(
     footLeft.appendChild(redoBtn);
   }
   profActions.appendChild(footLeft);
-  const saveProfBtn = el("button", "f-btn f-btn-primary", "Save Profile");
+  const saveProfBtn = el("button", "f-btn f-btn-primary", "Uložit profil");
   saveProfBtn.type = "submit";
   profActions.appendChild(saveProfBtn);
   profForm.appendChild(profActions);

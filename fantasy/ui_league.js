@@ -15,22 +15,23 @@ import {
   friendlyEventLabel,
   friendlySplitLabel,
   humanizeSlug,
+  plural,
   renderShieldToken,
   speakerTierLabel,
   svgIcon,
-} from "./ui_dom.js?v=10";
+} from "./ui_dom.js?v=12";
 import {
   animateNumber,
   attachSheetSwipeDismiss,
   sfx,
   staggerReveal,
   triggerHeroCelebration,
-} from "./ui_motion.js?v=12";
+} from "./ui_motion.js?v=13";
 
 const TRYOUTS_LABELS = {
-  nt_selected: "National Team",
-  eurosdc_backups: "EuroSDC Backup",
-  attendees: "Tryouts Attendee",
+  nt_selected: "Reprezentace",
+  eurosdc_backups: "EuroSDC náhradník",
+  attendees: "Účast na tryouts",
 };
 
 function friendlyNameForId(debId, debatersById) {
@@ -128,6 +129,8 @@ export function renderLeagueView(
     onToggleCompareMode,      // (flag: boolean) => void
     onReplayReveal,           // () => void
     onOpenLeagueModal,        // () => void
+    onJoinLeague,             // async (code) => { ok, error? }
+    onCreateLeague,           // async (name) => { ok, error? }
     onShareScorecard,         // ({ receipt, eventLabel, mgrRow, rankDelta, isMvp }) => void
     onShareH2H,               // ({ myReceipt, rivalReceipt, myRow, rivalRow, eventLabel }) => void
   }
@@ -135,28 +138,149 @@ export function renderLeagueView(
   clear(mountEl);
 
   if (!leagueMeta && !compiledLeague) {
-    const emptyCard = el("section", "f-panel f-empty-cta-card");
-    emptyCard.appendChild(svgIcon("users", 24, "f-empty-ico"));
-    emptyCard.appendChild(el("h2", "f-section-title", "Join or Create a Friend League"));
-    emptyCard.appendChild(
+    const emptyWrap = el("section", "f-panel f-league-onboarding-panel");
+    const head = el("div", "f-league-onboarding-head");
+    head.appendChild(svgIcon("users", 24, "f-empty-ico"));
+    head.appendChild(el("h2", "f-section-title", "Kamarádská liga"));
+    head.appendChild(
       el(
         "p",
         "f-section-sub",
-        "Draft solo anytime, or create a private league with a 6-character invite code to track split standings, rivalries, and matchday scorecards with friends."
+        "Soutěž s kamarády v soukromé lize, nebo hraj sólo."
       )
     );
-    if (onOpenLeagueModal) {
-      const btn = el("button", "f-btn f-btn-primary", "Create or Join League");
+    emptyWrap.appendChild(head);
+
+    const dual = el("div", "f-league-dual-grid");
+
+    const joinCard = el("form", "f-league-choice-card");
+    joinCard.appendChild(el("h3", "f-league-choice-title", "Připojit se do ligy"));
+    joinCard.appendChild(
+      el("p", "f-league-choice-sub", "Zadej 6znakový kód pozvánky.")
+    );
+    const joinRow = el("div", "f-league-choice-row");
+    const jInput = el("input", "f-input mono f-league-code-input");
+    jInput.type = "text";
+    jInput.maxLength = 6;
+    jInput.placeholder = "ABC123";
+    jInput.autocomplete = "off";
+    jInput.autocapitalize = "characters";
+    jInput.spellcheck = false;
+    jInput.setAttribute("aria-label", "6znakový kód pozvánky");
+    const jBtn = el("button", "f-btn f-btn-primary", "Připojit");
+    jBtn.type = "submit";
+    jBtn.disabled = true;
+    const jErr = el("p", "f-inline-error hidden", "");
+    jErr.setAttribute("role", "alert");
+
+    const syncJoinValidity = () => {
+      const cleaned = jInput.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+      if (jInput.value !== cleaned) jInput.value = cleaned;
+      jBtn.disabled = !/^[A-Z0-9]{6}$/.test(cleaned);
+    };
+    jInput.addEventListener("input", () => {
+      jErr.classList.add("hidden");
+      syncJoinValidity();
+    });
+    joinRow.appendChild(jInput);
+    joinRow.appendChild(jBtn);
+    joinCard.appendChild(joinRow);
+    joinCard.appendChild(jErr);
+
+    joinCard.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      syncJoinValidity();
+      const code = jInput.value.trim().toUpperCase();
+      if (!/^[A-Z0-9]{6}$/.test(code) || !onJoinLeague) return;
+      jBtn.disabled = true;
+      jBtn.textContent = "Připojuji…";
+      jErr.classList.add("hidden");
+      try {
+        const res = await onJoinLeague(code);
+        if (res && res.ok === false && res.error) {
+          jErr.textContent = res.error;
+          jErr.classList.remove("hidden");
+        }
+      } catch (err) {
+        jErr.textContent = (err && err.message) || "Nepodařilo se připojit do ligy.";
+        jErr.classList.remove("hidden");
+      } finally {
+        jBtn.textContent = "Připojit";
+        syncJoinValidity();
+      }
+    });
+    dual.appendChild(joinCard);
+
+    const createCard = el("form", "f-league-choice-card");
+    createCard.appendChild(el("h3", "f-league-choice-title", "Vytvořit ligu"));
+    createCard.appendChild(
+      el("p", "f-league-choice-sub", "Vyber název a pošli pozvánku kamarádům.")
+    );
+    const createRow = el("div", "f-league-choice-row");
+    const cInput = el("input", "f-input");
+    cInput.type = "text";
+    cInput.maxLength = 60;
+    cInput.placeholder = "Název ligy…";
+    cInput.setAttribute("aria-label", "Název nové ligy");
+    const cBtn = el("button", "f-btn f-btn-secondary", "Vytvořit");
+    cBtn.type = "submit";
+    cBtn.disabled = true;
+    const cErr = el("p", "f-inline-error hidden", "");
+    cErr.setAttribute("role", "alert");
+
+    const syncCreateValidity = () => {
+      cBtn.disabled = cInput.value.trim().length === 0;
+    };
+    cInput.addEventListener("input", () => {
+      cErr.classList.add("hidden");
+      syncCreateValidity();
+    });
+    createRow.appendChild(cInput);
+    createRow.appendChild(cBtn);
+    createCard.appendChild(createRow);
+    createCard.appendChild(cErr);
+
+    createCard.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = cInput.value.trim();
+      if (!name || !onCreateLeague) return;
+      cBtn.disabled = true;
+      cBtn.textContent = "Vytvářím…";
+      cErr.classList.add("hidden");
+      try {
+        const res = await onCreateLeague(name);
+        if (res && res.ok === false && res.error) {
+          cErr.textContent = res.error;
+          cErr.classList.remove("hidden");
+        }
+      } catch (err) {
+        cErr.textContent = (err && err.message) || "Nepodařilo se vytvořit ligu.";
+        cErr.classList.remove("hidden");
+      } finally {
+        cBtn.textContent = "Vytvořit";
+        syncCreateValidity();
+      }
+    });
+    dual.appendChild(createCard);
+
+    emptyWrap.appendChild(dual);
+    if (!onJoinLeague && !onCreateLeague && onOpenLeagueModal) {
+      const btn = el("button", "f-btn f-btn-primary", "Vytvořit nebo připojit ligu");
       btn.type = "button";
       btn.addEventListener("click", () => onOpenLeagueModal());
-      emptyCard.appendChild(btn);
+      emptyWrap.appendChild(btn);
     }
-    mountEl.appendChild(emptyCard);
+    mountEl.appendChild(emptyWrap);
     return;
   }
 
-  const lgName = (leagueMeta && leagueMeta.name) || (compiledLeague && compiledLeague.name) || "Friend League";
+  const lgName = (leagueMeta && leagueMeta.name) || (compiledLeague && compiledLeague.name) || "Kamarádská liga";
   const inviteCode = (leagueMeta && leagueMeta.invite_code) || (compiledLeague && compiledLeague.invite_code) || "";
+  const memberCount =
+    leagueMeta && Array.isArray(leagueMeta.member_uids)
+      ? leagueMeta.member_uids.length
+      : (leagueMeta && leagueMeta.member_count) ||
+        (compiledLeague && Array.isArray(compiledLeague.standings) ? compiledLeague.standings.length : 1);
   const standings = (compiledLeague && Array.isArray(compiledLeague.standings) && compiledLeague.standings) || [];
   const receiptsByEvent = (compiledLeague && compiledLeague.receipts) || {};
   const availableEvIds =
@@ -176,11 +300,12 @@ export function renderLeagueView(
   const rankDeltas = resolveRankDeltas(standings, availableEvIds);
   const activeMvp = activeEvId ? resolveEventMvp(compiledLeague, activeEvId, standings) : null;
   const latestMvp = latestScoredEvId ? resolveEventMvp(compiledLeague, latestScoredEvId, standings) : null;
+  const hasAnyScoredPoints = standings.some((s) => Number(s.total_points || 0) !== 0);
 
   // =========================================================================
   // TOP RIVALRY & MATCHDAY SPOTLIGHT STRIP
   // =========================================================================
-  if (standings.length >= 2) {
+  if (standings.length >= 2 && hasAnyScoredPoints) {
     const myIdx = currentUid ? standings.findIndex((s) => s.uid === currentUid) : -1;
     const myRow = myIdx >= 0 ? standings[myIdx] : null;
     const rivalryStrip = el("div", "f-rivalry-strip");
@@ -191,7 +316,7 @@ export function renderLeagueView(
       const kicker = el("div", "f-rivalry-kicker mono");
       kicker.appendChild(svgIcon(myIdx === 0 ? "crown" : "flame", 13));
       kicker.appendChild(
-        el("span", "", myIdx === 0 ? "DEFENDING #1" : `CHASING #${myIdx}`)
+        el("span", "", myIdx === 0 ? "OBHAJUJEŠ #1" : `ÚTOČÍŠ NA #${myIdx}`)
       );
       chaseCard.appendChild(kicker);
 
@@ -203,8 +328,8 @@ export function renderLeagueView(
             "div",
             "f-rivalry-headline",
             lead > 0.005
-              ? `Leading ${runnerUp.display_name} by +${formatFantasyPoints(lead)} pts`
-              : `Tied for #1 with ${runnerUp.display_name}!`
+              ? `Vedeš před ${runnerUp.display_name} o +${formatFantasyPoints(lead)} b.`
+              : `Shoda na #1 s ${runnerUp.display_name}!`
           )
         );
       } else {
@@ -214,7 +339,7 @@ export function renderLeagueView(
           el(
             "div",
             "f-rivalry-headline",
-            `${formatFantasyPoints(gap)} pts behind ${rival.display_name}`
+            `Ztrácíš ${formatFantasyPoints(gap)} b. na ${rival.display_name}`
           )
         );
       }
@@ -222,17 +347,17 @@ export function renderLeagueView(
       const myDelta = rankDeltas[myRow.uid];
       const chaseSub = el("div", "f-rivalry-sub mono");
       if (typeof myDelta === "number" && myDelta > 0) {
-        chaseSub.appendChild(el("span", "f-delta-up", `▲ Up ${myDelta} spot${myDelta === 1 ? "" : "s"} last event`));
+        chaseSub.appendChild(el("span", "f-delta-up", `▲ Nahoru o ${myDelta} ${plural(myDelta, "místo", "místa", "míst")} v posledním kole`));
       } else if (typeof myDelta === "number" && myDelta < 0) {
-        chaseSub.appendChild(el("span", "f-delta-down", `▼ Down ${Math.abs(myDelta)} spot${Math.abs(myDelta) === 1 ? "" : "s"} last event`));
+        const absD = Math.abs(myDelta);
+        chaseSub.appendChild(el("span", "f-delta-down", `▼ Dolů o ${absD} ${plural(absD, "místo", "místa", "míst")} v posledním kole`));
       } else {
-        chaseSub.appendChild(el("span", "", `${formatFantasyPoints(myRow.total_points)} pts · ${myRow.free_transfers_remaining} FT banked`));
+        chaseSub.appendChild(el("span", "", `${formatFantasyPoints(myRow.total_points)} b. · ${myRow.free_transfers_remaining} PZ`));
       }
       chaseCard.appendChild(chaseSub);
       rivalryStrip.appendChild(chaseCard);
     }
 
-    // 2. Matchday MVP Spotlight (clickable to jump straight to MVP's scorecard!)
     const mvpObj = activeMvp || latestMvp;
     const mvpEvId = activeMvp ? activeEvId : latestScoredEvId;
     if (mvpObj) {
@@ -241,19 +366,19 @@ export function renderLeagueView(
       const mKicker = el("div", "f-rivalry-kicker mono");
       mKicker.appendChild(svgIcon("trophy", 13));
       mKicker.appendChild(
-        el("span", "", `MATCHDAY MVP · ${friendlyEventLabel(mvpEvId, events).toUpperCase()}`)
+        el("span", "", `MVP KOLA · ${friendlyEventLabel(mvpEvId, events).toUpperCase()}`)
       );
       mvpCard.appendChild(mKicker);
 
       mvpCard.appendChild(
-        el("div", "f-rivalry-headline", `${mvpObj.display_name} · ${formatFantasyPoints(mvpObj.points)} pts`)
+        el("div", "f-rivalry-headline", `${mvpObj.display_name} · ${formatFantasyPoints(mvpObj.points)} b.`)
       );
       if (mvpObj.top_debater_name) {
         mvpCard.appendChild(
           el(
             "div",
             "f-rivalry-sub mono",
-            `Carried by ${mvpObj.top_debater_name} (+${formatFantasyPoints(mvpObj.top_debater_points)}) · Tap to inspect`
+            `Tahal/a ${mvpObj.top_debater_name} (+${formatFantasyPoints(mvpObj.top_debater_points)}) · Klepni pro detail`
           )
         );
       }
@@ -281,21 +406,21 @@ export function renderLeagueView(
 
   const stHead = el("div", "f-league-header");
   const stHeadCopy = el("div");
-  stHeadCopy.appendChild(el("div", "f-eyebrow mono", `${friendlySplitLabel(splitId).toUpperCase()} STANDINGS`));
+  stHeadCopy.appendChild(el("div", "f-eyebrow mono", `POŘADÍ · ${friendlySplitLabel(splitId).toUpperCase()}`));
   stHeadCopy.appendChild(el("h2", "f-league-name", lgName));
   stHead.appendChild(stHeadCopy);
 
   if (inviteCode) {
     const codeBtn = el("button", "f-code-pill mono");
     codeBtn.type = "button";
-    codeBtn.title = "Copy shareable invite link";
+    codeBtn.title = "Zkopírovat odkaz s pozvánkou";
     codeBtn.appendChild(svgIcon("copy", 12));
     const codeText = el("span", "", inviteCode);
     codeBtn.appendChild(codeText);
     codeBtn.addEventListener("click", async () => {
       if (await copyTextWithFallback(buildInviteLink(inviteCode))) {
         sfx.pick();
-        codeText.textContent = "Copied!";
+        codeText.textContent = "Zkopírováno!";
         window.setTimeout(() => {
           codeText.textContent = inviteCode;
         }, 1400);
@@ -305,12 +430,64 @@ export function renderLeagueView(
   }
   leftCol.appendChild(stHead);
 
+  if (inviteCode && memberCount <= 1) {
+    const inviteUrl = buildInviteLink(inviteCode);
+    const inviteBox = el("div", "f-league-invite-box");
+    inviteBox.appendChild(
+      el("p", "f-league-invite-desc", "Pozvi kamarády odkazem:")
+    );
+    const linkRow = el("div", "f-league-invite-link-row");
+    const linkInput = el("input", "f-input mono f-league-invite-url");
+    linkInput.type = "text";
+    linkInput.readOnly = true;
+    linkInput.value = inviteUrl;
+    linkInput.setAttribute("aria-label", "Odkaz s pozvánkou do ligy");
+    linkInput.addEventListener("focus", () => linkInput.select());
+    linkRow.appendChild(linkInput);
+
+    const copyLinkBtn = el("button", "f-btn f-btn-primary f-league-copy-btn");
+    copyLinkBtn.type = "button";
+    copyLinkBtn.appendChild(svgIcon("copy", 14));
+    const copyLbl = el("span", "", "Zkopírovat pozvánku");
+    copyLinkBtn.appendChild(copyLbl);
+    copyLinkBtn.addEventListener("click", async () => {
+      if (await copyTextWithFallback(inviteUrl)) {
+        sfx.pick();
+        copyLbl.textContent = "Zkopírováno!";
+        window.setTimeout(() => {
+          copyLbl.textContent = "Zkopírovat pozvánku";
+        }, 1600);
+      }
+    });
+    linkRow.appendChild(copyLinkBtn);
+
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      const shareBtn = el("button", "f-btn f-btn-secondary", "Sdílet");
+      shareBtn.type = "button";
+      shareBtn.addEventListener("click", async () => {
+        try {
+          await navigator.share({
+            title: `Přidej se do ${lgName} v Buzernat Fantasy`,
+            text: `Přidej se do mojí ligy „${lgName}“ v Buzernat Fantasy (kód: ${inviteCode}):`,
+            url: inviteUrl,
+          });
+        } catch (_err) {
+          // User cancelled share sheet
+        }
+      });
+      linkRow.appendChild(shareBtn);
+    }
+
+    inviteBox.appendChild(linkRow);
+    leftCol.appendChild(inviteBox);
+  }
+
   if (standings.length === 0) {
     leftCol.appendChild(
       el(
         "div",
         "f-empty",
-        `No scored tournaments in ${friendlySplitLabel(splitId)} yet. Standings update automatically after each weekend locks and compiles.`
+        "Zatím není vyhodnocený žádný turnaj. Pořadí se doplní po prvním kole."
       )
     );
   } else {
@@ -347,20 +524,20 @@ export function renderLeagueView(
       const info = el("div", "f-st-info");
       const nameLine = el("div", "f-st-name-line");
       nameLine.appendChild(el("span", "f-st-name", row.display_name));
-      if (isMe) nameLine.appendChild(el("span", "f-tag-pill tone-blue mono", "You"));
+      if (isMe) nameLine.appendChild(el("span", "f-tag-pill tone-blue mono", "Ty"));
       if (isLatestMvp) nameLine.appendChild(el("span", "f-tag-pill tone-lime mono", "MVP"));
       info.appendChild(nameLine);
 
       const subLine = el("div", "f-st-sub mono");
       if (lastPts !== null) {
         const lastSign = lastPts > 0 ? "+" : "";
-        subLine.appendChild(el("span", lastPts > 0 ? "is-last-pos" : "", `${lastSign}${formatFantasyPoints(lastPts)} last`));
+        subLine.appendChild(el("span", lastPts > 0 ? "is-last-pos" : "", `${lastSign}${formatFantasyPoints(lastPts)} posl.`));
         subLine.appendChild(el("span", "f-dot-sep", "·"));
       }
-      subLine.appendChild(el("span", "", `${row.free_transfers_remaining} FT`));
+      subLine.appendChild(el("span", "", `${row.free_transfers_remaining} PZ`));
       if (isSheetMode) {
         subLine.appendChild(el("span", "f-dot-sep", "·"));
-        subLine.appendChild(el("span", "f-tap-cue", "Tap receipt"));
+        subLine.appendChild(el("span", "f-tap-cue", hasAnyScoredPoints ? "Detail kola" : "Sestava"));
       }
       info.appendChild(subLine);
 
@@ -373,7 +550,7 @@ export function renderLeagueView(
         const ftStrip = el("div", "f-st-tokens");
         const pill = el("span", "f-mini-tok-pill tone-lime mono");
         pill.appendChild(svgIcon("swap", 11));
-        pill.appendChild(el("span", "", `+${ftWins} Free Transfer${ftWins === 1 ? "" : "s"} Won`));
+        pill.appendChild(el("span", "", `+${ftWins} ${plural(ftWins, "Přestup zdarma", "Přestupy zdarma", "Přestupů zdarma")}`));
         ftStrip.appendChild(pill);
         info.appendChild(ftStrip);
       }
@@ -383,7 +560,7 @@ export function renderLeagueView(
 
       const rowRight = el("div", "f-st-right");
       rowRight.appendChild(el("div", "f-st-pts mono", formatFantasyPoints(row.total_points)));
-      rowRight.appendChild(el("div", "f-st-pts-lbl mono", "PTS"));
+      rowRight.appendChild(el("div", "f-st-pts-lbl mono", "B."));
       card.appendChild(rowRight);
 
       card.addEventListener("click", () => {
@@ -427,9 +604,17 @@ export function renderLeagueView(
     activeEvId && currentUid && receiptsByEvent[activeEvId]
       ? receiptsByEvent[activeEvId][currentUid]
       : null;
-  const isTargetMvp = Boolean(activeMvp && targetUid && activeMvp.uid === targetUid);
+  const isPreviewRoster = Boolean(rec && rec.is_preview_roster);
+  const isTargetMvp = Boolean(!isPreviewRoster && activeMvp && targetUid && activeMvp.uid === targetUid);
   const canCompare = Boolean(
-    currentUid && targetUid && targetUid !== currentUid && rec && rec.valid_entry && myRec && myRec.valid_entry
+    !isPreviewRoster &&
+      currentUid &&
+      targetUid &&
+      targetUid !== currentUid &&
+      rec &&
+      rec.valid_entry &&
+      myRec &&
+      myRec.valid_entry
   );
   const showH2H = Boolean(compareMode && canCompare);
 
@@ -440,11 +625,15 @@ export function renderLeagueView(
     el(
       "div",
       `f-eyebrow mono${isTargetMvp || showH2H ? " is-lime" : ""}`,
-      showH2H
-        ? "HEAD-TO-HEAD COMPARISON"
-        : isTargetMvp
-          ? "★ MATCHDAY MVP SCORECARD"
-          : "MATCHDAY SCORECARD"
+      isPreviewRoster
+        ? targetUid === currentUid
+          ? "TVOJE SESTAVA"
+          : "SESTAVA SOUPEŘE"
+        : showH2H
+          ? "SROVNÁNÍ HLAVA PROTI HLAVĚ"
+          : isTargetMvp
+            ? "★ VÝSLEDKY MVP KOLA"
+            : "VÝSLEDKY KOLA"
     )
   );
   const scNameLine = el("div", "f-sc-manager-line");
@@ -456,11 +645,11 @@ export function renderLeagueView(
         ? `${myRow.display_name} vs. ${mgrRow.display_name}`
         : mgrRow
           ? mgrRow.display_name
-          : "Select a Manager"
+          : "Vyber trenéra"
     )
   );
   if (!showH2H && rec && rec.banked_free_transfer_won) {
-    scNameLine.appendChild(el("span", "f-tag-pill tone-lime mono", "Won +1 FT"));
+    scNameLine.appendChild(el("span", "f-tag-pill tone-lime mono", "Výhra +1 PZ"));
   }
   scTitleGroup.appendChild(scNameLine);
   scHead.appendChild(scTitleGroup);
@@ -468,13 +657,13 @@ export function renderLeagueView(
   const scHeadRight = el("div", "f-sc-head-right");
   if (canCompare && onToggleCompareMode) {
     const cmpToggle = el("div", "f-h2h-toggle");
-    const b1 = el("button", `f-h2h-seg mono${!showH2H ? " is-active" : ""}`, "Card");
+    const b1 = el("button", `f-h2h-seg mono${!showH2H ? " is-active" : ""}`, "Karta");
     b1.type = "button";
     b1.addEventListener("click", () => {
       sfx.pick();
       onToggleCompareMode(false);
     });
-    const b2 = el("button", `f-h2h-seg mono${showH2H ? " is-active" : ""}`, "vs. You");
+    const b2 = el("button", `f-h2h-seg mono${showH2H ? " is-active" : ""}`, "vs. Ty");
     b2.type = "button";
     b2.addEventListener("click", () => {
       sfx.pick();
@@ -484,12 +673,12 @@ export function renderLeagueView(
     cmpToggle.appendChild(b2);
     scHeadRight.appendChild(cmpToggle);
   }
-  if (!showH2H && rec && rec.valid_entry && currentUid && targetUid === currentUid && onReplayReveal) {
+  if (!isPreviewRoster && !showH2H && rec && rec.valid_entry && currentUid && targetUid === currentUid && onReplayReveal) {
     const revBtn = el("button", "f-mini-btn");
     revBtn.type = "button";
-    revBtn.title = "Replay Matchday Reveal animation";
+    revBtn.title = "Přehrát znovu animaci kola";
     revBtn.appendChild(svgIcon("bolt", 12));
-    revBtn.appendChild(el("span", "", "Reveal"));
+    revBtn.appendChild(el("span", "", "Přehrát"));
     revBtn.addEventListener("click", () => {
       sfx.pick();
       onReplayReveal();
@@ -499,9 +688,9 @@ export function renderLeagueView(
   if (showH2H && onShareH2H) {
     const shareBtn = el("button", "f-mini-btn f-share-pill-btn");
     shareBtn.type = "button";
-    shareBtn.title = "Share Head-to-Head PNG card";
+    shareBtn.title = "Sdílet PNG kartu srovnání";
     shareBtn.appendChild(svgIcon("share", 12));
-    shareBtn.appendChild(el("span", "", "Share H2H"));
+    shareBtn.appendChild(el("span", "", "Sdílet H2H"));
     shareBtn.addEventListener("click", () => {
       sfx.pick();
       onShareH2H({
@@ -513,12 +702,12 @@ export function renderLeagueView(
       });
     });
     scHeadRight.appendChild(shareBtn);
-  } else if (rec && rec.valid_entry && onShareScorecard) {
+  } else if (!isPreviewRoster && rec && rec.valid_entry && onShareScorecard) {
     const shareBtn = el("button", "f-mini-btn f-share-pill-btn");
     shareBtn.type = "button";
-    shareBtn.title = "Share Matchday Scorecard PNG";
+    shareBtn.title = "Sdílet PNG kartu výsledků kola";
     shareBtn.appendChild(svgIcon("share", 12));
-    shareBtn.appendChild(el("span", "", "Share"));
+    shareBtn.appendChild(el("span", "", "Sdílet"));
     shareBtn.addEventListener("click", () => {
       sfx.pick();
       onShareScorecard({
@@ -566,7 +755,7 @@ export function renderLeagueView(
   if (isSheetMode && onCloseScorecard) {
     const closeBtn = el("button", "f-icon-btn");
     closeBtn.type = "button";
-    closeBtn.setAttribute("aria-label", "Close scorecard");
+    closeBtn.setAttribute("aria-label", "Zavřít výsledky");
     closeBtn.appendChild(svgIcon("close", 16));
     closeBtn.addEventListener("click", () => onCloseScorecard());
     scHeadRight.appendChild(closeBtn);
@@ -580,8 +769,8 @@ export function renderLeagueView(
         "div",
         "f-empty",
         targetUid
-          ? "No scorecard recorded for this manager on the selected tournament."
-          : "Tap any friend in the standings to inspect their itemized matchday scorecard."
+          ? "Pro tento turnaj není uložený výsledek."
+          : "Vyber trenéra v tabulce."
       )
     );
     splitWrap.appendChild(rightCol);
@@ -589,14 +778,13 @@ export function renderLeagueView(
     return;
   }
 
-  // Event Modifiers Strip (only show non-trivial metadata + on-demand math toggle)
   const metaStrip = el("div", "f-sc-badges");
   if (availableEvIds.length <= 1) {
     metaStrip.appendChild(el("span", "f-tag-pill tone-neutral mono", friendlyEventLabel(activeEvId, events)));
   }
   const evWeightNum = Number(rec.event_weight || 1);
   if (evWeightNum !== 1) {
-    metaStrip.appendChild(el("span", "f-tag-pill tone-blue mono", `Weight ${evWeightNum}×`));
+    metaStrip.appendChild(el("span", "f-tag-pill tone-blue mono", `Váha ${evWeightNum}×`));
   }
   const tMeta = rec.transfers;
   const tPen = Number(rec.transfer_penalty || (tMeta && tMeta.penalty_points) || 0);
@@ -607,8 +795,8 @@ export function renderLeagueView(
         "span",
         "f-tag-pill tone-orange mono",
         tCount > 0
-          ? `${tCount} swap${tCount === 1 ? "" : "s"} · −${formatFantasyPoints(tPen)} pts`
-          : `−${formatFantasyPoints(tPen)} transfer hit`
+          ? `${tCount} ${plural(tCount, "přestup", "přestupy", "přestupů")} · −${formatFantasyPoints(tPen)} b.`
+          : `−${formatFantasyPoints(tPen)} penalizace`
       )
     );
   } else if (tCount > 0) {
@@ -616,18 +804,18 @@ export function renderLeagueView(
       el(
         "span",
         "f-tag-pill tone-neutral mono",
-        `${tCount} free transfer${tCount === 1 ? "" : "s"}`
+        `${tCount} ${plural(tCount, "přestup zdarma", "přestupy zdarma", "přestupů zdarma")}`
       )
     );
   }
-  if (!showH2H && rec.valid_entry) {
-    const mathToggle = el("button", "f-mini-btn f-math-toggle-btn mono", "Show σ math");
+  if (!isPreviewRoster && !showH2H && rec.valid_entry) {
+    const mathToggle = el("button", "f-mini-btn f-math-toggle-btn mono", "Ukázat σ");
     mathToggle.type = "button";
     mathToggle.setAttribute("aria-pressed", "false");
     mathToggle.addEventListener("click", () => {
       const on = rightCol.classList.toggle("is-showing-math");
       mathToggle.setAttribute("aria-pressed", on ? "true" : "false");
-      mathToggle.textContent = on ? "Hide σ math" : "Show σ math";
+      mathToggle.textContent = on ? "Skrýt σ" : "Ukázat σ";
       sfx.pick();
     });
     metaStrip.appendChild(mathToggle);
@@ -639,7 +827,7 @@ export function renderLeagueView(
     const msgs =
       Array.isArray(rec.validation_errors) && rec.validation_errors.length > 0
         ? rec.validation_errors
-        : ["Entry was not eligible for scoring on this tournament."];
+        : ["Sestava nesplňovala pravidla pro bodování tohoto turnaje."];
     errWrap.textContent = msgs.join(" ");
     rightCol.appendChild(errWrap);
     splitWrap.appendChild(rightCol);
@@ -647,7 +835,6 @@ export function renderLeagueView(
     return;
   }
 
-  // HEAD-TO-HEAD SIDE-BY-SIDE VIEW ("vs. You")
   if (showH2H) {
     const myPts = Number(myRec.final_points || 0);
     const rvPts = Number(rec.final_points || 0);
@@ -660,7 +847,7 @@ export function renderLeagueView(
       `f-h2h-banner ${myWon ? "is-win" : tied ? "is-tie" : "is-loss"}`
     );
     const bLeft = el("div", "f-h2h-side");
-    bLeft.appendChild(el("span", "f-h2h-who mono", "YOU"));
+    bLeft.appendChild(el("span", "f-h2h-who mono", "TY"));
     bLeft.appendChild(el("strong", `f-h2h-score mono${myWon || tied ? " is-lime" : ""}`, formatFantasyPoints(myPts)));
     banner.appendChild(bLeft);
 
@@ -670,9 +857,9 @@ export function renderLeagueView(
         "span",
         `f-tag-pill mono ${myWon ? "tone-lime" : tied ? "tone-blue" : "tone-orange"}`,
         tied
-          ? "DEAD HEAT"
+          ? "REMÍZA"
           : myWon
-            ? `YOU +${formatFantasyPoints(margin)}`
+            ? `TY +${formatFantasyPoints(margin)}`
             : `${mgrRow.display_name.split(" ")[0]} +${formatFantasyPoints(Math.abs(margin))}`
       )
     );
@@ -710,8 +897,8 @@ export function renderLeagueView(
         );
         const sub = el("div", "f-h2h-item-tags mono");
         if (isCap) sub.appendChild(el("span", "is-cap", `${s.multiplier || 2}× C`));
-        if (shared) sub.appendChild(el("span", "is-sh", "Shared"));
-        if (!shared && !isCap) sub.appendChild(el("span", "is-swing", "Unique"));
+        if (shared) sub.appendChild(el("span", "is-sh", "Společný"));
+        if (!shared && !isCap) sub.appendChild(el("span", "is-swing", "Rozdílový"));
         meta.appendChild(sub);
         item.appendChild(meta);
 
@@ -727,7 +914,7 @@ export function renderLeagueView(
       return col;
     };
 
-    cols.appendChild(renderCol("YOUR LINEUP", myStarters, rvSet));
+    cols.appendChild(renderCol("TVOJE SESTAVA", myStarters, rvSet));
     cols.appendChild(renderCol(mgrRow.display_name.toUpperCase(), rvStarters, mySet));
     rightCol.appendChild(cols);
 
@@ -767,7 +954,7 @@ export function renderLeagueView(
       const capTag = el("span", "f-tag-pill tone-lime mono");
       capTag.appendChild(svgIcon("crown", 11));
       capTag.appendChild(
-        el("span", "", `${s.multiplier || 2}× Captain${s.captain_fallback ? " (Fallback)" : ""}`)
+        el("span", "", `${s.multiplier || 2}× Kapitán${s.captain_fallback ? " (záložní)" : ""}`)
       );
       nLine.appendChild(capTag);
     }
@@ -776,16 +963,15 @@ export function renderLeagueView(
         el(
           "span",
           "f-tag-pill tone-blue mono",
-          `Auto-Sub for ${friendlyNameForId(s.subbed_in_for, debatersById)}`
+          `Auto-náhrada za ${friendlyNameForId(s.subbed_in_for, debatersById)}`
         )
       );
     }
     if (!didPlay) {
-      nLine.appendChild(el("span", "f-tag-pill tone-neutral mono", "Did Not Attend"));
+      nLine.appendChild(el("span", "f-tag-pill tone-neutral mono", "Neúčast"));
     }
     nameBlock.appendChild(nLine);
 
-    // Crisp Pure 3-Stat Breakdown Pills (+ Tryouts if applicable)
     const pills = el("div", "f-sc-pills");
     const addPill = (text, tone = "neutral", title = "") => {
       const p = el("span", `f-pts-pill tone-${tone} mono`, text);
@@ -793,16 +979,18 @@ export function renderLeagueView(
       pills.appendChild(p);
     };
 
-    if (!didPlay) {
-      addPill("0 rds", "muted");
+    if (isPreviewRoster) {
+      addPill("Připraven", "muted");
+    } else if (!didPlay) {
+      addPill("0 kol", "muted");
     } else {
       if (Number(s.attendance) > 0) {
-        addPill(isSheetMode ? `+${s.attendance} Att` : `+${s.attendance} Attended`, "neutral");
+        addPill(isSheetMode ? `+${s.attendance} Úč.` : `+${s.attendance} Účast`, "neutral");
       }
       const zTooltip =
         typeof s.tournament_z === "number"
-          ? `Speaker score vs. tournament field avg: ${s.tournament_z >= 0 ? "+" : ""}${s.tournament_z.toFixed(2)}σ`
-          : "Speaker score vs. tournament field avg";
+          ? `Řečnické body proti průměru turnaje: ${s.tournament_z >= 0 ? "+" : ""}${s.tournament_z.toFixed(2)}σ`
+          : "Řečnické body proti průměru turnaje";
       if (Number(s.speaker_perf) > 0) {
         const spPill = el(
           "span",
@@ -823,19 +1011,19 @@ export function renderLeagueView(
       } else if (typeof s.tournament_z === "number" && Number.isFinite(s.tournament_z)) {
         const spZero = el("span", "f-pts-pill tone-muted mono");
         spZero.title = zTooltip;
-        spZero.appendChild(el("span", "", "Below Avg"));
+        spZero.appendChild(el("span", "", "Podprůměr"));
         spZero.appendChild(el("span", "f-math-inline", ` (${s.tournament_z.toFixed(2)}σ)`));
         pills.appendChild(spZero);
       }
       if (Number(s.round_wins) > 0) {
-        addPill(isSheetMode ? `+${formatFantasyPoints(s.round_wins)} W` : `+${formatFantasyPoints(s.round_wins)} Wins`, "neutral");
+        addPill(isSheetMode ? `+${formatFantasyPoints(s.round_wins)} V` : `+${formatFantasyPoints(s.round_wins)} Výhry`, "neutral");
       }
       if (Number(s.tryouts_bonus) > 0) {
         const tLbl = (s.tryouts_tier && TRYOUTS_LABELS[s.tryouts_tier]) || "Tryouts";
         addPill(`+${s.tryouts_bonus} ${tLbl}`, "lime");
       }
       if (pills.childElementCount === 0) {
-        addPill("0 pts", "muted");
+        addPill("0 b.", "muted");
       }
     }
 
@@ -848,11 +1036,13 @@ export function renderLeagueView(
     scoreCol.appendChild(
       el(
         "div",
-        `f-sc-deb-pts mono${Number(s.final_points) > 0 ? " is-pos" : ""}`,
-        `${Number(s.final_points) > 0 ? "+" : ""}${formatFantasyPoints(s.final_points)}`
+        `f-sc-deb-pts mono${!isPreviewRoster && Number(s.final_points) > 0 ? " is-pos" : ""}`,
+        isPreviewRoster
+          ? "—"
+          : `${Number(s.final_points) > 0 ? "+" : ""}${formatFantasyPoints(s.final_points)}`
       )
     );
-    if (isCap && Number(s.base_points) > 0) {
+    if (!isPreviewRoster && isCap && Number(s.base_points) > 0) {
       scoreCol.appendChild(el("div", "f-sc-deb-math mono", `${formatFantasyPoints(s.base_points)} × ${s.multiplier}×`));
     }
     rowTop.appendChild(scoreCol);
@@ -872,9 +1062,9 @@ export function renderLeagueView(
   const unusedSubs = (rec.subs || []).filter((sb) => sb.status !== "subbed_in");
   if (unusedSubs.length > 0) {
     const benchNote = el("div", "f-sc-bench-strip");
-    benchNote.appendChild(el("span", "f-sc-bench-lbl mono", "BENCH"));
+    benchNote.appendChild(el("span", "f-sc-bench-lbl mono", "LAVIČKA"));
     unusedSubs.forEach((sb) => {
-      const statusTxt = sb.status === "dnp" ? "DNP" : "Unused";
+      const statusTxt = sb.status === "dnp" ? "DNP" : "Nevyužit";
       benchNote.appendChild(
         el(
           "span",
@@ -886,18 +1076,19 @@ export function renderLeagueView(
     rightCol.appendChild(benchNote);
   }
 
-  // Final Math Summary Bar (hide redundant × 1× math; format cleanly)
   const eqBar = el("div", "f-sc-equation");
   const eqLeft = el("div", "f-sc-eq-formula mono");
   const pen = Number(rec.transfer_penalty || 0);
   const wVal = Number(rec.event_weight || 1);
-  if (wVal === 1 && pen === 0) {
-    eqLeft.textContent = "Matchday Total";
+  if (isPreviewRoster) {
+    eqLeft.textContent = "Čeká na vyhodnocení";
+  } else if (wVal === 1 && pen === 0) {
+    eqLeft.textContent = "Celkem za kolo";
   } else {
     eqLeft.textContent =
-      `Squad ${formatFantasyPoints(rec.raw_squad_points)}` +
+      `Tým ${formatFantasyPoints(rec.raw_squad_points)}` +
       (wVal !== 1 ? ` × ${wVal}× = ${formatFantasyPoints(rec.weighted_points)}` : "") +
-      (pen > 0 ? ` − ${formatFantasyPoints(pen)} transfer penalty` : "");
+      (pen > 0 ? ` − ${formatFantasyPoints(pen)} penalizace` : "");
   }
   eqBar.appendChild(eqLeft);
 
@@ -905,22 +1096,26 @@ export function renderLeagueView(
   const finalVal = Number(rec.final_points || 0);
   const scKey = `${activeEvId}:${targetUid}`;
   const isNewReveal = scKey !== lastScorecardKey;
-  if (isNewReveal && finalVal > 0) {
-    animateNumber(eqTotal, 0, finalVal, (v) => `${formatFantasyPoints(v)} pts`, 420);
+  if (isPreviewRoster) {
+    eqTotal.textContent = "0 b.";
+  } else if (isNewReveal && finalVal > 0) {
+    animateNumber(eqTotal, 0, finalVal, (v) => `${formatFantasyPoints(v)} b.`, 420);
   } else if (lastScorecardTotal !== null && lastScorecardTotal !== finalVal) {
-    animateNumber(eqTotal, lastScorecardTotal, finalVal, (v) => `${formatFantasyPoints(v)} pts`, 320);
+    animateNumber(eqTotal, lastScorecardTotal, finalVal, (v) => `${formatFantasyPoints(v)} b.`, 320);
   } else {
-    eqTotal.textContent = `${formatFantasyPoints(finalVal)} pts`;
+    eqTotal.textContent = `${formatFantasyPoints(finalVal)} b.`;
   }
-  lastScorecardTotal = finalVal;
-  lastScorecardKey = scKey;
+  if (!isPreviewRoster) {
+    lastScorecardTotal = finalVal;
+    lastScorecardKey = scKey;
+  }
   eqBar.appendChild(eqTotal);
   rightCol.appendChild(eqBar);
 
   splitWrap.appendChild(rightCol);
   mountEl.appendChild(splitWrap);
 
-  if (isNewReveal && celebrateNode && (!isSheetMode || scorecardOpen)) {
+  if (!isPreviewRoster && isNewReveal && celebrateNode && (!isSheetMode || scorecardOpen)) {
     window.setTimeout(() => triggerHeroCelebration(celebrateNode, "#d1d626"), 260);
   }
 }

@@ -1,83 +1,102 @@
-# Buzernat Fantasy — Tutorial, Playtest UX & Safeguards Handoff
+# Buzernat Fantasy — Tutorial Rework, Czech Localization & Safeguards Handoff
 
-This document summarizes everything implemented and fixed in the Fantasy onboarding/tutorial & playtest polish pass so another agent can pick up seamlessly.
+This document summarizes the reworked 2-phase Czech onboarding/tutorial, global budget guard, inline Friend League UI, in-app browser sign-in protection, mobile market declutter, localhost preview mode, and current cache-bust versions.
 
 ---
 
 ## 1. Summary of Changes Implemented
 
-### A. Truly Interactive 2-Phase Learn-by-Doing Tutorial (`fantasy/ui_tutorial.js`, `fantasy/app.js`, `fantasy/fantasy.css`)
-- **Zero-wall sign-in & pure Initial Draft mode:**
-  - Removed the blocking 2-step Manager Name / League onboarding form (`shouldShowOnboarding()` now returns `false`). New sign-ins auto-use their pinned Analytics debater name or Google display name, and auto-join Friend Leagues seamlessly if arriving via `?join=CODE`.
-  - Until a player saves their first 5-debater squad (`isInitialDraftMode()`), the **Next Tournament hero banner**, **Squad / Pick'ems / League tabs**, and **Free Transfers card** are hidden — zero upper banner clutter, just the `100.0M` Budget bar, 5-Socket Pitch, Market, and Save Bar.
-  - Completion persists in `localStorage` under `bz_fantasy_initial_draft_done_v1:{uid}` (and is automatically inferred as completed if the player already has a saved 5-debater Firestore entry, a saved 5-debater draft squad, or any compiled receipt).
-- **Phase 1 — Learn-by-Doing Draft Guide (never locks out the site after Welcome):**
-  - **Step 0 (`welcome`):** Centered welcoming modal (`Welcome to Buzernat Fantasy!`) with 3 crisp bullets + `Let's draft your team →` / `Skip guide`.
-  - **Step 1 (`draft_starters`):** Simultaneously spotlights **both** `.f-formation-starters-row` and the Market (`.f-market-panel` / `.f-pitch-mkt-btn`). Tracks `Starters drafted: X / 2`, routes clicks into flanking Starter slots first, and auto-advances once both Starters are drafted.
-  - **Step 2 (`pick_captain`):** Spotlights **both** `.f-formation-captain-row` and the Market. Explains `2×` points and the WSDC past (`★`) / upcoming (`☆`) restriction without locking the site; auto-advances once a non-starred Captain is placed.
-  - **Step 3 (`draft_subs`):** Spotlights **both** `.f-bench-tray` and the Market. Explains rotating rosters and building a varied pool of subs; tracks `Subs drafted: X / 2` and auto-advances once all 5 slots are filled.
-  - **Step 4 (`save_squad`):** Deeply darkens everything (`0.86` scrim) **except** `#sticky-save-bar`, adds `.f-tour-save-shiny` to `document.body` so the green **SAVE** button displays a continuous diagonal shine sweep + emerald pulse, and focuses purely on hitting **SAVE** below.
-  - **Dynamic `< 20.0M` Budget Alert (`budgetAlertOpen`):** Triggers automatically at any time during Phase 1 if `remainingBudget < 20.0` (once per tour), spotlighting `.f-tel-budget-wide` + Market with tips on `≤ avg/slot` and dragging drafted debaters back into the red Market to sell.
-- **Phase 2 — Live Tab Walkthrough (auto-starts right after saving first squad):**
-  - **Step 0 (`hub_tournament`):** Spotlights the newly revealed `#tournament-hero-mount` (Next Tournament & lock timer + Free Transfers). Clicking `Try Pick'ems →` switches directly into the real Pick'ems tab.
-  - **Step 1 (`hub_pickems_live`):** Runs live inside the **actual Pick'ems tab** with a single interactive sample question (`WILL THERE BE A TEAM WITH A PERFECT 5-0 SCORE THIS TOURNAMENT?`, `Yes` / `No`, handled locally without touching Firestore). Once answered (or clicked through), `Move to League →` switches into the real League tab.
-  - **Step 2 (`hub_league_live`):** Runs live inside the **actual League tab**, spotlighting `#league-mount` so the player can join or create a Friend League right there.
-- **Multi-Cutout SVG Dark Scrim & Zero-Lag 60fps Alignment:**
-  - Replaced CSS `left`/`top` transitioned rings with a single `position: fixed` full-viewport `<svg class="f-tour-scrim-svg">` using `<mask maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse">` so **everything outside the 1–2 highlighted areas is darkened** (`rgba(5, 7, 11, 0.80)` / `0.86`), while `pointer-events: none` lets clicks and drags pass right through the holes.
-  - Raised `.f-fx-layer` to `z-index: 160` so dragged shield tokens fly brightly over the `z-index: 140` dark scrim.
-  - Runs a lightweight `requestAnimationFrame` tracker while `active === true`, subtracting `scrimSvg.getBoundingClientRect()` from each target's `getBoundingClientRect()` so borders stay pixel-locked (`0.00px–0.05px` verified in live browser) across scrolling, resizing, toasts, FLIP animations, and mobile sheets.
-- **Redo Tutorial Button (for testing / replaying):**
-  - Available in **Rules modal header** (`fantasy/ui_tutorial.js`) and **Account / Manager Profile modal footer** (`fantasy/ui_onboarding.js`).
-  - `redoFullTutorial()` in `fantasy/app.js` clears local tutorial/initial-draft flags, hides the tournament banner & tabs, resets the local editable pitch (without touching Firestore unless the user clicks SAVE), and replays from `Welcome to Buzernat Fantasy!` through Phase 2.
+### A. Reworked 2-Phase Interactive Tutorial (`fantasy/ui_tutorial.js`, `fantasy/app.js`, `fantasy/fantasy.css`)
+- **Step-ID-based tour orchestration:** All tour locks, target-slot routing, action permissions, and tab transitions now use stable step IDs (`getCurrentTourStep().id`) instead of numeric indices. Dead duplicate tour-lock code inside `handleDropOnSocket` was removed.
+- **Phase 1 — First-Principles Intro & Guided Draft:**
+  - **`intro` (5-card swipeable carousel):** Centered blocking modal (≤ 460px, `max-height: 86vh`, touch swipe + `←`/`→` + dots + Prev/Next) explaining the game from first principles without assuming familiarity with fantasy football:
+    1. *Jsi manažer* (5 empty → filled shields)
+    2. *Skutečné výsledky = tvoje body* (tournament → attendance/wins/speaker score → points)
+    3. *Tvůj tým* (1 Kapitán 2× + 2 starteři + 2 náhradníci + highlighted **PRAVIDLO**: gold-star WSDC ★/☆ debaters can never be Captain)
+    4. *Tvoje peníze* (100M bar split into 5 segments, `Hvězda 32M + čtyři × 17M = 100M`)
+    5. *Sezóna* (3-event timeline + private league trophy)
+  - **New draft order:** **`pick_captain` → `draft_starters` → `draft_subs` → `save_squad`**.
+    - During `pick_captain`, WSDC-starred rows are dimmed with a `WSDC ★ · Nemůže být Kapitán` / `Bez C` tag (mobile: `WSDC ★ · Bez C`), and clicking/dropping them triggers the explicit **PRAVIDLO** rejection message.
+  - **Unified `syncTourProgress()` (1.5s success beat + recovery):**
+    - Completing a step displays a 1.5s green confirmation state (`✓ <jméno> je tvůj Kapitán — 2× body!` with a pulsing gold ring `.f-tour-captain-glow`, `✓ Starteři přidáni!`, `✓ Lavička hotová!`) before advancing.
+    - Progress counters update immediately on every drop/remove.
+    - Emptying any slot belonging to an earlier step during drafting immediately jumps the tour back to that step and targets the open slot (eliminates the out-of-money / stuck-in-a-loop bug).
+  - **Removed `< 20.0M` budget alert popup:** Replaced by the global "can't finish" budget guard below.
+  - **Skipping Phase 1 suppresses Phase 2:** Clicking `Přeskočit` during Phase 1 (non-replay) marks both `:p1` and `:p2` seen so `Tvůj tým je připravený!` does not pop unexpectedly after saving.
+- **Phase 2 — Breather Pause & Live Tab Walkthrough (starts 1200ms after first save):**
+  - **`team_ready`:** Centered pause screen (*Tvůj tým je připravený!*) with 5 mini shields, total cost, and next real tournament countdown.
+  - **`hub_tournament`:** Merged spotlight covering **both** `#tournament-hero-mount .f-event-hero` and `.f-tel-ft` (Free Transfers).
+  - **`pickems_intro`:** Non-blocking `forceCard` explaining *Co je Tipovačka?* (0 direct points, #1 wins +1 Přestup zdarma). On mobile it docks at the top (`y=68px`) so the bottom `Tipovačka` tab remains directly tappable; both tapping the tab directly and clicking `Otevřít Tipovačku →` advance.
+  - **`hub_pickems_live`:** Live sample question (`PROJDE NA TOMTO TURNAJI NĚJAKÝ TÝM SE SKÓRE 5–0?`, `Ano` / `Ne`) inside the real Tipovačka tab. Clicking `Další: Liga →` switches straight into Liga.
+  - **`hub_league_live`:** Spotlights the real inline Join/Create cards (or league standings if already enrolled).
+  - **`all_set`:** Closing confirmation card pointing to *Pravidla* (top right).
 
-### B. Visual Paginated Rules Deck (`fantasy/ui_tutorial.js`, `fantasy.html`)
-- Replaced the wall-of-text `#rules-modal` with a 5-page visual card deck (**1. Squad & Captain**, **2. Scoring & Speaker Tier Bars**, **3. Auto-Subs & Transfers**, **4. Split Finales**, **5. Weekend Pick'ems**) using concise bullet points, bottom `← Prev` / dots (`1 / 5`) / `Next →` (`Done`) arrows, keyboard `←`/`→`/`Esc`, and touch swipe support.
+### B. Global "Can't Finish" Budget Guard (`fantasy/pricing.js`, `fantasy/app.js`, `fantasy/ui_market.js`)
+- Added pure helper `checkPickLeavesRoom({ costAfter, filledAfter, cheapestPrice, budget })` in `fantasy/pricing.js`.
+- Applies everywhere (not just during the tutorial) for market picks; slot↔slot swaps remain exempt.
+- Computes `state.cheapestEligiblePrice` on dataset load (fallback `MIN_PRICE`), rejects any pick that would leave less than `cheapestEligiblePrice` per still-empty slot with a clear Czech message (`Zbylo by ti …M na … — nejlevnější stojí …M.`), syncs `maxSpendForPick` into `Burza debatérů`, and clicking an unaffordable row now shows the exact rejection toast instead of failing silently.
 
-### C. Drafting UX Fixes (`fantasy/ui_market.js`, `fantasy/ui_pitch.js`, `fantasy/ui_motion.js`, `fantasy/fantasy.css`)
-- **Full-row drag & click-to-draft:** Entire `.f-mkt-row` is clickable to draft/swap immediately and draggable onto any pitch slot (`user-select: none`, `draggable="false"`, `dragstart` prevented). Moved the Analytics link off the debater name onto a compact `↗` icon button (`data-no-drag="1"`). Entire occupied `.f-socket-trigger` on the pitch is also draggable.
-- **Red Full-Market Drop-to-Sell Zone (Desktop + Mobile):** Removed the bottom pill trash dock. Dragging any drafted debater turns the entire `#market-mount .f-market-panel` red (`DROP HERE TO SELL` + refund) on desktop, and slides up a matching full-width red sell zone on mobile/compact viewports (with 160ms press-and-hold touch drag on occupied pitch cards so vertical page scrolling stays smooth).
-- **`≤ avg/slot` filter fix:** When `≤ avg/slot` (`fitAvgOnly`) is checked and only 1 empty slot remains, the checkbox now stays visible & checked (`≤ XX.XM left`) and keeps filtering instead of unchecking/disappearing.
+### C. Inline Friend League Join/Create (`fantasy/ui_league.js`, `fantasy/ui_onboarding.js`, `fantasy/app.js`)
+- Empty state of the Liga tab now renders two side-by-side cards (stacked on mobile): **Připojit se do kamarádské ligy** (auto-uppercase 6-char code, Join disabled until valid, inline busy/error) and **Vytvořit kamarádskou ligu**.
+- Shared `handleJoinLeague()` / `handleCreateLeague()` handlers preserve the 1-league-per-profile rule.
+- Newly created solo leagues (`memberCount <= 1`) display a highlighted **POZVI KAMARÁDY** box with the full unclipped invite URL (`flex: 1 1 100%`), `Zkopírovat pozvánku`, and `navigator.share` when available.
+- Account modal removes duplicate join/create forms and shows `Otevřít záložku Liga →` when unenrolled (keeping `Opustit ligu` when enrolled).
 
-### D. Auto-Saving Pick'ems Before Drafting (`fantasy/ui_pickems.js`, `fantasy/app.js`, `scraper/tests/test_fantasy_mechanics.py`)
-- Tapping any Pick'em option saves immediately to Firestore (numeric tiebreaker debounces 600ms and flushes on blur/tab switch) with a live `Saving…` / `Saved ✓` pill, completely independent of squad completion.
-- Auto-save preserves `state.savedEntryRoster` so unsaved draft edits are never accidentally committed and previously saved squads are never wiped.
-- Added unit test `test_pickems_only_entry_before_drafting_wins_free_transfer` confirming Pick'ems-only submissions grade and win `+1 Free Transfer` cleanly.
+### D. In-App Browser Detection & Auth Error Mapping (`fantasy/ui_dom.js`, `fantasy/ui_onboarding.js`, `fantasy/app.js`)
+- Added `detectInAppBrowser(ua)` covering Discord, Messenger, Facebook, Instagram, TikTok, Snapchat, LinkedIn, LINE, Android WebView (`; wv)`), and iOS WKWebView.
+- Auth gate displays a prominent Czech warning panel **above** the ADK disclaimer (visible above the fold on 390×844) with `Zkopírovat odkaz`, Android `Otevřít v Chrome` intent link, iOS Safari instruction, and secondary `Zkusit přesto`.
+- Mapped Firebase auth `err.code` values (`popup-blocked`, `popup-closed-by-user`, `cancelled-popup-request`, `operation-not-supported-in-this-environment`, `web-storage-unsupported`, `network-request-failed`, `unauthorized-domain`) to friendly Czech messages.
 
-### E. Safeguards, Disclaimers, Workflows & Data Cleanup
-- **GitHub Actions `dry_run` defaults:** Switched `dry_run` to `default: false` (unchecked by default) across all 6 workflows (`add-tab.yml`, `fantasy-resolve-event.yml`, `fantasy-schedule-event.yml`, `fantasy-set-pickems.yml`, `tryouts-stars.yml`, `weekly-update.yml`) and updated workflow invariant tests.
-- **ADK Non-Affiliation Disclaimers (English-only):**
-  - Merged inline `UNOFFICIAL` pill (`Not affiliated with Asociace debatních klubů (ADK)`) into the topbar next to the Analytics/Fantasy switcher on both `index.html` and `fantasy.html`.
-  - Added prominent non-affiliation callouts on the Portal Launcher (`index.html`), Fantasy Sign-In Gate (`fantasy/ui_onboarding.js`), and full disclaimers in both footers.
-- **Profile Removal Opt-Out Link on Fantasy:** Added `Request Profile Removal` (`mailto:krystofolsa@gmail.com?subject=Buzernat%20Profile%20Removal%20Request`) to the Fantasy footer in `fantasy.html`.
-- **Password Gate on Fantasy:** `fantasy.html` starts locked (`body.f-pw-locked`, hiding all Fantasy DOM at 0ms and preventing `fantasy/app.js` / Firebase from loading) until unlocked with the salted SHA-256 hash (`bz-fantasy-v4:` + password) stored in `sessionStorage` (`bz_fantasy_pw_v1`).
-- **Cleared Test Blank Stars:** Emptied `scraper/sources.json["pending_special_events"]` and ran `sync_pending_stars_into_debaters` on `data/debaters.json` (`0` pending blank-star profiles remaining).
+### E. Mobile `Burza debatérů` Declutter (`fantasy/ui_market.js`, `fantasy/fantasy.css`)
+- Sheet mode shows at most **1 badge** per row (`WSDC ★/☆` > `EuroSDC ☆` > form badge); swap price delta renders beneath the price.
+- Replaced legacy `display: grid` on `.f-market-search-row` with `display: flex; flex-wrap: wrap` so the search input spans full width cleanly on both desktop and mobile (`Hledat aktivní debatéry…` unclipped), with the visibly labelled `ŘADIT` chip cleanly aligned below it.
+- `Filtry` toggle collapses `Dostupní` / `≤ průměr` by default in sheet mode and hides during Phase 1 draft steps (showing `Tip: podle ceny seřadíš přes Řadit.`).
+- Market coach line clamps to 1 line on mobile; WSDC pill uses `white-space: nowrap`.
+
+### F. Full Czech Localization (Fantasy Only, Informal "ty")
+- Set `<html lang="cs">`, switched date formatting to `cs-CZ`, added `plural(n, one, few, many)` in `fantasy/ui_dom.js`.
+- Translated `fantasy.html`, `fantasy/api.js`, `fantasy/app.js`, `fantasy/preview_backend.js`, `fantasy/pricing.js`, `fantasy/share_card.js`, `fantasy/ui_dom.js`, `fantasy/ui_league.js`, `fantasy/ui_market.js`, `fantasy/ui_motion.js`, `fantasy/ui_onboarding.js`, `fantasy/ui_pickems.js`, `fantasy/ui_pitch.js`, `fantasy/ui_reveal.js`, and `fantasy/ui_tutorial.js`.
+- Followed the approved glossary strictly (`Tým`, `Kapitán` / badge `C`, `Starter`, `Náhradník`, `Lavička`, `Burza debatérů` / `Burza`, `Přidat`, `Prodat`, `Přestup`, `Přestup zdarma`, `Tipovačka`, `Kamarádská liga`, `Půlsezóna`, `Kolo`, `Uzávěrka`, `Rozpočet` with `M`, `Uložit`, `Pravidla`, `Manažer`, `Rozhodující otázka`, `Ve formě` / `Špatná forma`, `Řečnické body`; kept `OVR`, `WSDC`, `EuroSDC`, `KP`, `BP`, `Buzernat`, `Fantasy`).
+- ADK disclaimer translated to `Neoficiální komunitní projekt · není spojen s Asociací debatních klubů (ADK)`; opt-out link translated to `Žádost o odstranění profilu` (`mailto:krystofolsa@gmail.com`).
+- Did **not** translate `index.html`, root `app.js`, `card_canvas.js`, `fantasy_test.html`, `fantasy/test_mode.js`, or Python code.
+- Automated scans (`scan_english.mjs` + single-word scan) verified zero user-facing English leftovers.
+
+### G. Localhost-Only Preview Mode (`fantasy/preview_backend.js`, `fantasy/app.js`, `fantasy.html`, `scraper/stage_pages.py`)
+- Activated strictly on `localhost` / `127.0.0.1` via:
+  - `?preview=tutorial` — fresh in-memory session with sample event `Ukázkový pohár`, `NÁHLED — nic se neukládá` topbar pill, password gate bypassed, `preview-user` localStorage flags cleared on every reload.
+  - `?preview=signin&inapp=discord` (or `inapp=ios`) — signed-out auth gate with forced in-app browser warning.
+- Excluded from production deployment in `scraper/stage_pages.py` (`EXCLUDED_FILES`) and asserted in `scraper/tests/test_fantasy_admin_sync.py`.
 
 ---
 
-## 2. Key Files & Current Cache-Bust Versions
+## 2. Current Cache-Bust Versions
 
-| File | Role | Current `?v=` |
+| File | Current `?v=` | Notes |
 |---|---|---|
-| `fantasy.html` | Password gate, topbar, footer + opt-out link, `#rules-modal`, `#tour-overlay` | loads `fantasy.css?v=17`, `app.js?v=18` |
-| `fantasy/app.js` | Hub controller, auto-save Pick'ems, Initial Draft mode, 2-phase tour orchestration, `redoFullTutorial()` | `v=18` |
-| `fantasy/ui_tutorial.js` | 5-page visual Rules deck + 2-phase SVG-masked interactive guide + 60fps alignment tracker | `v=6` |
-| `fantasy/ui_motion.js` | Full-row / touch drag physics + red Market sell overlay (desktop & mobile) | `v=12` |
-| `fantasy/ui_market.js` | Full-row click/drag, dedicated `↗` Analytics link, fixed `≤ avg/slot` on last slot | `v=12` |
-| `fantasy/ui_pitch.js` | Full-card drag, `hideFreeTransfers` option for Initial Draft | `v=12` |
-| `fantasy/ui_pickems.js` | Auto-save status pill & pre-draft squad reminder | `v=11` |
-| `fantasy/ui_onboarding.js` | Sign-In Gate ADK disclaimer, Account modal `Redo Tutorial` button | `v=12` |
-| `fantasy/fantasy.css` | Styles for disclaimer, password gate, red Market sell zone, SVG scrim, shiny SAVE, Rules deck | `v=17` |
-| `index.html` & `styles.css` | Portal ADK callout, merged topbar `UNOFFICIAL` pill, expanded footer | `styles.css?v=20` |
-| `scraper/sources.json` & `data/debaters.json` | Cleared all test `pending_special_events` / blank stars | — |
+| `fantasy/fantasy.css` | `v=23` | Tutorial carousel, captain glow, inline league, in-app panel, flex search/sort bar |
+| `fantasy/app.js` | `v=27` | Preview wiring, step-ID tour + recovery + beat, global budget guard, Czech strings |
+| `fantasy/ui_tutorial.js` | `v=12` | 5-card intro carousel, 2-phase Czech tour, 5-page Czech Rules deck |
+| `fantasy/ui_pitch.js` | `v=15` | Czech pitch, Free Transfers, save bar, slot action sheet |
+| `fantasy/ui_onboarding.js` | `v=16` | Czech auth gate, in-app warning above ADK disclaimer, account modal league link |
+| `fantasy/ui_market.js` | `v=15` | Czech `Burza debatérů`, captain dimming, unaffordable click toast, mobile declutter |
+| `fantasy/ui_league.js` | `v=13` | Inline Czech Join/Create cards, `POZVI KAMARÁDY` box, standings & H2H |
+| `fantasy/ui_motion.js` | `v=13` | Czech red sell-zone overlay (identical `?v=13` across **all** 10 references) |
+| `fantasy/ui_dom.js` | `v=12` | `plural()`, `detectInAppBrowser()`, `cs-CZ` dates, Czech formatters |
+| `fantasy/ui_pickems.js` | `v=12` | Czech `Tipovačka` UI & auto-save status pills |
+| `fantasy/ui_reveal.js` | `v=12` | Czech Matchday Reveal ceremony |
+| `fantasy/share_card.js` | `v=11` | Czech PNG share cards |
+| `fantasy/pricing.js` | `v=12` | `checkPickLeavesRoom()` + Czech `validateRoster` messages |
+| `fantasy/api.js` | `v=11` | Czech error messages |
+| `fantasy/preview_backend.js` | `v=2` | Localhost-only in-memory Czech stubs (excluded from Pages) |
 
 ---
 
-## 3. Verification & Notes for the Next Agent
+## 3. Verification Summary
 
-- **Tests:** `.venv\Scripts\pytest.exe scraper/tests -q` passes (**184 passed**). `CNAME` is untouched.
-- **Module versioning gotcha:** Keep `?v=` query strings identical across all ES module imports of `ui_motion.js` (currently `?v=12` everywhere) so the browser never instantiates duplicate `sfx` singletons.
-- **Password gate removal when launching publicly:** When Fantasy launches publicly (e.g. Summer Season drop), remove `f-pw-locked`, `#fantasy-pw-gate`, the inline password script in `fantasy.html` (restoring `<script type="module" src="./fantasy/app.js?v=..."></script>`), and the `isFantasyPasswordUnlocked()` check at the top of `boot()` in `fantasy/app.js`.
-- **Potential polish items to test on real mobile devices:**
-  1. Verify 160ms touch press-and-hold drag on iOS Safari / Android Chrome against the bottom red `.f-mobile-sell-zone` (and ensure Market sheet opening during Phase 1 Steps 1–3 highlights cleanly via the `.f-market-panel` SVG cutout).
-  2. Verify card positioning of `.f-tour-card` on short viewports (`< 700px` height) during Phase 1 Step 1/2/3 so the floating guide card never crowds the bottom Save Bar.
-  3. Optionally add a quick-link or mirror the new paginated Rules modal into `fantasy_test.html` (which still has the old static `#tm-rules-modal` HTML; `fantasy_test.html` is excluded from GitHub Pages by `scraper/stage_pages.py`).
+- `node --check` passes on **all** `fantasy/*.js` files.
+- `check_guard.mjs` passes all `checkPickLeavesRoom` and `detectInAppBrowser` assertions.
+- `.venv\Scripts\pytest.exe scraper/tests -q`: **184 passed**.
+- `ui_motion.js?v=13` verified identical across all imports and `fantasy.html` modulepreload.
+- Full desktop (`1440×900`) and mobile (`390×844`) Czech browser QA walkthrough passed all 13 checks with zero JS console errors (local `404` on `/data/fantasy_debaters.json` is expected in dev repo and falls back cleanly to `data/debaters.json`).
+- Follow-up re-check confirmed all polish fixes: desktop search input `412.6px` unclipped, mobile search input `345px` unclipped, clean mobile Captain prompt, and Discord warning visible above the fold on `390×844` with natural Czech phrasing (`v aplikaci Discord`, `Google účet slouží jen k přihlášení`).
+- `CNAME` is untouched.

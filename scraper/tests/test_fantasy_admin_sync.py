@@ -414,4 +414,5 @@ def test_stage_pages_excludes_dev_test_mode_and_preserves_cname(tmp_path: Path):
     assert "fantasy/test_mode.js" not in staged
     assert "fantasy/test_mode.css" not in staged
     assert "fantasy/net_test.js" not in staged
+    assert "fantasy/preview_backend.js" not in staged
     assert not (out_dir / "fantasy_test.html").exists()

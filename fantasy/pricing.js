@@ -170,25 +170,43 @@ export function computeTransferDiff(prevRosterIds, currRosterIds) {
   };
 }
 
+export function checkPickLeavesRoom({
+  costAfter,
+  filledAfter,
+  cheapestPrice = MIN_PRICE,
+  budget = DEFAULT_BUDGET,
+}) {
+  const remaining = Math.round((budget - Number(costAfter || 0)) * 10) / 10;
+  const openSlots = Math.max(0, ROSTER_SIZE - Math.max(0, Math.floor(Number(filledAfter || 0))));
+  const unit = Math.max(0, Number(cheapestPrice || MIN_PRICE));
+  const needed = Math.round(openSlots * unit * 10) / 10;
+  return {
+    ok: remaining + 1e-9 >= needed,
+    remaining,
+    openSlots,
+    needed,
+  };
+}
+
 export function validateRoster({ starters, subs, captainId, debatersById, budget = DEFAULT_BUDGET }) {
   const errors = [];
   const sList = Array.isArray(starters) ? starters : [];
   const bList = Array.isArray(subs) ? subs : [];
 
-  if (sList.length !== STARTER_COUNT) errors.push("Select 3 starters (1 Captain + 2 Teammates).");
-  if (bList.length !== BENCH_COUNT) errors.push("Select 2 ordered substitutes.");
+  if (sList.length !== STARTER_COUNT) errors.push("Vyber 3 hráče do základu (1 Kapitán + 2 Starteři).");
+  if (bList.length !== BENCH_COUNT) errors.push("Vyber 2 náhradníky v pořadí.");
 
   const all = [...sList, ...bList];
-  if (all.some((id) => !id)) errors.push("Fill all 5 roster slots before saving.");
+  if (all.some((id) => !id)) errors.push("Před uložením zaplň všech 5 míst v týmu.");
   if (new Set(all.filter(Boolean)).size !== all.filter(Boolean).length) {
-    errors.push("Duplicate debater in roster.");
+    errors.push("V týmu máš stejného debatéra dvakrát.");
   }
   if (!captainId || !sList.includes(captainId)) {
-    errors.push("Captain must be one of your 3 starters.");
+    errors.push("Kapitán musí být jeden ze 3 hráčů v základu.");
   } else {
     const capDeb = debatersById.get(captainId);
     if (capDeb && hasGoldStar(capDeb)) {
-      errors.push("WSDC-starred debaters cannot be Captain.");
+      errors.push("Debatéři se zlatou hvězdou (WSDC) nemohou být Kapitán.");
     }
   }
 
@@ -197,17 +215,17 @@ export function validateRoster({ starters, subs, captainId, debatersById, budget
     if (!id) continue;
     const deb = debatersById.get(id);
     if (!deb) {
-      errors.push(`Unknown debater: ${id}`);
+      errors.push(`Neznámý debatér: ${id}`);
       continue;
     }
     if (!isDraftEligible(deb)) {
-      errors.push(`${deb.display_name} has < ${MIN_DRAFT_TOURNAMENTS} tournaments (ineligible).`);
+      errors.push(`${deb.display_name} má méně než ${MIN_DRAFT_TOURNAMENTS} turnaje (nelze vybrat).`);
     }
     totalCost += priceFromOvr(deb.overall_rating);
   }
   totalCost = Math.round(totalCost * 100) / 100;
   if (totalCost > budget + 1e-9) {
-    errors.push(`Roster cost ${totalCost.toFixed(1)}M exceeds ${budget.toFixed(1)}M cap.`);
+    errors.push(`Cena týmu ${totalCost.toFixed(1)}M překračuje rozpočet ${budget.toFixed(1)}M.`);
   }
 
   return {

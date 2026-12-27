@@ -4,7 +4,7 @@
  * Strict safe DOM APIs only (createElement / createElementNS / textContent).
  */
 
-import { tierLabelFromOvr } from "./pricing.js?v=10";
+import { tierLabelFromOvr } from "./pricing.js?v=12";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -440,11 +440,18 @@ export function renderShieldToken(debater, { size = "md", isCaptain = false, int
 // Human Game Copy & Date/Countdown Formatters (Zero Dev Jargon)
 // ---------------------------------------------------------------------------
 
+export function plural(n, one, few, many) {
+  const abs = Math.abs(Math.trunc(Number(n) || 0));
+  if (abs === 1) return one;
+  if (abs >= 2 && abs <= 4) return few;
+  return many;
+}
+
 export function friendlySplitLabel(splitId) {
   const s = String(splitId || "").toLowerCase();
-  if (s === "winter") return "Winter Split";
-  if (s === "summer") return "Summer Split";
-  return s ? `${s[0].toUpperCase()}${s.slice(1)} Split` : "Current Split";
+  if (s === "winter") return "Zimní půlsezóna";
+  if (s === "summer") return "Letní půlsezóna";
+  return s ? `${s[0].toUpperCase()}${s.slice(1)} půlsezóna` : "Aktuální půlsezóna";
 }
 
 export function humanizeSlug(slug) {
@@ -455,7 +462,7 @@ export function humanizeSlug(slug) {
 }
 
 export function friendlyEventLabel(evOrId, events = []) {
-  if (!evOrId) return "Next Tournament TBA";
+  if (!evOrId) return "Další turnaj brzy";
   if (typeof evOrId === "object") {
     return evOrId.label || evOrId.tournament_name || humanizeSlug(evOrId.event_id);
   }
@@ -487,29 +494,29 @@ export function avgBudgetPerSlot(remainingBudget, emptyCount) {
 export function formatFormBadge(formZ) {
   if (formZ === null || formZ === undefined || !Number.isFinite(Number(formZ))) return null;
   const z = Number(formZ);
-  const detail = `Recent 3-event speaker form: ${z >= 0 ? "+" : ""}${z.toFixed(2)}σ vs. tournament avg`;
-  if (z >= 0.75) return { label: "Hot", glyph: "🔥", tone: "is-hot", z, detail };
-  if (z >= 0.15) return { label: "Solid", glyph: "▲", tone: "is-solid", z, detail };
-  if (z <= -0.35) return { label: "Cold", glyph: "▼", tone: "is-cold", z, detail };
-  return { label: "Steady", glyph: "●", tone: "is-steady", z, detail };
+  const detail = `Forma za poslední 3 turnaje: ${z >= 0 ? "+" : ""}${z.toFixed(2)}σ oproti průměru turnaje`;
+  if (z >= 0.75) return { label: "Ve formě", glyph: "🔥", tone: "is-hot", z, detail };
+  if (z >= 0.15) return { label: "Solidní", glyph: "▲", tone: "is-solid", z, detail };
+  if (z <= -0.35) return { label: "Špatná forma", glyph: "▼", tone: "is-cold", z, detail };
+  return { label: "Stabilní", glyph: "●", tone: "is-steady", z, detail };
 }
 
 export function speakerTierLabel(pts, compact = false) {
   const p = Number(pts || 0);
   if (compact) {
-    if (p >= 9) return `+${p} Historic`;
-    if (p >= 7) return `+${p} Elite`;
+    if (p >= 9) return `+${p} Historický`;
+    if (p >= 7) return `+${p} Elitní`;
     if (p >= 5) return `+${p} Top`;
-    if (p >= 3) return `+${p} Strong`;
-    if (p >= 2) return `+${p} Solid`;
-    return `+${p} Above Avg`;
+    if (p >= 3) return `+${p} Silný`;
+    if (p >= 2) return `+${p} Solidní`;
+    return `+${p} Nadprůměr`;
   }
-  if (p >= 9) return `+${p} Historic Speaker`;
-  if (p >= 7) return `+${p} Elite Speaker`;
-  if (p >= 5) return `+${p} Top Speaker`;
-  if (p >= 3) return `+${p} Strong Speaker`;
-  if (p >= 2) return `+${p} Solid Speaker`;
-  return `+${p} Above Avg Speaker`;
+  if (p >= 9) return `+${p} Historický řečník`;
+  if (p >= 7) return `+${p} Elitní řečník`;
+  if (p >= 5) return `+${p} Top řečník`;
+  if (p >= 3) return `+${p} Silný řečník`;
+  if (p >= 2) return `+${p} Solidní řečník`;
+  return `+${p} Nadprůměrný řečník`;
 }
 
 export function sanitizeFilenameSlug(name, fallback = "card", maxLen = 24) {
@@ -551,9 +558,9 @@ export function buildInviteLink(inviteCode) {
 }
 
 export function formatCountdown(lockDate, nowMs = Date.now()) {
-  if (!lockDate) return "Date TBA";
+  if (!lockDate) return "Termín brzy";
   const diffMs = lockDate.getTime() - nowMs;
-  if (diffMs <= 0) return "Locked";
+  if (diffMs <= 0) return "Uzavřeno";
   const totalSec = Math.floor(diffMs / 1000);
   const days = Math.floor(totalSec / 86400);
   const hours = Math.floor((totalSec % 86400) / 3600);
@@ -565,9 +572,9 @@ export function formatCountdown(lockDate, nowMs = Date.now()) {
 }
 
 export function formatShortDate(dt) {
-  if (!dt) return "TBA";
+  if (!dt) return "Brzy";
   try {
-    const formatted = dt.toLocaleString("en-GB", {
+    const formatted = dt.toLocaleString("cs-CZ", {
       timeZone: "Europe/Prague",
       weekday: "short",
       month: "short",
@@ -576,10 +583,44 @@ export function formatShortDate(dt) {
       minute: "2-digit",
       hour12: false,
     });
-    return `${formatted} Prague`;
+    return `${formatted} Praha`;
   } catch (_err) {
     return dt.toISOString();
   }
+}
+
+export function detectInAppBrowser(uaRaw) {
+  const ua = String(
+    uaRaw !== undefined
+      ? uaRaw
+      : typeof navigator !== "undefined"
+        ? navigator.userAgent || ""
+        : ""
+  );
+  const platform = /Android/i.test(ua)
+    ? "android"
+    : /iPhone|iPad|iPod/i.test(ua)
+      ? "ios"
+      : "other";
+
+  const rules = [
+    ["Discord", /Discord/i],
+    ["Messenger", /Messenger|FB_IAB/i],
+    ["Facebook", /FBAN|FBAV/i],
+    ["Instagram", /Instagram/i],
+    ["TikTok", /musical_ly|BytedanceWebview|TikTok/i],
+    ["Snapchat", /Snapchat/i],
+    ["LinkedIn", /LinkedInApp/i],
+    ["LINE", /\bLine\//],
+  ];
+  for (const [name, re] of rules) {
+    if (re.test(ua)) return { inApp: true, name, platform };
+  }
+  if (/; wv\)/i.test(ua)) return { inApp: true, name: "aplikaci", platform };
+  if (/(iPhone|iPad|iPod).*AppleWebKit(?!.*Safari)/i.test(ua)) {
+    return { inApp: true, name: "aplikaci", platform };
+  }
+  return { inApp: false, name: null, platform };
 }
 
 export async function copyTextWithFallback(text) {

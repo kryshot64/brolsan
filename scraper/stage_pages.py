@@ -30,6 +30,7 @@ EXCLUDED_FILES: Tuple[str, ...] = (
     "fantasy/test_mode.js",
     "fantasy/test_mode.css",
     "fantasy/net_test.js",
+    "fantasy/preview_backend.js",
 )
 
 FORBIDDEN_TOP_LEVEL: Tuple[str, ...] = (

@@ -12,8 +12,8 @@ import {
   renderShieldToken,
   speakerTierLabel,
   svgIcon,
-} from "./ui_dom.js?v=10";
-import { animateNumber, prefersReducedMotion, sfx, spawnTierSparks } from "./ui_motion.js?v=12";
+} from "./ui_dom.js?v=12";
+import { animateNumber, prefersReducedMotion, sfx, spawnTierSparks } from "./ui_motion.js?v=13";
 
 const REVEAL_STORAGE_PREFIX = "karticky_reveal_seen_v1:";
 
@@ -50,7 +50,7 @@ export function renderMatchdayReveal(
   {
     isOpen = false,
     receipt = null,
-    eventLabel = "Matchday",
+    eventLabel = "Kolo",
     leagueName = "",
     rank = null,
     rankDelta = null,
@@ -96,7 +96,7 @@ export function renderMatchdayReveal(
     el(
       "div",
       `f-eyebrow mono${isMvp ? " is-lime" : ""}`,
-      isMvp ? "★ MATCHDAY MVP REVEAL" : "MATCHDAY SCORE REVEAL"
+      isMvp ? "★ VYHODNOCENÍ · MVP KOLA" : "VÝSLEDKY KOLA"
     )
   );
   headCopy.appendChild(el("h2", "f-reveal-title", eventLabel));
@@ -107,7 +107,7 @@ export function renderMatchdayReveal(
 
   const skipBtn = el("button", "f-icon-btn");
   skipBtn.type = "button";
-  skipBtn.setAttribute("aria-label", "Close reveal");
+  skipBtn.setAttribute("aria-label", "Zavřít výsledky");
   skipBtn.appendChild(svgIcon("close", 16));
   skipBtn.addEventListener("click", () => {
     clearRevealTimers();
@@ -147,17 +147,17 @@ export function renderMatchdayReveal(
     if (s.did_play === false) {
       bits.push("DNP");
     } else {
-      if (Number(s.attendance) > 0) bits.push(`+${s.attendance} Att`);
+      if (Number(s.attendance) > 0) bits.push(`+${s.attendance} Úč.`);
       if (Number(s.speaker_perf) > 0) {
         bits.push(speakerTierLabel(Number(s.speaker_perf), true));
       }
-      if (Number(s.round_wins) > 0) bits.push(`+${formatFantasyPoints(s.round_wins)} W`);
+      if (Number(s.round_wins) > 0) bits.push(`+${formatFantasyPoints(s.round_wins)} V`);
       if (Number(s.tryouts_bonus) > 0) bits.push(`+${s.tryouts_bonus} Tryouts`);
-      if (bits.length === 0) bits.push("0 pts");
+      if (bits.length === 0) bits.push("0 b.");
     }
     const subEl = el("div", "f-reveal-row-sub mono", bits.join(" · "));
     if (typeof s.tournament_z === "number" && Number.isFinite(s.tournament_z)) {
-      subEl.title = `Speaker z-score: ${s.tournament_z >= 0 ? "+" : ""}${s.tournament_z.toFixed(2)}σ vs. tournament avg`;
+      subEl.title = `Řečnické z-skóre: ${s.tournament_z >= 0 ? "+" : ""}${s.tournament_z.toFixed(2)}σ oproti průměru turnaje`;
     }
     info.appendChild(subEl);
     left.appendChild(info);
@@ -176,11 +176,11 @@ export function renderMatchdayReveal(
 
   // Big Total Score Hero Box
   const totalBox = el("div", `f-reveal-total-box${reduced ? " is-shown" : ""}`);
-  totalBox.appendChild(el("div", "f-eyebrow mono", "NET MATCHDAY TOTAL"));
+  totalBox.appendChild(el("div", "f-eyebrow mono", "CELKEM ZA KOLO"));
   const totalValEl = el(
     "div",
     "f-reveal-total-val mono",
-    reduced ? `${formatFantasyPoints(receipt.final_points)} pts` : "0 pts"
+    reduced ? `${formatFantasyPoints(receipt.final_points)} b.` : "0 b."
   );
   totalBox.appendChild(totalValEl);
 
@@ -188,19 +188,18 @@ export function renderMatchdayReveal(
   const wNum = Number(receipt.event_weight || 1);
   if (wNum !== 1 || pen > 0) {
     const formula =
-      `Squad ${formatFantasyPoints(receipt.raw_squad_points)}` +
+      `Tým ${formatFantasyPoints(receipt.raw_squad_points)}` +
       (wNum !== 1 ? ` × ${wNum}×` : "") +
-      (pen > 0 ? ` − ${formatFantasyPoints(pen)} transfer penalty` : "");
+      (pen > 0 ? ` − ${formatFantasyPoints(pen)} penalizace` : "");
     totalBox.appendChild(el("div", "f-reveal-formula mono", formula));
   }
   body.appendChild(totalBox);
 
-  // Rank, Pick'ems & Free Transfer Bonus Stamps
   const stampWrap = el("div", `f-reveal-stamps${reduced ? " is-shown" : ""}`);
   if (rank !== null) {
-    let rankTxt = `RANK #${rank}`;
-    if (typeof rankDelta === "number" && rankDelta > 0) rankTxt += ` · ▲ UP ${rankDelta}`;
-    else if (typeof rankDelta === "number" && rankDelta < 0) rankTxt += ` · ▼ DOWN ${Math.abs(rankDelta)}`;
+    let rankTxt = `POŘADÍ #${rank}`;
+    if (typeof rankDelta === "number" && rankDelta > 0) rankTxt += ` · ▲ +${rankDelta}`;
+    else if (typeof rankDelta === "number" && rankDelta < 0) rankTxt += ` · ▼ ${rankDelta}`;
     stampWrap.appendChild(
       el("span", `f-tag-pill mono ${rank === 1 || (rankDelta && rankDelta > 0) ? "tone-lime" : "tone-blue"}`, rankTxt)
     );
@@ -211,11 +210,11 @@ export function renderMatchdayReveal(
       el(
         "span",
         `f-tag-pill mono ${wonTransfer ? "tone-lime" : "tone-neutral"}`,
-        `PICK'EMS ${pickemResult.correct}/${pickemResult.total}${wonTransfer ? " · +1 FREE TRANSFER!" : ""}`
+        `TIPOVAČKA ${pickemResult.correct}/${pickemResult.total}${wonTransfer ? " · +1 PŘESTUP ZDARMA!" : ""}`
       )
     );
   } else if (wonTransfer) {
-    stampWrap.appendChild(el("span", "f-tag-pill tone-lime mono", "+1 FREE TRANSFER WON"));
+    stampWrap.appendChild(el("span", "f-tag-pill tone-lime mono", "+1 PŘESTUP ZDARMA"));
   }
   if (rivalCallout) {
     stampWrap.appendChild(el("div", "f-reveal-rival mono", rivalCallout));
@@ -228,7 +227,7 @@ export function renderMatchdayReveal(
     const shareBtn = el("button", "f-btn f-btn-primary f-btn-lg f-reveal-cta");
     shareBtn.type = "button";
     shareBtn.appendChild(svgIcon("share", 15));
-    shareBtn.appendChild(el("span", "", "Share Scorecard PNG"));
+    shareBtn.appendChild(el("span", "", "Sdílet kartu PNG"));
     shareBtn.addEventListener("click", () => {
       sfx.pick();
       onShare();
@@ -236,7 +235,13 @@ export function renderMatchdayReveal(
     actions.appendChild(shareBtn);
   }
 
-  const leagueBtn = el("button", "f-btn f-btn-secondary f-reveal-secondary", "View League Standings");
+  const leagueBtn = el(
+    "button",
+    onShare
+      ? "f-btn f-btn-secondary f-reveal-secondary"
+      : "f-btn f-btn-primary f-btn-lg f-reveal-cta",
+    "Zobrazit pořadí ligy"
+  );
   leagueBtn.type = "button";
   leagueBtn.addEventListener("click", () => {
     clearRevealTimers();
@@ -272,7 +277,7 @@ export function renderMatchdayReveal(
       window.setTimeout(() => {
         totalBox.classList.add("is-shown");
         const finalVal = Number(receipt.final_points || 0);
-        animateNumber(totalValEl, 0, finalVal, (v) => `${formatFantasyPoints(v)} pts`, 460);
+        animateNumber(totalValEl, 0, finalVal, (v) => `${formatFantasyPoints(v)} b.`, 460);
         sfx.complete();
         const rect = totalBox.getBoundingClientRect();
         if (rect.width > 0 && finalVal > 0) spawnTierSparks(rect, "#d1d626", 14);

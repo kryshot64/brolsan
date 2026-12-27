@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="cs">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Buzernat" />
   <title>Buzernat Fantasy</title>
-  <meta name="description" content="Unofficial friends-league Czech parliamentary debate fantasy — not affiliated with Asociace debatních klubů (ADK)." />
+  <meta name="description" content="Neoficiální komunitní fantasy liga české parlamentní debaty — není spojena s Asociací debatních klubů (ADK)." />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./ico.ico?v=3" type="image/x-icon" />
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
@@ -19,15 +19,15 @@
   <link rel="preload" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800;900&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet" /></noscript>
   <link rel="modulepreload" href="./fantasy/firebase.js?v=10" />
-  <link rel="modulepreload" href="./fantasy/api.js?v=10" />
-  <link rel="modulepreload" href="./fantasy/pricing.js?v=10" />
-  <link rel="modulepreload" href="./fantasy/ui_dom.js?v=10" />
-  <link rel="modulepreload" href="./fantasy/ui_motion.js?v=12" />
-  <link rel="modulepreload" href="./fantasy/ui_pitch.js?v=13" />
-  <link rel="modulepreload" href="./fantasy/ui_market.js?v=12" />
-  <link rel="modulepreload" href="./fantasy/ui_onboarding.js?v=12" />
-  <link rel="modulepreload" href="./fantasy/ui_tutorial.js?v=9" />
-  <link rel="stylesheet" href="./fantasy/fantasy.css?v=20" />
+  <link rel="modulepreload" href="./fantasy/api.js?v=12" />
+  <link rel="modulepreload" href="./fantasy/pricing.js?v=12" />
+  <link rel="modulepreload" href="./fantasy/ui_dom.js?v=12" />
+  <link rel="modulepreload" href="./fantasy/ui_motion.js?v=13" />
+  <link rel="modulepreload" href="./fantasy/ui_pitch.js?v=16" />
+  <link rel="modulepreload" href="./fantasy/ui_market.js?v=17" />
+  <link rel="modulepreload" href="./fantasy/ui_onboarding.js?v=18" />
+  <link rel="modulepreload" href="./fantasy/ui_tutorial.js?v=18" />
+  <link rel="stylesheet" href="./fantasy/fantasy.css?v=26" />
 </head>
 <body class="f-body f-pw-locked">
   <!-- Full-Viewport Password Gate (blocks direct URL access until unlocked) -->
@@ -42,25 +42,25 @@
         <div class="f-pw-icon" aria-hidden="true">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
         </div>
-        <div class="f-eyebrow mono">BUZERNAT FANTASY &middot; RESTRICTED ACCESS</div>
-        <h1 id="pw-gate-title" class="f-pw-title">Password Required</h1>
-        <p class="f-pw-sub">Buzernat Fantasy is currently password-protected. Enter the access password to continue.</p>
+        <div class="f-eyebrow mono">BUZERNAT FANTASY &middot; OMEZENÝ PŘÍSTUP</div>
+        <h1 id="pw-gate-title" class="f-pw-title">Vyžadováno heslo</h1>
+        <p class="f-pw-sub">Zadej přístupové heslo.</p>
         <form id="fantasy-pw-form" class="f-pw-form" autocomplete="off">
-          <label for="fantasy-pw-input" class="sr-only">Access password</label>
+          <label for="fantasy-pw-input" class="sr-only">Přístupové heslo</label>
           <input
             type="password"
             id="fantasy-pw-input"
             class="f-input f-pw-input"
-            placeholder="Enter password..."
+            placeholder="Zadej heslo…"
             autocomplete="off"
             spellcheck="false"
             autofocus
             required
           />
-          <button type="submit" id="fantasy-pw-submit" class="f-btn f-btn-primary f-btn-lg f-pw-submit">Unlock Fantasy</button>
+          <button type="submit" id="fantasy-pw-submit" class="f-btn f-btn-primary f-btn-lg f-pw-submit">Odemknout Fantasy</button>
         </form>
         <p id="fantasy-pw-error" class="f-pw-error hidden" role="alert" aria-live="assertive"></p>
-        <a class="f-pw-back mono" href="./index.html#analytics">&larr; Back to Analytics</a>
+        <a class="f-pw-back mono" href="./index.html#analytics">&larr; Zpět na Analytics</a>
       </div>
     </div>
   </section>
@@ -73,20 +73,16 @@
     <div class="bz-topbar-inner">
       <div class="bz-mode-group">
         <a class="bz-brand-wordmark" href="./index.html">Buzernat</a>
-        <nav class="bz-mode-switcher" aria-label="Switch mode">
+        <nav class="bz-mode-switcher" aria-label="Přepnout režim">
           <a class="bz-mode-btn" href="./index.html#analytics">Analytics</a>
           <span class="bz-mode-btn is-active mode-fantasy" aria-current="page">Fantasy</span>
         </nav>
-        <div class="bz-disclaimer-inline" role="note" aria-label="Unofficial project disclaimer" title="Independent community project — not affiliated with, endorsed by, or operated by Asociace debatních klubů, z. s. (ADK).">
-          <span class="bz-disclaimer-badge mono">UNOFFICIAL</span>
-          <span class="bz-disclaimer-text"><strong>Not</strong> affiliated with Asociace debatn&iacute;ch klub&#367; (ADK)</span>
-        </div>
       </div>
       <div class="f-top-actions">
-        <button id="btn-sfx-toggle" class="f-icon-btn" type="button" title="Toggle tactile sound effects" aria-label="Toggle sound effects" aria-pressed="true"></button>
-        <button id="btn-open-rules" class="f-mini-btn" type="button">Rules</button>
+        <button id="btn-sfx-toggle" class="f-icon-btn" type="button" title="Zapnout/vypnout zvuky" aria-label="Zapnout/vypnout zvuky" aria-pressed="true"></button>
+        <button id="btn-open-rules" class="f-mini-btn" type="button">Pravidla</button>
         <button id="btn-open-account" class="f-account-pill hidden" type="button">
-          <span id="user-badge-name">Manager</span>
+          <span id="user-badge-name">Trenér</span>
         </button>
       </div>
     </div>
@@ -96,7 +92,7 @@
     <div id="fantasy-toast" class="f-toast hidden" role="status" aria-live="polite"></div>
 
     <!-- Instant First-Paint Boot Skeleton (0ms blank void while Auth + Firestore hydrate) -->
-    <section id="boot-skeleton" class="f-boot-skeleton" data-mode="auth" aria-busy="true" aria-label="Loading Buzernat Fantasy">
+    <section id="boot-skeleton" class="f-boot-skeleton" data-mode="auth" aria-busy="true" aria-label="Načítám Buzernat Fantasy">
       <!-- Auth Gate Skeleton (shown by default for signed-out / first-time visitors) -->
       <div class="f-skel-auth">
         <div class="f-skel-card f-skel-auth-card">
@@ -262,7 +258,7 @@
             appLoaded = true;
             var mod = document.createElement("script");
             mod.type = "module";
-            mod.src = "./fantasy/app.js?v=23";
+            mod.src = "./fantasy/app.js?v=33";
             document.body.appendChild(mod);
           }
 
@@ -273,8 +269,8 @@
               var isFile = window.location.protocol === "file:";
               toast.dataset.tone = "error";
               toast.textContent = isFile
-                ? "Buzernat Fantasy cannot run over file:// — open it via http://localhost or buzernat.cz."
-                : "Fantasy failed to finish loading" + (bootErr ? " (" + bootErr + ")" : "") + ". Press Ctrl+Shift+R to hard-reload.";
+                ? "Buzernat Fantasy nejde spustit přes file:// — otevři ho přes http://localhost nebo buzernat.cz."
+                : "Fantasy se nepodařilo načíst" + (bootErr ? " (" + bootErr + ")" : "") + ". Zkus tvrdý reload (Ctrl+Shift+R).";
               toast.classList.remove("hidden");
             }
           }, 4500);
@@ -284,8 +280,11 @@
         try {
           isUnlocked = window.sessionStorage.getItem(PW_STORAGE_KEY) === PW_HASH;
         } catch (_e) {}
+        var isLocalPreview =
+          (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") &&
+          /[?&]preview=(tutorial|signin)\b/.test(window.location.search);
 
-        if (isUnlocked) {
+        if (isUnlocked || isLocalPreview) {
           unlockAndBoot();
         } else {
           var form = document.getElementById("fantasy-pw-form");
@@ -305,7 +304,7 @@
                   unlockAndBoot();
                 } else {
                   if (errEl) {
-                    errEl.textContent = "Incorrect password.";
+                    errEl.textContent = "Nesprávné heslo.";
                     errEl.classList.remove("hidden");
                   }
                   input.classList.remove("is-invalid");
@@ -332,20 +331,20 @@
       <div id="tournament-hero-mount"></div>
 
       <!-- Primary Navigation Tabs (Top on desktop, fixed thumb-zone Bottom Nav on mobile) -->
-      <nav class="f-tabs" aria-label="Fantasy sections">
+      <nav class="f-tabs" aria-label="Sekce Fantasy">
         <button type="button" class="f-tab-btn is-active" data-tab-btn="roster">
           <svg class="f-tab-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 5v6c0 5.25 3.4 9.9 8 11 4.6-1.1 8-5.75 8-11V5l-8-3Z"/></svg>
-          <span class="f-tab-lbl">Squad</span>
+          <span class="f-tab-lbl">Tým</span>
           <span id="tab-badge-roster" class="f-tab-pill mono">0/5</span>
         </button>
         <button type="button" class="f-tab-btn" data-tab-btn="pickems">
           <svg class="f-tab-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-          <span class="f-tab-lbl">Pick'ems</span>
+          <span class="f-tab-lbl">Tipovačka</span>
           <span id="tab-badge-pickems" class="f-tab-pill mono hidden"></span>
         </button>
         <button type="button" class="f-tab-btn" data-tab-btn="league">
           <svg class="f-tab-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
-          <span class="f-tab-lbl">League</span>
+          <span class="f-tab-lbl">Liga</span>
           <span id="tab-badge-league" class="f-tab-pill mono hidden"></span>
         </button>
       </nav>
@@ -353,7 +352,7 @@
       <!-- TAB 1: My Squad (5-Socket Pitch + Non-Blocking Side-by-Side Market Dock) -->
       <div data-tab-panel="roster" class="f-squad-workspace">
         <div id="pitch-mount" class="f-pitch-col"></div>
-        <aside id="market-mount" class="f-market-col" aria-label="Debater Market"></aside>
+        <aside id="market-mount" class="f-market-col" aria-label="Burza debatérů"></aside>
       </div>
 
       <!-- TAB 2: Tournament Pick'ems (+1 Free Transfer Reward) -->
@@ -375,13 +374,13 @@
         <div class="f-footer-links">
           <a class="f-footer-link" href="./index.html#analytics">Analytics</a>
           <span class="f-footer-sep" aria-hidden="true">&middot;</span>
-          <a class="f-footer-link" href="./index.html">Portal</a>
+          <a class="f-footer-link" href="./index.html">Portál</a>
           <span class="f-footer-sep" aria-hidden="true">&middot;</span>
-          <a class="f-footer-link" id="f-removal-link" href="mailto:krystofolsa@gmail.com?subject=Buzernat%20Profile%20Removal%20Request">Request Profile Removal</a>
+          <a class="f-footer-link" id="f-removal-link" href="mailto:krystofolsa@gmail.com?subject=Buzernat%20%C5%BD%C3%A1dost%20o%20odstran%C4%9Bn%C3%AD%20profilu">Žádost o odstranění profilu</a>
         </div>
       </div>
       <p class="f-footer-disclaimer">
-        <strong>Disclaimer:</strong> Buzernat is an independent, unofficial community project and is <strong>not</strong> affiliated with, endorsed by, or operated by <strong>Asociace debatn&iacute;ch klub&#367;, z. s. (ADK)</strong>. All Fantasy scores, ratings, and statistics are unofficial and compiled independently from publicly accessible tournament results.
+        Neoficiální komunitní projekt, není spojen s Asociací debatních klubů (ADK). Hodnocení a body vycházejí z veřejných výsledků turnajů.
       </p>
     </div>
   </footer>
@@ -390,19 +389,19 @@
   <div id="market-sheet-backdrop" class="f-sheet-backdrop hidden" aria-hidden="true"></div>
   <div id="slot-sheet-backdrop" class="f-sheet-backdrop hidden" aria-hidden="true"></div>
   <div id="scorecard-sheet-backdrop" class="f-sheet-backdrop hidden" aria-hidden="true"></div>
-  <div id="slot-action-sheet" class="f-slot-sheet hidden" role="dialog" aria-modal="true" aria-label="Slot actions"></div>
+  <div id="slot-action-sheet" class="f-slot-sheet hidden" role="dialog" aria-modal="true" aria-label="Akce pro místo"></div>
 
   <!-- Sleek Persistent Sticky Save Bar (spans Roster & Pick'ems) -->
-  <div id="sticky-save-bar" class="f-savebar hidden" role="region" aria-label="Unsaved changes"></div>
+  <div id="sticky-save-bar" class="f-savebar hidden" role="region" aria-label="Neuložené změny"></div>
 
   <!-- Manager Profile & Friend Leagues Modal -->
-  <div id="account-modal" class="f-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Manager Profile and Leagues"></div>
+  <div id="account-modal" class="f-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Profil trenéra a kamarádská liga"></div>
 
   <!-- Matchday Reveal Ceremony Overlay (1x per newly scored event, skippable) -->
-  <div id="matchday-reveal-modal" class="f-reveal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Matchday Reveal"></div>
+  <div id="matchday-reveal-modal" class="f-reveal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Vyhodnocení kola"></div>
 
   <!-- Visual Paginated Rules / Guide Carousel Modal (rendered by ui_tutorial.js) -->
-  <div id="rules-modal" class="f-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Buzernat Fantasy Guide"></div>
+  <div id="rules-modal" class="f-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Pravidla Buzernat Fantasy"></div>
 
   <!-- 2-Phase Active Spotlight Coach-Mark Tour Overlay -->
   <div id="tour-overlay" class="f-tour-overlay hidden"></div>

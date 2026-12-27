@@ -12,7 +12,7 @@ import {
   formatFantasyPoints,
   sanitizeFilenameSlug,
   speakerTierLabel,
-} from "./ui_dom.js?v=10";
+} from "./ui_dom.js?v=12";
 
 const W = 1080;
 const H = 1350;
@@ -220,7 +220,7 @@ function drawFooter(ctx, leftText) {
 
 async function deliverCanvasPng(canvas, filename, { title, text }) {
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-  if (!blob) throw new Error("Could not render PNG image.");
+  if (!blob) throw new Error("Nepodařilo se vygenerovat obrázek PNG.");
 
   const file = new File([blob], filename, { type: "image/png" });
   if (
@@ -266,7 +266,7 @@ function drawSquadSlotBox(ctx, x, y, w, h, debater, { role, isCaptain = false })
   ctx.fillStyle = isCaptain ? C.lime : C.textMuted;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText(isCaptain ? "★ CAPTAIN · 2×" : role, x + 22, y + 20);
+  ctx.fillText(isCaptain ? "★ KAPITÁN · 2×" : role, x + 22, y + 20);
 
   if (debater) {
     ctx.fillStyle = C.text;
@@ -292,10 +292,10 @@ export async function shareSquadCard({
   subs = [],
   captainId = null,
   debatersById,
-  eventLabel = "Upcoming Tournament",
-  splitLabel = "Winter Split",
+  eventLabel = "Nadcházející turnaj",
+  splitLabel = "Zimní půlsezóna",
   leagueName = "",
-  managerName = "Manager",
+  managerName = "Trenér",
   totalCost = 0,
 }) {
   if (document.fonts && document.fonts.ready) {
@@ -320,7 +320,7 @@ export async function shareSquadCard({
 
   ctx.font = '900 54px "Outfit", system-ui, sans-serif';
   ctx.fillStyle = C.text;
-  ctx.fillText(truncateText(ctx, `${managerName}'s Squad`, W - 112), 56, 82);
+  ctx.fillText(truncateText(ctx, `Tým · ${managerName}`, W - 112), 56, 82);
 
   let px = 56;
   px += drawPill(ctx, px, 158, truncateText(ctx, eventLabel, 460), {
@@ -361,7 +361,7 @@ export async function shareSquadCard({
   ctx.stroke();
 
   // Row 1: Captain (centered)
-  drawSquadSlotBox(ctx, W / 2 - 230, 264, 460, 294, capDeb, { role: "CAPTAIN", isCaptain: true });
+  drawSquadSlotBox(ctx, W / 2 - 230, 264, 460, 294, capDeb, { role: "KAPITÁN", isCaptain: true });
 
   // Row 2: 2 Starters
   const colW = 442;
@@ -380,18 +380,18 @@ export async function shareSquadCard({
   ctx.font = '700 18px "IBM Plex Mono", monospace';
   ctx.fillStyle = C.textMuted;
   ctx.textAlign = "left";
-  ctx.fillText("BENCH · ORDERED AUTO-SUBS", 88, 904);
+  ctx.fillText("LAVIČKA · AUTO-NÁHRADA", 88, 904);
 
   // Row 3: 2 Bench Subs
-  drawSquadSlotBox(ctx, 88, 938, colW, 260, b0, { role: "1ST SUB" });
-  drawSquadSlotBox(ctx, W - 88 - colW, 938, colW, 260, b1, { role: "2ND SUB" });
+  drawSquadSlotBox(ctx, 88, 938, colW, 260, b0, { role: "1. NÁHRADNÍK" });
+  drawSquadSlotBox(ctx, W - 88 - colW, 938, colW, 260, b1, { role: "2. NÁHRADNÍK" });
 
-  drawFooter(ctx, `5-DEBATER LINEUP · ${String(managerName || "").toUpperCase()}`);
+  drawFooter(ctx, `SESTAVA 5 DEBATÉRŮ · ${String(managerName || "").toUpperCase()}`);
 
-  const slug = sanitizeFilenameSlug(managerName, "squad", 24);
-  return deliverCanvasPng(canvas, `buzernat-squad-${slug}.png`, {
-    title: `${managerName}'s Buzernat Fantasy Squad`,
-    text: `My 5-debater lineup for ${eventLabel} (${Number(totalCost).toFixed(1)}M/100M)`,
+  const slug = sanitizeFilenameSlug(managerName, "tym", 24);
+  return deliverCanvasPng(canvas, `buzernat-tym-${slug}.png`, {
+    title: `Tým ${managerName} v Buzernat Fantasy`,
+    text: `Moje sestava 5 debatérů na ${eventLabel} (${Number(totalCost).toFixed(1)}M/100M)`,
   });
 }
 
@@ -400,10 +400,10 @@ export async function shareSquadCard({
  */
 export async function shareScorecardCard({
   receipt,
-  eventLabel = "Matchday",
-  splitLabel = "Winter Split",
+  eventLabel = "Kolo",
+  splitLabel = "Zimní půlsezóna",
   leagueName = "",
-  managerName = "Manager",
+  managerName = "Trenér",
   rank = null,
   rankDelta = null,
   isMvp = false,
@@ -428,7 +428,7 @@ export async function shareScorecardCard({
   ctx.fillStyle = C.blue;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText(`MATCHDAY SCORECARD · ${String(splitLabel || "").toUpperCase()}`, 56, 46);
+  ctx.fillText(`VÝSLEDKY KOLA · ${String(splitLabel || "").toUpperCase()}`, 56, 46);
 
   ctx.font = '900 52px "Outfit", system-ui, sans-serif';
   ctx.fillStyle = C.text;
@@ -449,7 +449,7 @@ export async function shareScorecardCard({
     }) + 12;
   }
   if (isMvp) {
-    drawPill(ctx, px, 154, "★ MATCHDAY MVP", {
+    drawPill(ctx, px, 154, "★ MVP KOLA", {
       bg: "rgba(209,214,38,0.16)",
       border: C.lime,
       color: C.lime,
@@ -467,11 +467,11 @@ export async function shareScorecardCard({
   ctx.font = '700 20px "IBM Plex Mono", monospace';
   ctx.fillStyle = C.textMuted;
   ctx.textAlign = "left";
-  ctx.fillText("NET MATCHDAY SCORE", 92, 254);
+  ctx.fillText("CELKEM ZA KOLO", 92, 254);
 
   ctx.font = '900 84px "Outfit", system-ui, sans-serif';
   ctx.fillStyle = C.lime;
-  ctx.fillText(`${formatFantasyPoints(receipt.final_points)} PTS`, 92, 286);
+  ctx.fillText(`${formatFantasyPoints(receipt.final_points)} B.`, 92, 286);
 
   if (rank !== null) {
     ctx.textAlign = "right";
@@ -481,11 +481,11 @@ export async function shareScorecardCard({
     if (typeof rankDelta === "number" && rankDelta !== 0) {
       ctx.font = '700 24px "IBM Plex Mono", monospace';
       ctx.fillStyle = rankDelta > 0 ? C.lime : C.orange;
-      ctx.fillText(rankDelta > 0 ? `▲ +${rankDelta} RANK` : `▼ ${rankDelta} RANK`, W - 92, 330);
+      ctx.fillText(rankDelta > 0 ? `▲ +${rankDelta} POŘADÍ` : `▼ ${rankDelta} POŘADÍ`, W - 92, 330);
     } else {
       ctx.font = '600 20px "IBM Plex Mono", monospace';
       ctx.fillStyle = C.textMuted;
-      ctx.fillText("LEAGUE RANK", W - 92, 330);
+      ctx.fillText("POŘADÍ V LIZE", W - 92, 330);
     }
   }
 
@@ -518,7 +518,7 @@ export async function shareScorecardCard({
     let tx = 212;
     const tagY = cy + 80;
     if (isCap) {
-      tx += drawPill(ctx, tx, tagY, `${s.multiplier || 2}× CAPTAIN`, {
+      tx += drawPill(ctx, tx, tagY, `${s.multiplier || 2}× KAPITÁN`, {
         bg: "rgba(209,214,38,0.14)",
         border: C.lime,
         color: C.lime,
@@ -535,13 +535,13 @@ export async function shareScorecardCard({
     if (s.did_play === false) {
       statPills.push("DNP");
     } else {
-      if (Number(s.attendance) > 0) statPills.push(`+${s.attendance} ATT`);
+      if (Number(s.attendance) > 0) statPills.push(`+${s.attendance} ÚČ.`);
       if (Number(s.speaker_perf) > 0) {
         statPills.push(speakerTierLabel(Number(s.speaker_perf), true).toUpperCase());
       }
-      if (Number(s.round_wins) > 0) statPills.push(`+${s.round_wins} WINS`);
+      if (Number(s.round_wins) > 0) statPills.push(`+${s.round_wins} V`);
       if (Number(s.tryouts_bonus) > 0) statPills.push(`+${s.tryouts_bonus} TRYOUTS`);
-      if (statPills.length === 0) statPills.push("0 PTS");
+      if (statPills.length === 0) statPills.push("0 B.");
     }
     statPills.forEach((lbl) => {
       sx += drawPill(ctx, sx, statY, lbl, {
@@ -581,8 +581,8 @@ export async function shareScorecardCard({
   const wNum = Number(receipt.event_weight || 1);
   const formula =
     wNum === 1 && pen === 0
-      ? `SQUAD TOTAL`
-      : `SQUAD ${formatFantasyPoints(receipt.raw_squad_points)}` +
+      ? `TÝM CELKEM`
+      : `TÝM ${formatFantasyPoints(receipt.raw_squad_points)}` +
         (wNum !== 1 ? ` × ${wNum}×` : "") +
         (pen > 0 ? ` − ${formatFantasyPoints(pen)} PEN` : "");
   ctx.font = '600 22px "IBM Plex Mono", monospace';
@@ -594,14 +594,14 @@ export async function shareScorecardCard({
   ctx.font = '700 28px "IBM Plex Mono", monospace';
   ctx.fillStyle = C.lime;
   ctx.textAlign = "right";
-  ctx.fillText(`${formatFantasyPoints(receipt.final_points)} PTS`, W - 84, cy + 44);
+  ctx.fillText(`${formatFantasyPoints(receipt.final_points)} B.`, W - 84, cy + 44);
 
   drawFooter(ctx, `${String(eventLabel || "").toUpperCase()} · ${String(leagueName || "FANTASY").toUpperCase()}`);
 
-  const slug = sanitizeFilenameSlug(managerName, "scorecard", 24);
-  return deliverCanvasPng(canvas, `buzernat-scorecard-${slug}.png`, {
-    title: `${managerName} scored ${formatFantasyPoints(receipt.final_points)} pts`,
-    text: `${managerName}'s Buzernat Fantasy scorecard for ${eventLabel}`,
+  const slug = sanitizeFilenameSlug(managerName, "vysledky", 24);
+  return deliverCanvasPng(canvas, `buzernat-kolo-${slug}.png`, {
+    title: `${managerName} získal/a ${formatFantasyPoints(receipt.final_points)} b.`,
+    text: `Výsledky kola v Buzernat Fantasy (${managerName}, ${eventLabel})`,
   });
 }
 
@@ -611,10 +611,10 @@ export async function shareScorecardCard({
 export async function shareH2HCard({
   myReceipt,
   rivalReceipt,
-  myName = "You",
-  rivalName = "Rival",
-  eventLabel = "Matchday",
-  splitLabel = "Winter Split",
+  myName = "Ty",
+  rivalName = "Soupeř",
+  eventLabel = "Kolo",
+  splitLabel = "Zimní půlsezóna",
   leagueName = "",
   debatersById = null,
 }) {
@@ -643,7 +643,7 @@ export async function shareH2HCard({
   ctx.fillStyle = C.blue;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText(`HEAD-TO-HEAD · ${String(splitLabel || "").toUpperCase()}`, 56, 46);
+  ctx.fillText(`SROVNÁNÍ H2H · ${String(splitLabel || "").toUpperCase()}`, 56, 46);
 
   ctx.font = '900 48px "Outfit", system-ui, sans-serif';
   ctx.fillStyle = C.text;
@@ -687,7 +687,7 @@ export async function shareH2HCard({
   ctx.fillText("VS", W / 2, 294);
 
   const verdictTxt = tied
-    ? "DEAD HEAT"
+    ? "REMÍZA"
     : myWin
       ? `${truncateText(ctx, myName.toUpperCase(), 180)} +${formatFantasyPoints(diff)}`
       : `${truncateText(ctx, rivalName.toUpperCase(), 180)} +${formatFantasyPoints(Math.abs(diff))}`;
@@ -757,7 +757,7 @@ export async function shareH2HCard({
         }) + 8;
       }
       if (isShared) {
-        drawPill(ctx, tx, y + 74, "SHARED", {
+        drawPill(ctx, tx, y + 74, "SPOLEČNÝ", {
           bg: C.bg,
           border: C.hairline,
           color: C.textMuted,
@@ -769,7 +769,7 @@ export async function shareH2HCard({
 
       ctx.font = '900 44px "Outfit", system-ui, sans-serif';
       ctx.fillStyle = Number(s.final_points) > 0 ? C.lime : C.textMuted;
-      ctx.fillText(`${Number(s.final_points) > 0 ? "+" : ""}${s.final_points} pts`, x + 124, y + 128);
+      ctx.fillText(`${Number(s.final_points) > 0 ? "+" : ""}${s.final_points} b.`, x + 124, y + 128);
 
       if (isCap && Number(s.base_points) > 0) {
         ctx.font = '600 18px "IBM Plex Mono", monospace';
@@ -784,11 +784,11 @@ export async function shareH2HCard({
   drawH2HColumn(myStarters, colLeftX, rvIds);
   drawH2HColumn(rvStarters, colRightX, myIds);
 
-  drawFooter(ctx, `H2H MATCHUP · ${String(eventLabel || "").toUpperCase()}`);
+  drawFooter(ctx, `SROVNÁNÍ H2H · ${String(eventLabel || "").toUpperCase()}`);
 
   const slug = sanitizeFilenameSlug(`${myName}-vs-${rivalName}`, "h2h", 32);
   return deliverCanvasPng(canvas, `buzernat-h2h-${slug}.png`, {
     title: `${myName} (${formatFantasyPoints(myPts)}) vs. ${rivalName} (${formatFantasyPoints(rvPts)})`,
-    text: `Head-to-head on ${eventLabel} — Buzernat Fantasy`,
+    text: `Srovnání H2H na ${eventLabel} — Buzernat Fantasy`,
   });
 }

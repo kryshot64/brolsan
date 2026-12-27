@@ -6,7 +6,7 @@
  * Strict safe DOM APIs only (createElement / textContent) — zero neon glow.
  */
 
-import { debaterSparkColor, el, renderShieldToken, svgIcon } from "./ui_dom.js?v=10";
+import { debaterSparkColor, el, renderShieldToken, svgIcon } from "./ui_dom.js?v=12";
 
 const SFX_STORAGE_KEY = "karticky_fantasy_sfx";
 
@@ -470,10 +470,9 @@ export function attachShieldDrag(handleEl, {
     const mountSellZone = (layer) => {
       const mktPanel = document.querySelector("#market-mount:not(.is-sheet-mode) .f-market-panel");
       const mktRect = mktPanel ? mktPanel.getBoundingClientRect() : null;
-      const refundTxt = debater && typeof debater._price === "number" ? `+${debater._price.toFixed(1)}M REFUND` : "";
+      const refundTxt = debater && typeof debater._price === "number" ? `VRÁCENÍ +${debater._price.toFixed(1)}M` : "";
 
       if (mktPanel && mktRect && mktRect.width > 120 && mktRect.height > 120) {
-        // Desktop: turn the entire Market panel red as the Drop-to-Sell zone!
         sellMarketPanel = mktPanel;
         mktPanel.classList.add("is-sell-target");
         sellZoneEl = el("div", "f-market-sell-overlay");
@@ -481,7 +480,7 @@ export function attachShieldDrag(handleEl, {
         const ico = el("div", "f-market-sell-ico");
         ico.appendChild(svgIcon("close", 28));
         inner.appendChild(ico);
-        inner.appendChild(el("div", "f-market-sell-title mono", "DROP HERE TO SELL"));
+        inner.appendChild(el("div", "f-market-sell-title mono", "PŘETÁHNI SEM PRO PRODEJ"));
         if (refundTxt) {
           inner.appendChild(el("div", "f-market-sell-sub mono", refundTxt));
         }
@@ -490,13 +489,12 @@ export function attachShieldDrag(handleEl, {
         sellZoneHitTarget = mktPanel;
         window.requestAnimationFrame(() => sellZoneEl && sellZoneEl.classList.add("is-visible"));
       } else {
-        // Mobile / Compact viewport: slide up a matching full-width red Market Sell Zone
         sellZoneEl = el("div", "f-mobile-sell-zone");
         const ico = el("span", "f-market-sell-ico is-sm");
         ico.appendChild(svgIcon("close", 20));
         sellZoneEl.appendChild(ico);
         const copy = el("div", "f-mobile-sell-copy");
-        copy.appendChild(el("span", "f-market-sell-title mono", "DROP HERE TO SELL"));
+        copy.appendChild(el("span", "f-market-sell-title mono", "PŘETÁHNI SEM PRO PRODEJ"));
         if (refundTxt) {
           copy.appendChild(el("span", "f-market-sell-sub mono", refundTxt));
         }
@@ -755,7 +753,7 @@ export function attachShieldDrag(handleEl, {
         const originSock = handleEl.closest("[data-shield-socket]");
         cleanupDragVisuals(originRect);
         if (rejectedSock && rejectedCheck && !rejectedCheck.ok) {
-          const reason = rejectedCheck.reason || "Swap not allowed.";
+          const reason = rejectedCheck.reason || "Tahle výměna není povolená.";
           sfx.reject();
           triggerSocketRejectFlash(rejectedSock, reason);
           if (originSock && originSock !== rejectedSock) {

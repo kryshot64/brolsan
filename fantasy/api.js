@@ -56,7 +56,7 @@ export async function getManagerProfile(uid) {
 export async function saveManagerProfile(uid, { display_name, linked_debater_id = null }) {
   const cleanName = String(display_name || "").trim();
   if (!cleanName || cleanName.length > 60) {
-    throw new Error("Display name must be 1–60 characters.");
+    throw new Error("Jméno trenéra musí mít 1–60 znaků.");
   }
   const cleanDebater = linked_debater_id ? String(linked_debater_id).trim() : null;
   const db = getFirebaseDb();
@@ -131,7 +131,7 @@ export async function getCompiledLeague(splitId, inviteCode) {
 export async function getLeague(inviteCode) {
   const code = normalizeInviteCode(inviteCode);
   if (!INVITE_CODE_RE.test(code)) {
-    throw new Error("Invite code must be 6 uppercase letters/digits.");
+    throw new Error("Kód pozvánky musí mít 6 velkých písmen nebo číslic.");
   }
   const db = getFirebaseDb();
   const snap = await getDoc(doc(db, "leagues", code));
@@ -150,18 +150,18 @@ export async function listMyLeagues(uid) {
 export async function createLeague(uid, { name, settings = null, inviteCode = null }) {
   const cleanName = String(name || "").trim();
   if (!cleanName || cleanName.length > 60) {
-    throw new Error("League name must be 1–60 characters.");
+    throw new Error("Název ligy musí mít 1–60 znaků.");
   }
   const code = inviteCode ? normalizeInviteCode(inviteCode) : generateInviteCode();
   if (!INVITE_CODE_RE.test(code)) {
-    throw new Error("Invite code must be 6 uppercase letters/digits.");
+    throw new Error("Kód pozvánky musí mít 6 velkých písmen nebo číslic.");
   }
 
   const db = getFirebaseDb();
   const ref = doc(db, "leagues", code);
   const existing = await getDoc(ref);
   if (existing.exists()) {
-    throw new Error(`Invite code ${code} already exists. Retry with a fresh code.`);
+    throw new Error(`Kód pozvánky ${code} už existuje. Zkus to znovu.`);
   }
 
   await setDoc(ref, {
@@ -178,7 +178,7 @@ export async function createLeague(uid, { name, settings = null, inviteCode = nu
 export async function joinLeague(inviteCode, uid) {
   const code = normalizeInviteCode(inviteCode);
   if (!INVITE_CODE_RE.test(code)) {
-    throw new Error("Invite code must be 6 uppercase letters/digits.");
+    throw new Error("Kód pozvánky musí mít 6 velkých písmen nebo číslic.");
   }
   const db = getFirebaseDb();
   await updateDoc(doc(db, "leagues", code), {
@@ -191,7 +191,7 @@ export async function joinLeague(inviteCode, uid) {
 export async function leaveLeague(inviteCode, uid) {
   const code = normalizeInviteCode(inviteCode);
   if (!INVITE_CODE_RE.test(code)) {
-    throw new Error("Invite code must be 6 uppercase letters/digits.");
+    throw new Error("Kód pozvánky musí mít 6 velkých písmen nebo číslic.");
   }
   const db = getFirebaseDb();
   await updateDoc(doc(db, "leagues", code), {
@@ -214,10 +214,10 @@ export async function getMyEntry(eventId, uid) {
 
 export async function saveMyEntry(eventId, uid, payload) {
   if (!eventId || typeof eventId !== "string") {
-    throw new Error("eventId is required.");
+    throw new Error("Chybí identifikátor turnaje.");
   }
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    throw new Error("Entry payload must be a plain JSON object.");
+    throw new Error("Neplatný formát sestavy.");
   }
   const db = getFirebaseDb();
   const ref = doc(db, "entries", entryDocId(eventId, uid));
