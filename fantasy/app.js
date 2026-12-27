@@ -96,7 +96,7 @@ import {
   getSpotlightSteps,
   renderRulesCarouselModal,
   renderSpotlightTour,
-} from "./ui_tutorial.js?v=18";
+} from "./ui_tutorial.js?v=19";
 
 // Lazy-loaded non-initial UI modules (keeps initial JS critical path lean)
 let _shareCardModPromise = null;

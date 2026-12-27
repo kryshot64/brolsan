@@ -961,7 +961,7 @@ function buildIntroCard3Team() {
     el(
       "p",
       "f-intro-body",
-      "Kapitán (2x body) + 2 starteři získávají body. 2 náhradníci čekají na lavičce a nastoupí jen, když některý starter vynechá turnaj."
+      "Tví 3 debatéři získávají body. Jeden z nich je kapitán - ten získává bodů dvojnásobek! 2 náhradníci čekají na lavičce a nastoupí jen, když někdo z tvé trojice vynechá turnaj."
     )
   );
   wrap.appendChild(
