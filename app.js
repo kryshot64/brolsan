@@ -5094,6 +5094,8 @@
     const ibTier = renderer.getIbTier(debater);
     const starDisplay = renderer.getStarDisplay(debater);
     const totals = totalCareerStats(debater);
+    const klubovkyCount = Number(debater.klubovky_count || 0);
+    const totalSpeechesAll = totals.speeches + klubovkyCount;
 
     const positionsEntries = Object.entries(debater.positions_spoken || {}).sort(
       (a, b) => b[1] - a[1]
@@ -5131,7 +5133,8 @@
               </div>
               <div class="kpi-tile">
                 <div class="kpi-lbl">Řeči</div>
-                <div class="kpi-val">${totals.speeches}</div>
+                <div class="kpi-val">${totalSpeechesAll}</div>
+                <div class="kpi-sub">z toho soutěžní: ${totals.speeches}</div>
               </div>
               <div class="kpi-tile">
                 <div class="kpi-lbl">WSDC Reply</div>

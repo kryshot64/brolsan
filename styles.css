@@ -1996,6 +1996,14 @@ input:focus-visible {
   color: var(--text);
 }
 
+.kpi-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 4px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
 .positions-strip {
   display: flex;
   flex-wrap: wrap;
