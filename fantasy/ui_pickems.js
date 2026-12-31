@@ -8,8 +8,8 @@ import {
   el,
   friendlyEventLabel,
   svgIcon,
-} from "./ui_dom.js?v=13";
-import { sfx } from "./ui_motion.js?v=13";
+} from "./ui_dom.js?v=14";
+import { sfx } from "./ui_motion.js?v=16";
 
 /**
  * Renders Tab 2: Free Transfer Reward Card, Tap-to-Pick Question Cards with crowd splits,

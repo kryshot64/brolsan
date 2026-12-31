@@ -48,7 +48,12 @@ html, body {
   font-size: 15px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
+}
+
+input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 body {
@@ -283,10 +288,11 @@ body.reveal-staging.reveal-chrome-in .site-footer {
 
 .pack-shine-sweep {
   position: absolute;
-  inset: 6% 4%;
+  inset: 14% 7.5% 4.5%;
   pointer-events: none;
   overflow: hidden;
-  border-radius: 28px;
+  border-radius: 20px 20px 140px 140px;
+  clip-path: inset(0 round 20px 20px 140px 140px);
   z-index: 6;
 }
 
@@ -1509,6 +1515,13 @@ input:focus-visible {
   border: 1px solid var(--hairline);
   border-radius: var(--radius-outer);
   overflow: visible;
+}
+
+@media (min-width: 901px) {
+  .shield-column {
+    position: sticky;
+    top: 76px;
+  }
 }
 
 .fifa-shield-wrapper {

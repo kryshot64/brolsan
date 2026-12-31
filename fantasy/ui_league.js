@@ -19,14 +19,14 @@ import {
   renderShieldToken,
   speakerTierLabel,
   svgIcon,
-} from "./ui_dom.js?v=13";
+} from "./ui_dom.js?v=14";
 import {
   animateNumber,
   attachSheetSwipeDismiss,
   sfx,
   staggerReveal,
   triggerHeroCelebration,
-} from "./ui_motion.js?v=13";
+} from "./ui_motion.js?v=16";
 
 const TRYOUTS_LABELS = {
   nt_selected: "Reprezentace",
@@ -352,7 +352,7 @@ export function renderLeagueView(
         const absD = Math.abs(myDelta);
         chaseSub.appendChild(el("span", "f-delta-down", `▼ Dolů o ${absD} ${plural(absD, "místo", "místa", "míst")} v posledním kole`));
       } else {
-        chaseSub.appendChild(el("span", "", `${formatFantasyPoints(myRow.total_points)} b. · ${myRow.free_transfers_remaining} PZ`));
+        chaseSub.appendChild(el("span", "", `${formatFantasyPoints(myRow.total_points)} b., ${myRow.free_transfers_remaining} PZ`));
       }
       chaseCard.appendChild(chaseSub);
       rivalryStrip.appendChild(chaseCard);
@@ -366,19 +366,19 @@ export function renderLeagueView(
       const mKicker = el("div", "f-rivalry-kicker mono");
       mKicker.appendChild(svgIcon("trophy", 13));
       mKicker.appendChild(
-        el("span", "", `MVP KOLA · ${friendlyEventLabel(mvpEvId, events).toUpperCase()}`)
+        el("span", "", `MVP kola: ${friendlyEventLabel(mvpEvId, events)}`)
       );
       mvpCard.appendChild(mKicker);
 
       mvpCard.appendChild(
-        el("div", "f-rivalry-headline", `${mvpObj.display_name} · ${formatFantasyPoints(mvpObj.points)} b.`)
+        el("div", "f-rivalry-headline", `${mvpObj.display_name} (${formatFantasyPoints(mvpObj.points)} b.)`)
       );
       if (mvpObj.top_debater_name) {
         mvpCard.appendChild(
           el(
             "div",
             "f-rivalry-sub mono",
-            `Tahal/a ${mvpObj.top_debater_name} (+${formatFantasyPoints(mvpObj.top_debater_points)}) · Klepni pro detail`
+            `Tahal/a ${mvpObj.top_debater_name} (+${formatFantasyPoints(mvpObj.top_debater_points)}), klepni pro detail`
           )
         );
       }
@@ -406,7 +406,7 @@ export function renderLeagueView(
 
   const stHead = el("div", "f-league-header");
   const stHeadCopy = el("div");
-  stHeadCopy.appendChild(el("div", "f-eyebrow mono", `POŘADÍ · ${friendlySplitLabel(splitId).toUpperCase()}`));
+  stHeadCopy.appendChild(el("div", "f-eyebrow mono", `POŘADÍ (${friendlySplitLabel(splitId).toUpperCase()})`));
   stHeadCopy.appendChild(el("h2", "f-league-name", lgName));
   stHead.appendChild(stHeadCopy);
 
@@ -532,11 +532,9 @@ export function renderLeagueView(
       if (lastPts !== null) {
         const lastSign = lastPts > 0 ? "+" : "";
         subLine.appendChild(el("span", lastPts > 0 ? "is-last-pos" : "", `${lastSign}${formatFantasyPoints(lastPts)} posl.`));
-        subLine.appendChild(el("span", "f-dot-sep", "·"));
       }
       subLine.appendChild(el("span", "", `${row.free_transfers_remaining} PZ`));
       if (isSheetMode) {
-        subLine.appendChild(el("span", "f-dot-sep", "·"));
         subLine.appendChild(el("span", "f-tap-cue", hasAnyScoredPoints ? "Detail kola" : "Sestava"));
       }
       info.appendChild(subLine);
@@ -795,7 +793,7 @@ export function renderLeagueView(
         "span",
         "f-tag-pill tone-orange mono",
         tCount > 0
-          ? `${tCount} ${plural(tCount, "přestup", "přestupy", "přestupů")} · −${formatFantasyPoints(tPen)} b.`
+          ? `${tCount} ${plural(tCount, "přestup", "přestupy", "přestupů")} (−${formatFantasyPoints(tPen)} b.)`
           : `−${formatFantasyPoints(tPen)} penalizace`
       )
     );
@@ -1038,7 +1036,7 @@ export function renderLeagueView(
         "div",
         `f-sc-deb-pts mono${!isPreviewRoster && Number(s.final_points) > 0 ? " is-pos" : ""}`,
         isPreviewRoster
-          ? "—"
+          ? "-"
           : `${Number(s.final_points) > 0 ? "+" : ""}${formatFantasyPoints(s.final_points)}`
       )
     );
@@ -1069,7 +1067,7 @@ export function renderLeagueView(
         el(
           "span",
           "f-pts-pill tone-muted mono",
-          `${sb.display_name || friendlyNameForId(sb.debater_id, debatersById)} · ${statusTxt}`
+          `${sb.display_name || friendlyNameForId(sb.debater_id, debatersById)} (${statusTxt})`
         )
       );
     });

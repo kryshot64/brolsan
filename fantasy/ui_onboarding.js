@@ -3,7 +3,7 @@
  * Strict safe DOM APIs only (createElement / textContent).
  */
 
-import { normalizeSearch } from "./pricing.js?v=12";
+import { normalizeSearch } from "./pricing.js?v=13";
 import {
   buildInviteLink,
   clear,
@@ -14,8 +14,8 @@ import {
   renderShieldToken,
   svgEl,
   svgIcon,
-} from "./ui_dom.js?v=13";
-import { attachShieldHoverTilt, sfx } from "./ui_motion.js?v=13";
+} from "./ui_dom.js?v=14";
+import { attachShieldHoverTilt, sfx } from "./ui_motion.js?v=16";
 
 function buildGoogleGIcon() {
   const svg = svgEl("svg", {
@@ -61,7 +61,7 @@ const AUTH_TEASER_DEBATERS = [
 /**
  * Renders the matte dark Google Sign-In landing gate with a live 3-shield formation teaser.
  */
-export function renderAuthGate(mountEl, { onSignIn, forceInApp = null } = {}) {
+export function renderAuthGate(mountEl, { onSignIn, forceInApp = null, pendingInviteCode = "" } = {}) {
   clear(mountEl);
   const card = el("div", "f-auth-card");
 
@@ -73,7 +73,7 @@ export function renderAuthGate(mountEl, { onSignIn, forceInApp = null } = {}) {
   card.appendChild(rule);
 
   const body = el("div", "f-auth-body");
-  body.appendChild(el("div", "f-eyebrow mono", "BUZERNAT FANTASY · SEZÓNA 2026/27"));
+  body.appendChild(el("div", "f-eyebrow mono", "BUZERNAT FANTASY 2026/27"));
 
   // Live 3-shield metallic formation teaser (hover tilt enabled!)
   const teaser = el("div", "f-auth-teaser");
@@ -118,6 +118,19 @@ export function renderAuthGate(mountEl, { onSignIn, forceInApp = null } = {}) {
           : "V téhle aplikaci nejde přihlásit přes Google. Otevři stránku v Chrome nebo Safari."
       )
     );
+    const openUrl = (() => {
+      try {
+        const u = new URL(window.location.href);
+        if (pendingInviteCode && !u.searchParams.get("join")) {
+          u.searchParams.set("join", pendingInviteCode);
+        }
+        return u;
+      } catch (_err) {
+        return null;
+      }
+    })();
+    const externalHref = openUrl ? openUrl.toString() : window.location.href;
+
     const actions = el("div", "f-inapp-actions");
     const copyBtn = el("button", "f-btn f-btn-primary f-btn-sm");
     copyBtn.type = "button";
@@ -125,7 +138,7 @@ export function renderAuthGate(mountEl, { onSignIn, forceInApp = null } = {}) {
     const copyTxt = el("span", "", "Zkopírovat odkaz");
     copyBtn.appendChild(copyTxt);
     copyBtn.addEventListener("click", async () => {
-      if (await copyTextWithFallback(window.location.href)) {
+      if (await copyTextWithFallback(externalHref)) {
         sfx.pick();
         copyTxt.textContent = "Odkaz zkopírován!";
         window.setTimeout(() => {
@@ -136,7 +149,10 @@ export function renderAuthGate(mountEl, { onSignIn, forceInApp = null } = {}) {
     actions.appendChild(copyBtn);
 
     if (detected.platform === "android") {
-      const intentUrl = `intent://${window.location.host}${window.location.pathname}${window.location.search}#Intent;scheme=https;package=com.android.chrome;end`;
+      const intentHostPath = openUrl
+        ? `${openUrl.host}${openUrl.pathname}${openUrl.search}`
+        : `${window.location.host}${window.location.pathname}${window.location.search}`;
+      const intentUrl = `intent://${intentHostPath}#Intent;scheme=https;package=com.android.chrome;end`;
       const chromeLink = el("a", "f-btn f-btn-secondary f-btn-sm", "Otevřít v Chrome");
       chromeLink.href = intentUrl;
       actions.appendChild(chromeLink);
@@ -262,8 +278,8 @@ export function renderOnboardingFlow(
   // Progress bar header
   const head = el("div", "f-onb-head");
   const stepper = el("div", "f-onb-stepper mono");
-  const s1 = el("span", `f-onb-pill${step === 1 ? " is-active" : step > 1 ? " is-done" : ""}`, "1 · Profil trenéra");
-  const s2 = el("span", `f-onb-pill${step === 2 ? " is-active" : ""}`, "2 · Kamarádská liga");
+  const s1 = el("span", `f-onb-pill${step === 1 ? " is-active" : step > 1 ? " is-done" : ""}`, "1. Profil trenéra");
+  const s2 = el("span", `f-onb-pill${step === 2 ? " is-active" : ""}`, "2. Kamarádská liga");
   stepper.appendChild(s1);
   stepper.appendChild(el("span", "f-onb-sep", "→"));
   stepper.appendChild(s2);
@@ -309,7 +325,7 @@ export function renderOnboardingFlow(
       },
     });
     debField.appendChild(ac.node);
-    debField.appendChild(el("span", "f-field-hint", "Slouží jen k propojení profilu — není povinné."));
+    debField.appendChild(el("span", "f-field-hint", "Slouží jen k propojení s tvým profilem a není povinné."));
     form.appendChild(debField);
 
     const actions = el("div", "f-onb-actions");
@@ -513,7 +529,7 @@ export function renderLeagueProfileModal(
       el(
         "div",
         "f-league-manage-sub mono",
-        `${count} ${plural(count, "trenér", "trenéři", "trenérů")} · Kód pozvánky ${league.invite_code}`
+        `${count} ${plural(count, "trenér", "trenéři", "trenérů")}, kód pozvánky ${league.invite_code}`
       )
     );
     row.appendChild(left);

@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Buzernat" />
   <title>Buzernat Fantasy</title>
-  <meta name="description" content="Neoficiální komunitní fantasy liga české parlamentní debaty — není spojena s Asociací debatních klubů (ADK)." />
+  <meta name="description" content="Neoficiální komunitní fantasy liga české parlamentní debaty. Není spojená s Asociací debatních klubů (ADK)." />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./ico.ico?v=3" type="image/x-icon" />
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
@@ -19,15 +19,15 @@
   <link rel="preload" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800;900&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet" /></noscript>
   <link rel="modulepreload" href="./fantasy/firebase.js?v=10" />
-  <link rel="modulepreload" href="./fantasy/api.js?v=12" />
-  <link rel="modulepreload" href="./fantasy/pricing.js?v=12" />
-  <link rel="modulepreload" href="./fantasy/ui_dom.js?v=13" />
-  <link rel="modulepreload" href="./fantasy/ui_motion.js?v=13" />
-  <link rel="modulepreload" href="./fantasy/ui_pitch.js?v=18" />
-  <link rel="modulepreload" href="./fantasy/ui_market.js?v=17" />
-  <link rel="modulepreload" href="./fantasy/ui_onboarding.js?v=18" />
-  <link rel="modulepreload" href="./fantasy/ui_tutorial.js?v=20" />
-  <link rel="stylesheet" href="./fantasy/fantasy.css?v=26" />
+  <link rel="modulepreload" href="./fantasy/api.js?v=13" />
+  <link rel="modulepreload" href="./fantasy/pricing.js?v=13" />
+  <link rel="modulepreload" href="./fantasy/ui_dom.js?v=14" />
+  <link rel="modulepreload" href="./fantasy/ui_motion.js?v=16" />
+  <link rel="modulepreload" href="./fantasy/ui_pitch.js?v=20" />
+  <link rel="modulepreload" href="./fantasy/ui_market.js?v=20" />
+  <link rel="modulepreload" href="./fantasy/ui_onboarding.js?v=20" />
+  <link rel="modulepreload" href="./fantasy/ui_tutorial.js?v=24" />
+  <link rel="stylesheet" href="./fantasy/fantasy.css?v=30" />
 </head>
 <body class="f-body f-pw-locked">
   <!-- Full-Viewport Password Gate (blocks direct URL access until unlocked) -->
@@ -42,7 +42,7 @@
         <div class="f-pw-icon" aria-hidden="true">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
         </div>
-        <div class="f-eyebrow mono">BUZERNAT FANTASY &middot; OMEZENÝ PŘÍSTUP</div>
+        <div class="f-eyebrow mono">BUZERNAT FANTASY</div>
         <h1 id="pw-gate-title" class="f-pw-title">Vyžadováno heslo</h1>
         <p class="f-pw-sub">Zadej přístupové heslo.</p>
         <form id="fantasy-pw-form" class="f-pw-form" autocomplete="off">
@@ -258,7 +258,7 @@
             appLoaded = true;
             var mod = document.createElement("script");
             mod.type = "module";
-            mod.src = "./fantasy/app.js?v=36";
+            mod.src = "./fantasy/app.js?v=40";
             document.body.appendChild(mod);
           }
 
@@ -269,7 +269,7 @@
               var isFile = window.location.protocol === "file:";
               toast.dataset.tone = "error";
               toast.textContent = isFile
-                ? "Buzernat Fantasy nejde spustit přes file:// — otevři ho přes http://localhost nebo buzernat.cz."
+                ? "Buzernat Fantasy nejde spustit přímo ze souboru (file://). Otevři ho přes http://localhost nebo buzernat.cz."
                 : "Fantasy se nepodařilo načíst" + (bootErr ? " (" + bootErr + ")" : "") + ". Zkus tvrdý reload (Ctrl+Shift+R).";
               toast.classList.remove("hidden");
             }
@@ -373,9 +373,7 @@
         <span class="f-footer-brand">Buzernat Fantasy</span>
         <div class="f-footer-links">
           <a class="f-footer-link" href="./index.html#analytics">Analytics</a>
-          <span class="f-footer-sep" aria-hidden="true">&middot;</span>
           <a class="f-footer-link" href="./index.html">Portál</a>
-          <span class="f-footer-sep" aria-hidden="true">&middot;</span>
           <a class="f-footer-link" id="f-removal-link" href="mailto:krystofolsa@gmail.com?subject=Buzernat%20%C5%BD%C3%A1dost%20o%20odstran%C4%9Bn%C3%AD%20profilu">Žádost o odstranění profilu</a>
         </div>
       </div>

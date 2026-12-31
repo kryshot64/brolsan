@@ -1,19 +1,19 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="cs">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Buzernat</title>
-  <meta name="description" content="Unofficial community project for Czech parliamentary debate ratings (KP/WSDC/BP/Reply) and friends-league fantasy — not affiliated with Asociace debatních klubů (ADK)." />
+  <meta name="description" content="Neoficiální komunitní projekt pro hodnocení české parlamentní debaty (KP, WSDC, BP, Reply) a kamarádskou fantasy ligu. Není spojený s Asociací debatních klubů (ADK)." />
   <link rel="icon" href="./ico.ico?v=3" type="image/x-icon" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Inter:wght@600&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=21" />
+  <link rel="stylesheet" href="./styles.css?v=22" />
 </head>
 <body class="gate-locked">
   <!-- Two-Tile Root Portal Launcher (ANALYTICS | FANTASY) -->
-  <section id="portal-launcher" class="portal-launcher" aria-label="Choose Buzernat mode">
+  <section id="portal-launcher" class="portal-launcher" aria-label="Vyber si režim Buzernatu">
     <div class="portal-shell">
       <div class="brand-rule portal-brand-rule" aria-hidden="true">
         <span class="brand-rule-seg seg-lime"></span>
@@ -21,25 +21,25 @@
         <span class="brand-rule-seg seg-blue"></span>
       </div>
       <div class="portal-header">
-        <div class="portal-eyebrow mono">buzernat.cz · v4.0</div>
+        <div class="portal-eyebrow mono">buzernat.cz v4.0</div>
         <h1 class="portal-title">Buzernat</h1>
-        <p class="portal-subtitle">Czech parliamentary debate ratings &amp; friends-league fantasy</p>
+        <p class="portal-subtitle">Hodnocení české parlamentní debaty a kamarádská fantasy liga</p>
       </div>
       <div class="portal-tiles">
         <button type="button" id="portal-analytics-btn" class="portal-tile portal-tile-analytics">
-          <span class="portal-tile-kicker mono">01 · SCOUTING</span>
+          <span class="portal-tile-kicker mono">01 Statistiky</span>
           <span class="portal-tile-heading">ANALYTICS</span>
-          <span class="portal-tile-desc">KP, WSDC &amp; BP ratings, topic profiles, career trajectory, and head-to-head compare.</span>
-          <span class="portal-tile-cta mono">Open Analytics &rarr;</span>
+          <span class="portal-tile-desc">Hodnocení v KP, WSDC a BP, silná témata, kariérní vývoj a vzájemné porovnání debatérů.</span>
+          <span class="portal-tile-cta mono">Otevřít Analytics &rarr;</span>
         </button>
         <a id="portal-fantasy-link" class="portal-tile portal-tile-fantasy is-gift-wrapped" aria-disabled="true" tabindex="-1">
           <div class="portal-tile-content">
-            <span class="portal-tile-kicker mono">02 · SUMMER SEASON</span>
+            <span class="portal-tile-kicker mono">02 Letní sezóna</span>
             <span class="portal-tile-heading">FANTASY</span>
-            <span class="portal-tile-desc">Draft 5 debaters under 100M, play Pick'ems, and compete with friends.</span>
-            <span class="portal-tile-cta mono">Enter Summer Season &rarr;</span>
+            <span class="portal-tile-desc">Poskládej 5 debatérů do 100M, tipuj výsledky turnajů a poměř se s kamarády.</span>
+            <span class="portal-tile-cta mono">Vstoupit do letní sezóny &rarr;</span>
           </div>
-          <div id="portal-fantasy-gift-wrap" class="portal-gift-wrap" aria-label="Fantasy Summer Season locked until 9. 1. 2027 23:59">
+          <div id="portal-fantasy-gift-wrap" class="portal-gift-wrap" aria-label="Letní sezóna Fantasy se odemkne 9. 1. 2027 ve 23:59">
             <div class="portal-gift-paper" aria-hidden="true"></div>
             <div class="portal-gift-ribbon-v" aria-hidden="true"></div>
             <div class="portal-gift-ribbon-h" aria-hidden="true"></div>
@@ -52,7 +52,7 @@
                   <rect x="17.5" y="11.5" width="7" height="7" rx="2" fill="#d88230" stroke="#13171f" stroke-width="1.5"/>
                 </svg>
               </div>
-              <span class="portal-gift-kicker mono">SUMMER SEASON DROP</span>
+              <span class="portal-gift-kicker mono">START LETNÍ SEZÓNY</span>
               <span class="portal-gift-title">FANTASY</span>
               <div id="portal-fantasy-countdown" class="portal-gift-countdown mono tabular" role="timer" aria-live="off">
                 <span class="pgc-unit"><strong id="pgc-days">--</strong><span>d</span></span>
@@ -63,17 +63,17 @@
                 <span class="pgc-sep">:</span>
                 <span class="pgc-unit"><strong id="pgc-secs">--</strong><span>s</span></span>
               </div>
-              <span class="portal-gift-date mono">Unlocks 9. 1. 2027 &middot; 23:59</span>
+              <span class="portal-gift-date mono">Odemkne se 9. 1. 2027 ve 23:59</span>
             </div>
           </div>
         </a>
       </div>
-      <p class="portal-footnote">Unofficial community project &middot; not affiliated with ADK</p>
+      <p class="portal-footnote">Neoficiální komunitní projekt, není spojený s ADK.</p>
     </div>
   </section>
 
   <!-- Optional Pin-Your-Card Overlay & Pack Reveal Stage -->
-  <section id="onboarding-gate" class="onboarding-gate hidden" aria-label="Pin your debater card">
+  <section id="onboarding-gate" class="onboarding-gate hidden" aria-label="Připnout svou debatérskou kartu">
     <div id="gate-prompt" class="gate-prompt-card">
       <div class="brand-rule gate-brand-rule" aria-hidden="true">
         <span class="brand-rule-seg seg-lime"></span>
@@ -81,8 +81,8 @@
         <span class="brand-rule-seg seg-blue"></span>
       </div>
       <div class="gate-prompt-body">
-        <h1 class="gate-title">Pin your card</h1>
-        <p class="gate-subtitle">Optional: search your name to pin your crest above the leaderboard</p>
+        <h1 class="gate-title">Připni svou kartu</h1>
+        <p class="gate-subtitle">Když najdeš své jméno, zobrazí se tvůj profil hned nad žebříčkem.</p>
         <div class="search-box gate-search-box">
           <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <circle cx="11" cy="11" r="7"></circle>
@@ -92,17 +92,17 @@
             type="search"
             id="gate-search-input"
             class="search-input"
-            placeholder="Type your name..."
+            placeholder="Napiš své jméno..."
             autocomplete="off"
             spellcheck="false"
-            aria-label="Enter your name"
+            aria-label="Zadej své jméno"
           />
-          <button type="button" id="gate-search-clear" class="search-clear hidden" aria-label="Clear name">&times;</button>
+          <button type="button" id="gate-search-clear" class="search-clear hidden" aria-label="Smazat jméno">&times;</button>
         </div>
-        <div id="gate-hint" class="gate-hint hidden">Keep typing your surname...</div>
-        <div id="gate-results-list" class="gate-results-list hidden" role="listbox" aria-label="Matching debaters"></div>
+        <div id="gate-hint" class="gate-hint hidden">Napiš prosím i příjmení...</div>
+        <div id="gate-results-list" class="gate-results-list hidden" role="listbox" aria-label="Nalezení debatéři"></div>
         <div class="gate-cancel-row">
-          <button type="button" id="gate-cancel-btn" class="btn-ghost">Cancel</button>
+          <button type="button" id="gate-cancel-btn" class="btn-ghost">Zrušit</button>
         </div>
       </div>
     </div>
@@ -133,25 +133,24 @@
     <div class="bz-topbar-inner">
       <div class="bz-mode-group">
         <button type="button" class="bz-brand-wordmark" id="open-portal-btn">Buzernat</button>
-        <nav class="bz-mode-switcher" aria-label="Switch mode">
+        <nav class="bz-mode-switcher" aria-label="Přepnout režim">
           <span class="bz-mode-btn is-active mode-analytics" aria-current="page">Analytics</span>
-          <a id="topbar-fantasy-link" class="bz-mode-btn is-gift-locked" aria-disabled="true" tabindex="-1" title="Fantasy Summer Season unlocks 9. 1. 2027 · 23:59 CET">
+          <a id="topbar-fantasy-link" class="bz-mode-btn is-gift-locked" aria-disabled="true" tabindex="-1" title="Letní sezóna Fantasy se odemkne 9. 1. 2027 ve 23:59">
             <svg class="bz-gift-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>
             <span>Fantasy</span>
           </a>
         </nav>
       </div>
-      <nav class="header-actions" aria-label="Site actions">
-        <button type="button" class="btn-link" id="open-missing-tab-btn">Missing a tab?</button>
-        <span class="header-sep" aria-hidden="true">&middot;</span>
-        <button type="button" class="btn-link" id="open-methodology-btn">How ratings work</button>
+      <nav class="header-actions" aria-label="Akce webu">
+        <button type="button" class="btn-link" id="open-missing-tab-btn">Chybí nějaký tab?</button>
+        <button type="button" class="btn-link" id="open-methodology-btn">Jak funguje hodnocení</button>
       </nav>
     </div>
   </header>
 
   <main class="container main-content">
     <!-- Search & Format Filters -->
-    <section class="search-panel" aria-label="Search debaters">
+    <section class="search-panel" aria-label="Vyhledávání debatérů">
       <div class="search-box">
         <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <circle cx="11" cy="11" r="7"></circle>
@@ -161,16 +160,16 @@
           type="search"
           id="search-input"
           class="search-input"
-          placeholder="Search by name (e.g. Krystof Olsa, Julie Domanská)"
+          placeholder="Hledej debatéra..."
           autocomplete="off"
           spellcheck="false"
-          aria-label="Search debaters by name"
+          aria-label="Hledat debatéry podle jména"
         />
-        <button type="button" id="search-clear" class="search-clear hidden" aria-label="Clear search">&times;</button>
+        <button type="button" id="search-clear" class="search-clear hidden" aria-label="Vymazat hledání">&times;</button>
       </div>
 
-      <div class="filter-bar" role="group" aria-label="Filter by debate format">
-        <button type="button" class="filter-pill active" data-format="ALL">All <span class="pill-count tabular" data-count="ALL"></span></button>
+      <div class="filter-bar" role="group" aria-label="Filtrovat podle formátu">
+        <button type="button" class="filter-pill active" data-format="ALL">Vše <span class="pill-count tabular" data-count="ALL"></span></button>
         <button type="button" class="filter-pill" data-format="KP">KP <span class="pill-count tabular" data-count="KP"></span></button>
         <button type="button" class="filter-pill" data-format="WSDC">WSDC <span class="pill-count tabular" data-count="WSDC"></span></button>
         <button type="button" class="filter-pill" data-format="BP">BP <span class="pill-count tabular" data-count="BP"></span></button>
@@ -191,7 +190,7 @@
       <div id="leaderboard-section" class="leaderboard-section">
         <div class="section-header leaderboard-header">
           <div class="leaderboard-title-group">
-            <h2 class="section-title-sm" id="leaderboard-title">Top rated</h2>
+            <h2 class="section-title-sm" id="leaderboard-title">Nejlépe hodnocení</h2>
             <span id="dataset-updated" class="dataset-updated tabular hidden"></span>
           </div>
           <button
@@ -199,15 +198,15 @@
             id="show-legacy-btn"
             class="legacy-dot-toggle"
             aria-pressed="false"
-            title="Include debaters without KP or WSDC debates in the past year"
+            title="Zobrazit i debatéry bez KP nebo WSDC debaty za poslední rok"
           >
             <span class="legacy-dot" aria-hidden="true"></span>
-            <span>Show legacy debaters</span>
+            <span>Zobrazit i neaktivní debatéry</span>
           </button>
         </div>
         <div id="leaderboard-list" class="results-list"></div>
         <div id="leaderboard-footer" class="leaderboard-footer hidden">
-          <button type="button" id="leaderboard-more-btn" class="btn-secondary leaderboard-more-btn hidden">Show more</button>
+          <button type="button" id="leaderboard-more-btn" class="btn-secondary leaderboard-more-btn hidden">Zobrazit další</button>
           <div id="leaderboard-status" class="leaderboard-status tabular"></div>
           <div id="leaderboard-sentinel" class="leaderboard-sentinel" aria-hidden="true"></div>
         </div>
@@ -217,7 +216,7 @@
     <!-- Live Search Results View -->
     <section id="search-results-view" class="view-section hidden" aria-live="polite">
       <div class="section-header">
-        <h2 class="section-title-sm" id="search-results-heading">Search results</h2>
+        <h2 class="section-title-sm" id="search-results-heading">Výsledky hledání</h2>
       </div>
       <div id="search-results-list" class="results-list"></div>
     </section>
@@ -227,7 +226,7 @@
       <div class="profile-topbar">
         <button type="button" id="back-btn" class="btn-ghost">
           <span aria-hidden="true">&larr;</span>
-          <span>Back</span>
+          <span>Zpět</span>
         </button>
         <div class="profile-topbar-actions">
           <button type="button" id="compare-profile-btn" class="btn-secondary">
@@ -237,7 +236,7 @@
               <polyline points="7 23 3 19 7 15"></polyline>
               <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
             </svg>
-            <span>Compare</span>
+            <span>Porovnat</span>
           </button>
           <button type="button" id="download-card-btn" class="btn-primary">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -245,7 +244,7 @@
               <polyline points="7 10 12 15 17 10"></polyline>
               <line x1="12" y1="15" x2="12" y2="3"></line>
             </svg>
-            <span>Download card</span>
+            <span>Stáhnout kartu</span>
           </button>
         </div>
       </div>
@@ -258,7 +257,7 @@
       <div class="profile-topbar">
         <button type="button" id="compare-back-btn" class="btn-ghost">
           <span aria-hidden="true">&larr;</span>
-          <span>Back</span>
+          <span>Zpět</span>
         </button>
         <div class="profile-topbar-actions">
           <button type="button" id="compare-swap-btn" class="btn-secondary hidden">
@@ -268,7 +267,7 @@
               <polyline points="7 23 3 19 7 15"></polyline>
               <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
             </svg>
-            <span>Swap A &harr; B</span>
+            <span>Prohodit A a B</span>
           </button>
         </div>
       </div>
@@ -282,15 +281,13 @@
       <div class="footer-inner">
         <span class="footer-brand">Buzernat</span>
         <div class="footer-links">
-          <button type="button" class="footer-link-btn" id="footer-missing-tab-btn">Missing a tab?</button>
-          <span class="footer-sep" aria-hidden="true">&middot;</span>
-          <button type="button" class="footer-link-btn" id="footer-methodology-btn">How ratings work</button>
-          <span class="footer-sep" aria-hidden="true">&middot;</span>
-          <a id="removal-link" class="footer-link" href="#">Request Profile Removal</a>
+          <button type="button" class="footer-link-btn" id="footer-missing-tab-btn">Chybí nějaký tab?</button>
+          <button type="button" class="footer-link-btn" id="footer-methodology-btn">Jak funguje hodnocení</button>
+          <a id="removal-link" class="footer-link" href="#">Žádost o odstranění profilu</a>
         </div>
       </div>
       <p class="footer-disclaimer">
-        Unofficial community project, not affiliated with Asociace debatn&iacute;ch klub&#367; (ADK). Ratings are compiled from public tournament results.
+        Neoficiální komunitní projekt, který není spojený s Asociací debatních klubů (ADK). Hodnocení vychází z veřejných výsledků turnajů.
       </p>
     </div>
   </footer>
@@ -299,44 +296,44 @@
   <div id="methodology-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="methodology-title">
     <div class="modal-dialog">
       <div class="modal-header">
-        <h2 id="methodology-title" class="modal-title">How ratings work</h2>
-        <button type="button" class="modal-close" data-close-modal="methodology-modal" aria-label="Close">&times;</button>
+        <h2 id="methodology-title" class="modal-title">Jak funguje hodnocení</h2>
+        <button type="button" class="modal-close" data-close-modal="methodology-modal" aria-label="Zavřít">&times;</button>
       </div>
       <div class="modal-body methodology-copy">
         <div class="method-block">
-          <h3>Pure speaker-point FIFA ratings</h3>
+          <h3>Čistě řečnické FIFA hodnocení</h3>
           <p>
-            Karl Popper (<strong>KP</strong>) and British Parliamentary (<strong>BP</strong>) run on 50–100, while World Schools (<strong>WS</strong>) uses 60–80 for substantive speeches and 30–40 for Reply speeches (<strong>RP</strong>). Raw points are never averaged across formats; each speaker's tournament average is standardized against that tournament's mean and standard deviation. Both <code>overall_rating</code> and per-format ratings (<code>KP</code>, <code>WS</code>, <code>BP</code>, <code>RP</code>) remain <strong>100% pure speaker-point z-scores</strong> — win/loss, team results, and motion balance never alter FIFA ratings.
+            V Karl Popper (<strong>KP</strong>) a britské parlamentní debatě (<strong>BP</strong>) se boduje na škále 50 až 100, zatímco World Schools (<strong>WS</strong>) používá 60 až 80 pro substantivní řeči a 30 až 40 pro Reply (<strong>RP</strong>). Hrubé body z různých formátů se nikdy nekombinují přímo. Místo toho se průměr každého řečníka převede na z-skóre vůči průměru a směrodatné odchylce daného turnaje. Celkové hodnocení (<code>OVR</code>) i jednotlivé formáty (<code>KP</code>, <code>WS</code>, <code>BP</code>, <code>RP</code>) vycházejí <strong>stoprocentně z řečnických bodů</strong>, takže týmové výhry, prohry ani vyváženost tezí je nijak nemění.
           </p>
         </div>
         <div class="method-block">
-          <h3>Rating scale, versatility, stars &amp; GOAT mechanic</h3>
+          <h3>Škála, všestrannost, hvězdy a GOAT pravidlo</h3>
           <p>
-            Tournament z-scores are speech-weighted with per-format exponential recency weighting (<code>0.60</code> per year relative to a speaker's latest active year in that format, floored at <code>0.15</code>) and shrunk toward <code>0.0</code> (<code>&Sigma;(w&middot;z) / (&Sigma;w + 5)</code>), then mapped via <code>round(74 + 13 &middot; z)</code> with a floor at <code>40</code> and <strong>no 99 cap</strong> so exceptional debaters can break <code>100</code>. <strong>WSDC</strong> (<code>5&times;</code> weight, <code>+1.10&sigma;</code> field prestige) and <strong>EuroSDC</strong> (<code>3&times;</code> weight, <code>+0.65&sigma;</code> prestige) count far higher than domestic rounds. Competing across <code>2</code> formats adds up to <code>+2.5</code> and all <code>3</code> formats adds up to <code>+5.5</code> (ramping smoothly to 10 speeches per additional format); championship stars add <code>+3</code> per WSDC star (or <code>+1.5</code> for EuroSDC). Inactive debaters without a WSDC gold star regress progressively each inactive year (up to <code>&minus;16</code>), while <strong>WSDC gold-starred debaters never fade (GOAT mechanic)</strong>. Unspoken formats or replies are excluded and shown as <code>??</code>. Border splits show primary speaking role (continuous: 1st, halves: 2nd, thirds: 3rd), colored by lifetime Czech IB: None / black (<code>&lt; 25</code>), Bronze (<code>25–49.99</code>), Silver (<code>50–99.99</code>), Gold (<code>100–249.99</code>), Ruby (<code>250–499.99</code>: 1 ring, <code>500–999.99</code>: 2 rings, <code>&ge; 1000</code>: 3 rings).
+            Turnajová z-skóre se váží podle počtu řečí a stáří výsledku (váha klesá s koeficientem <code>0,60</code> za rok vůči poslednímu aktivnímu roku debatéra v daném formátu, minimálně na <code>0,15</code>). Pak se stáhnou směrem k nule vzorcem <code>&Sigma;(w &times; z) / (&Sigma;w + 5)</code> a převedou na kartu přes <code>round(74 + 13 &times; z)</code>. Spodní hranice je <code>40</code> a horní strop neexistuje, takže špičkoví debatéři mohou překonat i stovku. <strong>WSDC</strong> (váha <code>5&times;</code> a prestiž pole <code>+1,10&sigma;</code>) a <strong>EuroSDC</strong> (váha <code>3&times;</code> a <code>+0,65&sigma;</code>) mají výrazně větší váhu než domácí turnaje. Závodění ve <code>2</code> formátech přidává až <code>+2,5</code> bodu, ve všech <code>3</code> formátech až <code>+5,5</code> (bonus nabíhá postupně do 10 řečí v každém dalším formátu) a za každou WSDC hvězdu se přičítá <code>+3</code> (za EuroSDC <code>+1,5</code>). Neaktivním debatérům bez zlaté WSDC hvězdy hodnocení s každým neaktivním rokem postupně klesá (až o <code>-16</code>), zatímco <strong>držitelé zlaté WSDC hvězdy nikdy neklesají (GOAT pravidlo)</strong>. Formáty, ve kterých debatér nemluvil, se zobrazují jako <code>??</code>. Rozdělení rámečku ukazuje hlavní řečnickou pozici (souvislý pro 1. řečníka, půlený pro 2. a dělený na třetiny pro 3.) a jeho barva odpovídá kariérním českým IB: bez rámečku (<code>&lt; 25</code>), bronz (<code>25 až 49,99</code>), stříbro (<code>50 až 99,99</code>), zlato (<code>100 až 249,99</code>) a rubín (<code>250 až 499,99</code> jeden kruh, <code>500 až 999,99</code> dva kruhy, <code>&ge; 1000</code> tři kruhy).
           </p>
         </div>
         <div class="method-block">
-          <h3>Within-tournament topic deltas (Speaks &Delta;, Win/Bal &Delta;, Combined &Delta;)</h3>
+          <h3>Výkon v tématech (Řečnická &Delta;, Výherní &Delta;, Celková &Delta;)</h3>
           <p>
-            Each round is standardized across the full field of that round (<code>round_z</code>, falling back to tournament <code>speech_z</code> when a round has fewer than <code>6</code> scored speeches). Same-round WSDC substantive and reply speeches collapse into one standardized observation (<code>1.0</code> substantive, <code>0.5</code> reply). <strong>Speaks &Delta;</strong> measures round-relative outspeaking against the speaker's own tournament mean (eliminating cross-format Simpson's paradox). <strong>Win/Bal &Delta;</strong> centers the debater's motion-balance-adjusted win surprise against their tournament mean and scales to &sigma;-units (<code>0.50</code> for KP/WSDC, <code>0.373</code> for BP). <strong>Combined &Delta;</strong> blends both at <code>0.65 &middot; Speaks &Delta; + 0.35 &middot; Win/Bal &Delta;</code> (falling back to <code>1.0 &middot; Speaks &Delta;</code> when side or result is missing). Primary topics weight at <code>1.0</code> and secondary at <code>0.5</code> across a 14-topic taxonomy (<em>Other</em> excluded from suits), with Empirical Bayes shrinkage (<code>w / (w + 3)</code>), requiring <code>n &ge; 3</code> debates, effective weight <code>&ge; 2.0</code>, and <code>|adjusted &Delta;| &gt; 0.06</code> for Strongest / Lowest Delta suits (entries with <code>n &lt; 5</code> carry a <strong>Low sample</strong> flag).
+            Každé kolo se standardizuje vůči celému poli daného kola (<code>round_z</code>, a pokud má kolo méně než <code>6</code> hodnocených řečí, použije se turnajové <code>speech_z</code>). Substantivní řeč a Reply z jednoho WSDC kola se sloučí do jednoho pozorování s váhou <code>1,0</code> pro substantivní řeč a <code>0,5</code> pro Reply. <strong>Řečnická &Delta;</strong> porovnává výkon v daném kole s vlastním turnajovým průměrem debatéra, aby nedocházelo ke zkreslení mezi formáty. <strong>Výherní &Delta;</strong> vyjadřuje výsledek očištěný o vyváženost teze vůči turnajovému průměru řečníka a převádí ho do jednotek &sigma; (<code>0,50</code> pro KP a WSDC, <code>0,373</code> pro BP). <strong>Celková &Delta;</strong> oba pohledy spojuje v poměru <code>0,65 &times; Řečnická &Delta; + 0,35 &times; Výherní &Delta;</code>, případně používá jen řečnickou část, když chybí strana nebo výsledek. Hlavní téma ze 14 okruhů má váhu <code>1,0</code>, vedlejší <code>0,5</code> a kategorie <em>Ostatní</em> se do silných ani slabých okruhů nepočítá. Po stažení vzorcem <code>w / (w + 3)</code> se do nejsilnějších a nejslabších okruhů dostanou témata s alespoň <code>3</code> debatami, efektivní vahou <code>&ge; 2,0</code> a odchylkou <code>|upravená &Delta;| &gt; 0,06</code>. U méně než <code>5</code> debat se zobrazuje upozornění <strong>Malý vzorek</strong>.
           </p>
         </div>
         <div class="method-block">
-          <h3>Topic &amp; Result consistency</h3>
+          <h3>Vyrovnanost napříč tématy a vyrovnanost výsledků</h3>
           <p>
-            Two separate <code>40–99</code> scouting scores shown on full profiles and Head-to-Head comparisons (they <strong>never</strong> alter FIFA shield ratings). <strong>Topic consistency</strong> measures how evenly a debater performs across different topics using Empirical-Bayes-shrunk weighted dispersion of qualifying non-<em>Other</em> topic deltas (requires <code>&ge; 3</code> qualifying topics): versatile all-rounders score high, while sharp topic specialists score lower. <strong>Result consistency</strong> computes a per-tournament speaker-point consistency score across rounds within each tournament (on standardized <code>round_z</code> so KP/WSDC/BP scales stay comparable and long-term skill growth never counts as inconsistency), then aggregates across tournaments with exponential recency weighting (<code>0.60</code>/yr, floor <code>0.15</code>) and Empirical Bayes shrinkage so earlier novice years do not penalize experienced debaters.
+            Dvě samostatná skóre na škále <code>40 až 99</code> zobrazená na profilu i v porovnání, která <strong>nikdy</strong> nemění celkový OVR na štítu. <strong>Vyrovnanost napříč tématy</strong> měří, jak vyrovnaně debatér vystupuje v různých okruzích (vyžaduje alespoň <code>3</code> kvalifikovaná témata mimo kategorii <em>Ostatní</em>). Univerzální řečníci tu dosahují vysokých hodnot, zatímco výrazní specialisté na konkrétní témata mají číslo nižší. <strong>Vyrovnanost výsledků</strong> sleduje rozptyl řečnických bodů mezi koly v rámci jednotlivých turnajů (na standardizovaném <code>round_z</code>, aby se dlouhodobé zlepšování nepočítalo jako nevyrovnanost) a napříč turnaji se skládá s vážením podle aktuálnosti (<code>0,60</code> za rok, minimum <code>0,15</code>), aby začátečnické roky zbytečně nepoškozovaly zkušené řečníky.
           </p>
         </div>
         <div class="method-block">
-          <h3>Motion-balance adjustments</h3>
+          <h3>Očištění o vyváženost teze</h3>
           <p>
-            Expected side and seat win rates are computed globally across all recorded rooms for each motion using <strong>leave-one-room-out (LOO)</strong> totals so a debater's own room never contaminates the baseline (falling back to <code>50%</code> when fewer than <code>6</code> other rooms exist). For <strong>KP &amp; WSDC</strong> (<code>df = 1</code>), balance uses &chi;&sup2; with an <strong>exact two-sided binomial p-value</strong> for <code>N &le; 30</code> (asymptotic for <code>N &gt; 30</code>), confidence-shrunk at <code>3.841</code>. For <strong>BP</strong> (<code>df = 3</code>), balance uses the exact <strong>Friedman Q</strong> statistic on raw room points (<code>3, 2, 1, 0</code>) with a &chi;&sup2;<sub>3</sub> p-value, confidence-shrunk at <code>7.815</code>.
+            Očekávanou úspěšnost stran a pozic počítáme napříč všemi zaznamenanými místnostmi na danou tezi metodou <strong>leave-one-room-out (LOO)</strong>, takže vlastní místnost debatéra nikdy neovlivní srovnávací základ (při méně než <code>6</code> ostatních místnostech se použije <code>50 %</code>). Pro <strong>KP a WSDC</strong> (<code>df = 1</code>) používáme &chi;&sup2; s přesným oboustranným binomickým p-testem pro <code>N &le; 30</code> (asymptotickým pro <code>N &gt; 30</code>) a stažením u prahu <code>3,841</code>. Pro <strong>BP</strong> (<code>df = 3</code>) počítáme přesný <strong>Friedmanův Q test</strong> na bodech z místnosti (<code>3, 2, 1, 0</code>) s &chi;&sup2;<sub>3</sub> p-hodnotou a stažením u prahu <code>7,815</code>.
           </p>
         </div>
         <div class="method-block">
-          <h3>Weekly movement &amp; Teammates / Rivals</h3>
+          <h3>Týdenní posuny, spoluhráči a soupeři</h3>
           <p>
-            Leaderboard rank movement badges (<code>&blacktriangle;N</code>, <code>&blacktriangledown;N</code>, <code>NEW</code>) are anchored to <strong>Wednesday 00:00 Europe/Prague</strong> and accumulate any mid-week tab updates through Tuesday night, tracked independently for each Active/Legacy and format filter view. <strong>Teammates &amp; Rivals</strong> deduplicate co-debated or opposed rounds by room (requiring <code>n &ge; 3</code>, top 5 each); <code>z_lift</code> measures each speaker's own format-adjusted speaking delta relative to their average in that same format (so international WSDC/BP rounds are never distorted by domestic KP averages) and is suppressed as <strong>Low sample</strong> below <code>n = 5</code>.
+            Šipky posunu v žebříčku (<code>&blacktriangle;N</code>, <code>&blacktriangledown;N</code>, <code>NOVÝ</code>) se počítají vždy od <strong>středeční půlnoci pražského času</strong> a sčítají všechny aktualizace až do úterního večera, zvlášť pro každý filtr formátu a aktivity. Sekce <strong>Spoluhráči a soupeři</strong> sdružuje společná nebo vzájemná kola po místnostech (vyžaduje alespoň <code>3</code> kola, zobrazuje vždy top 5). Hodnota <code>z_lift</code> ukazuje řečnickou odchylku vůči vlastnímu průměru debatéra v témže formátu, aby mezinárodní WSDC nebo BP kola nezkresloval domácí KP průměr, a pod <code>5</code> koly je skrytá jako <strong>Malý vzorek</strong>.
           </p>
         </div>
       </div>
@@ -347,42 +344,42 @@
   <div id="missing-tab-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="missing-tab-title">
     <div class="modal-dialog">
       <div class="modal-header">
-        <h2 id="missing-tab-title" class="modal-title">Missing a tab?</h2>
-        <button type="button" class="modal-close" data-close-modal="missing-tab-modal" aria-label="Close">&times;</button>
+        <h2 id="missing-tab-title" class="modal-title">Chybí nějaký tab?</h2>
+        <button type="button" class="modal-close" data-close-modal="missing-tab-modal" aria-label="Zavřít">&times;</button>
       </div>
       <div class="modal-body">
         <p class="missing-tab-intro">
-          Spotted a public WSDC or BP Tabbycat speaker tab with Czech debaters that isn't included yet? Share the link below and we'll queue it for the next update.
+          Narazil jsi na veřejný WSDC nebo BP tab na Tabbycatu s českými debatéry, který tu ještě není? Pošli odkaz a přidáme ho při další aktualizaci.
         </p>
         <div class="missing-tab-form">
           <label class="form-field">
-            <span class="form-label">Tabbycat URL</span>
+            <span class="form-label">Odkaz na Tabbycat</span>
             <input
               type="url"
               id="missing-tab-url"
               class="form-input"
-              placeholder="https://tournament.calicotab.com/..."
+              placeholder="https://turnaj.calicotab.com/..."
               autocomplete="off"
               spellcheck="false"
             />
           </label>
           <div class="form-row-2">
             <label class="form-field">
-              <span class="form-label">Format</span>
+              <span class="form-label">Formát</span>
               <select id="missing-tab-format" class="form-input form-select">
-                <option value="Auto / Unknown">Auto / Unknown</option>
+                <option value="Auto / Neznámý">Automaticky / Neznámý</option>
                 <option value="WSDC">WSDC</option>
                 <option value="BP">BP</option>
                 <option value="KP">KP</option>
               </select>
             </label>
             <label class="form-field">
-              <span class="form-label">Year / notes (optional)</span>
+              <span class="form-label">Rok nebo poznámka (nepovinné)</span>
               <input
                 type="text"
                 id="missing-tab-notes"
                 class="form-input"
-                placeholder="e.g. 2026, Czech team, EuroSDC..."
+                placeholder="např. 2026, český tým, EuroSDC..."
                 autocomplete="off"
               />
             </label>
@@ -390,8 +387,8 @@
         </div>
         <div class="missing-tab-actions">
           <span id="missing-tab-copy-status" class="missing-tab-copy-status" role="status" aria-live="polite"></span>
-          <button type="button" id="missing-tab-copy-btn" class="btn-secondary">Copy submission details</button>
-          <a id="missing-tab-mailto-btn" class="btn-primary" href="#">Send via email</a>
+          <button type="button" id="missing-tab-copy-btn" class="btn-secondary">Zkopírovat údaje</button>
+          <a id="missing-tab-mailto-btn" class="btn-primary" href="#">Poslat e-mailem</a>
         </div>
       </div>
     </div>
@@ -401,14 +398,14 @@
   <div id="download-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="download-modal-title">
     <div class="modal-dialog modal-dialog-card">
       <div class="modal-header">
-        <h2 id="download-modal-title" class="modal-title">Download card</h2>
-        <button type="button" class="modal-close" data-close-modal="download-modal" aria-label="Close">&times;</button>
+        <h2 id="download-modal-title" class="modal-title">Stáhnout kartu</h2>
+        <button type="button" class="modal-close" data-close-modal="download-modal" aria-label="Zavřít">&times;</button>
       </div>
       <div class="modal-body">
         <!-- Step 1: Photo Prompt -->
         <div id="card-step-photo" class="card-step">
           <p class="card-step-intro">
-            Optional portrait for <strong id="card-modal-debater-name"></strong>, or render without a photo using the monogram crest.
+            Můžeš nahrát fotku pro <strong id="card-modal-debater-name"></strong>, nebo kartu vygenerovat jen s iniciálami.
           </p>
 
           <label for="card-photo-input" id="photo-dropzone" class="photo-dropzone">
@@ -419,29 +416,29 @@
                 <circle cx="8.5" cy="8.5" r="1.5"></circle>
                 <polyline points="21 15 16 10 5 21"></polyline>
               </svg>
-              <span class="dropzone-title">Select photo or drop file</span>
-              <span class="dropzone-hint">PNG, JPG, or WebP · processed locally</span>
+              <span class="dropzone-title">Vyber fotku nebo ji sem přetáhni</span>
+              <span class="dropzone-hint">PNG, JPG nebo WebP (zpracuje se jen u tebe v prohlížeči)</span>
             </div>
             <div id="photo-preview-wrap" class="photo-preview-wrap hidden">
-              <img id="photo-preview-img" alt="Uploaded portrait preview" />
-              <span class="photo-preview-note" id="photo-filename">Photo selected</span>
+              <img id="photo-preview-img" alt="Náhled nahrané fotky" />
+              <span class="photo-preview-note" id="photo-filename">Fotka vybrána</span>
             </div>
           </label>
 
           <div id="photo-adjust-controls" class="photo-adjust hidden">
             <label class="adjust-row">
-              <span>Zoom</span>
+              <span>Přiblížení</span>
               <input type="range" id="photo-zoom" min="1" max="2.2" step="0.05" value="1.05" />
             </label>
             <label class="adjust-row">
-              <span>Vertical offset</span>
+              <span>Posun nahoru/dolů</span>
               <input type="range" id="photo-offset-y" min="-0.35" max="0.35" step="0.02" value="-0.04" />
             </label>
           </div>
 
           <div class="card-step-actions">
-            <button type="button" id="use-no-photo-btn" class="btn-secondary">No photo</button>
-            <button type="button" id="reveal-with-photo-btn" class="btn-primary" disabled>Render with photo</button>
+            <button type="button" id="use-no-photo-btn" class="btn-secondary">Bez fotky</button>
+            <button type="button" id="reveal-with-photo-btn" class="btn-primary" disabled>Vytvořit s fotkou</button>
           </div>
         </div>
 
@@ -449,20 +446,20 @@
         <div id="card-step-reveal" class="card-step hidden">
           <div class="reveal-stage" id="reveal-stage">
             <div class="reveal-card-wrap" id="reveal-card-wrap">
-              <canvas id="fifa-card-canvas" width="856" height="1240" aria-label="Rendered debater crest"></canvas>
+              <canvas id="fifa-card-canvas" width="856" height="1240" aria-label="Vygenerovaná karta debatéra"></canvas>
             </div>
           </div>
 
           <div class="reveal-actions">
-            <button type="button" id="change-photo-btn" class="btn-ghost">Change photo</button>
-            <button type="button" id="replay-reveal-btn" class="btn-secondary">Replay</button>
+            <button type="button" id="change-photo-btn" class="btn-ghost">Změnit fotku</button>
+            <button type="button" id="replay-reveal-btn" class="btn-secondary">Přehrát znovu</button>
             <button type="button" id="save-png-btn" class="btn-primary">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                 <polyline points="7 10 12 15 17 10"></polyline>
                 <line x1="12" y1="15" x2="12" y2="3"></line>
               </svg>
-              <span>Download PNG</span>
+              <span>Stáhnout PNG</span>
             </button>
           </div>
         </div>
@@ -471,6 +468,6 @@
   </div>
 
   <script src="./card_canvas.js?v=15" defer></script>
-  <script src="./app.js?v=17" defer></script>
+  <script src="./app.js?v=20" defer></script>
 </body>
 </html>

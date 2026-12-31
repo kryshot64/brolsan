@@ -6,7 +6,7 @@
  * Strict safe DOM APIs only (createElement / textContent) — zero neon glow.
  */
 
-import { debaterSparkColor, el, renderShieldToken, svgIcon } from "./ui_dom.js?v=13";
+import { debaterSparkColor, el, renderShieldToken, svgIcon } from "./ui_dom.js?v=14";
 
 const SFX_STORAGE_KEY = "karticky_fantasy_sfx";
 
@@ -532,7 +532,7 @@ export function attachShieldDrag(handleEl, {
       ghost = el("div", "f-drag-ghost");
       const tokenClone = renderShieldToken(debater, { size: "md", interactive: false });
       ghost.appendChild(tokenClone);
-      const pill = el("div", "f-drag-ghost-tag mono", `${debater.display_name.split(" ")[0]} · ${debater._price.toFixed(1)}M`);
+      const pill = el("div", "f-drag-ghost-tag mono", `${debater.display_name.split(" ")[0]} (${debater._price.toFixed(1)}M)`);
       ghost.appendChild(pill);
       layer.appendChild(ghost);
 
@@ -601,7 +601,7 @@ export function attachShieldDrag(handleEl, {
             } else {
               hit.sock.classList.add("is-drop-invalid");
               hit.sock.classList.remove("is-drop-over");
-              showHoverRejectBadge(hit.sock, check.reason || "Not allowed here");
+              showHoverRejectBadge(hit.sock, check.reason || "Sem nelze vložit");
             }
           } else if (hoveredSocket) {
             hoveredSocket.classList.remove("is-drop-over", "is-drop-invalid");
@@ -826,17 +826,17 @@ export function animateNumber(node, fromVal, toVal, formatter, duration = 320) {
   activeCounterRafs.set(node, window.requestAnimationFrame(tick));
 }
 
-export function staggerReveal(nodes, stepMs = 45) {
+export function staggerReveal(nodes, stepMs = 18) {
   if (!nodes || prefersReducedMotion()) return;
   nodes.forEach((node, idx) => {
-    node.style.opacity = "0";
-    node.style.transform = "translateY(10px) scale(0.985)";
+    node.style.opacity = "0.55";
+    node.style.transform = "translateY(4px)";
     window.setTimeout(() => {
       node.style.transition =
-        "opacity 240ms ease, transform 280ms cubic-bezier(0.22, 1, 0.36, 1)";
+        "opacity 130ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1)";
       node.style.opacity = "1";
-      node.style.transform = "translateY(0) scale(1)";
-    }, idx * stepMs);
+      node.style.transform = "translateY(0)";
+    }, Math.min(idx * stepMs, 90));
   });
 }
 

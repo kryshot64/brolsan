@@ -12,8 +12,8 @@ import {
   renderShieldToken,
   speakerTierLabel,
   svgIcon,
-} from "./ui_dom.js?v=13";
-import { animateNumber, prefersReducedMotion, sfx, spawnTierSparks } from "./ui_motion.js?v=13";
+} from "./ui_dom.js?v=14";
+import { animateNumber, prefersReducedMotion, sfx, spawnTierSparks } from "./ui_motion.js?v=16";
 
 const REVEAL_STORAGE_PREFIX = "karticky_reveal_seen_v1:";
 
@@ -96,7 +96,7 @@ export function renderMatchdayReveal(
     el(
       "div",
       `f-eyebrow mono${isMvp ? " is-lime" : ""}`,
-      isMvp ? "★ VYHODNOCENÍ · MVP KOLA" : "VÝSLEDKY KOLA"
+      isMvp ? "★ MVP KOLA" : "VÝSLEDKY KOLA"
     )
   );
   headCopy.appendChild(el("h2", "f-reveal-title", eventLabel));
@@ -155,7 +155,7 @@ export function renderMatchdayReveal(
       if (Number(s.tryouts_bonus) > 0) bits.push(`+${s.tryouts_bonus} Tryouts`);
       if (bits.length === 0) bits.push("0 b.");
     }
-    const subEl = el("div", "f-reveal-row-sub mono", bits.join(" · "));
+    const subEl = el("div", "f-reveal-row-sub mono", bits.join(", "));
     if (typeof s.tournament_z === "number" && Number.isFinite(s.tournament_z)) {
       subEl.title = `Řečnické z-skóre: ${s.tournament_z >= 0 ? "+" : ""}${s.tournament_z.toFixed(2)}σ oproti průměru turnaje`;
     }
@@ -198,8 +198,8 @@ export function renderMatchdayReveal(
   const stampWrap = el("div", `f-reveal-stamps${reduced ? " is-shown" : ""}`);
   if (rank !== null) {
     let rankTxt = `POŘADÍ #${rank}`;
-    if (typeof rankDelta === "number" && rankDelta > 0) rankTxt += ` · ▲ +${rankDelta}`;
-    else if (typeof rankDelta === "number" && rankDelta < 0) rankTxt += ` · ▼ ${rankDelta}`;
+    if (typeof rankDelta === "number" && rankDelta > 0) rankTxt += ` (▲ +${rankDelta})`;
+    else if (typeof rankDelta === "number" && rankDelta < 0) rankTxt += ` (▼ ${rankDelta})`;
     stampWrap.appendChild(
       el("span", `f-tag-pill mono ${rank === 1 || (rankDelta && rankDelta > 0) ? "tone-lime" : "tone-blue"}`, rankTxt)
     );
@@ -210,7 +210,7 @@ export function renderMatchdayReveal(
       el(
         "span",
         `f-tag-pill mono ${wonTransfer ? "tone-lime" : "tone-neutral"}`,
-        `TIPOVAČKA ${pickemResult.correct}/${pickemResult.total}${wonTransfer ? " · +1 PŘESTUP ZDARMA!" : ""}`
+        `TIPOVAČKA ${pickemResult.correct}/${pickemResult.total}${wonTransfer ? " (+1 PŘESTUP ZDARMA)" : ""}`
       )
     );
   } else if (wonTransfer) {

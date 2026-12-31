@@ -27,22 +27,58 @@
     return `mailto:${email}${params.length ? "?" + params.join("&") : ""}`;
   }
 
-  const SHORT_TOPIC_LABELS = {
-    "Economics": "Economics",
-    "International Relations & Military": "IR & Military",
-    "Politics": "Politics",
-    "Law & Criminal Justice": "Law & Justice",
-    "Science & Technology": "Science & Tech",
-    "Health & Bioethics": "Health",
-    "Environment": "Environment",
-    "Social Justice & Identity": "Social Justice",
-    "Education & Academia": "Education",
-    "Philosophy & Religion": "Philosophy",
-    "Culture & Relationships": "Culture & Rel.",
-    "Media & Arts": "Media & Arts",
-    "Sports": "Sports",
-    "Other": "Other",
+  const FULL_TOPIC_LABELS = {
+    "Economics": "Ekonomie",
+    "International Relations & Military": "Mezinárodní vztahy a vojenství",
+    "Politics": "Politika",
+    "Law & Criminal Justice": "Právo a justice",
+    "Science & Technology": "Věda a technologie",
+    "Health & Bioethics": "Zdravotnictví a bioetika",
+    "Environment": "Životní prostředí",
+    "Social Justice & Identity": "Lidská práva a identita",
+    "Education & Academia": "Školství a univerzity",
+    "Philosophy & Religion": "Filosofie a náboženství",
+    "Culture & Relationships": "Kultura a vztahy",
+    "Media & Arts": "Média a umění",
+    "Sports": "Sport",
+    "Other": "Ostatní",
   };
+
+  const SHORT_TOPIC_LABELS = {
+    "Economics": "Ekonomie",
+    "International Relations & Military": "Mezinár. vztahy",
+    "Politics": "Politika",
+    "Law & Criminal Justice": "Právo a justice",
+    "Science & Technology": "Věda a tech.",
+    "Health & Bioethics": "Zdravotnictví",
+    "Environment": "Životní prostř.",
+    "Social Justice & Identity": "Lidská práva",
+    "Education & Academia": "Školství",
+    "Philosophy & Religion": "Filosofie",
+    "Culture & Relationships": "Kultura a vztahy",
+    "Media & Arts": "Média a umění",
+    "Sports": "Sport",
+    "Other": "Ostatní",
+  };
+
+  const IB_TIER_LABELS = {
+    white: "bez rámečku",
+    bronze: "bronz",
+    silver: "stříbro",
+    gold: "zlato",
+    ruby: "rubín",
+  };
+
+  function plural(n, one, few, many) {
+    const abs = Math.abs(Math.trunc(Number(n) || 0));
+    if (abs === 1) return one;
+    if (abs >= 2 && abs <= 4) return few;
+    return many;
+  }
+
+  function fullTopic(topic) {
+    return FULL_TOPIC_LABELS[topic] || topic;
+  }
 
   const NON_DECOMPOSING_MAP = {
     "đ": "d",
@@ -125,7 +161,7 @@
       strong_suits: [],
       weak_suits: [],
       recent_tournaments: [],
-      _demoCaption: "Black / no border (IB null / <25) · 0 stars · 1st speaker",
+      _demoCaption: "Bez rámečku (IB pod 25), 0 hvězd, 1. řečník",
     },
     {
       id: "demo-bronze-euro",
@@ -143,7 +179,7 @@
       strong_suits: [],
       weak_suits: [],
       recent_tournaments: [],
-      _demoCaption: "Bronze border (35.4 IB) · 3× EuroSDC → 1 silver star · 2nd speaker",
+      _demoCaption: "Bronzový rámeček (35,4 IB), 3× EuroSDC (1 stříbrná hvězda), 2. řečník",
     },
     {
       id: "demo-silver-override",
@@ -161,7 +197,7 @@
       strong_suits: [],
       weak_suits: [],
       recent_tournaments: [],
-      _demoCaption: "Silver border (75.2 IB) · 1× WSDC + 3× EuroSDC → 1 gold star · 3rd speaker",
+      _demoCaption: "Stříbrný rámeček (75,2 IB), 1× WSDC a 3× EuroSDC (1 zlatá hvězda), 3. řečník",
     },
     {
       id: "demo-gold-2wsdc",
@@ -179,7 +215,7 @@
       strong_suits: [],
       weak_suits: [],
       recent_tournaments: [],
-      _demoCaption: "Glowing Gold border (150.8 IB) · 2 golden stars · 2nd speaker",
+      _demoCaption: "Zlatý rámeček (150,8 IB), 2 zlaté hvězdy, 2. řečník",
     },
     {
       id: "demo-ruby-4wsdc",
@@ -197,7 +233,7 @@
       strong_suits: [],
       weak_suits: [],
       recent_tournaments: [],
-      _demoCaption: "Glowing Ruby 1-ring (280.5 IB) · 4 golden stars · 1st speaker",
+      _demoCaption: "Rubínový rámeček, 1 kruh (280,5 IB), 4 zlaté hvězdy, 1. řečník",
     },
     {
       id: "demo-ruby-2ring",
@@ -215,7 +251,7 @@
       strong_suits: [],
       weak_suits: [],
       recent_tournaments: [],
-      _demoCaption: "Glowing Ruby 2-ring (550.0 IB) · 0 stars · 2nd speaker",
+      _demoCaption: "Rubínový rámeček, 2 kruhy (550,0 IB), 0 hvězd, 2. řečník",
     },
     {
       id: "demo-ruby-3ring",
@@ -233,7 +269,7 @@
       strong_suits: [],
       weak_suits: [],
       recent_tournaments: [],
-      _demoCaption: "Glowing Ruby 3-ring (1,252.5 IB) · 2 golden stars · 1st speaker",
+      _demoCaption: "Rubínový rámeček, 3 kruhy (1 252,5 IB), 2 zlaté hvězdy, 1. řečník",
     },
   ];
 
@@ -429,19 +465,19 @@
       return;
     }
     const dt = new Date(ms);
-    const shortFmt = new Intl.DateTimeFormat("en-US", {
-      month: "short",
+    const shortFmt = new Intl.DateTimeFormat("cs-CZ", {
       day: "numeric",
+      month: "numeric",
       year: "numeric",
       timeZone: "Europe/Prague",
     }).format(dt);
-    const fullFmt = new Intl.DateTimeFormat("en-US", {
+    const fullFmt = new Intl.DateTimeFormat("cs-CZ", {
       dateStyle: "medium",
       timeStyle: "short",
       timeZone: "Europe/Prague",
     }).format(dt);
-    dom.datasetUpdated.textContent = `Last updated ${shortFmt}`;
-    dom.datasetUpdated.title = `${fullFmt} Europe/Prague (${isoStr})`;
+    dom.datasetUpdated.textContent = `Aktualizováno ${shortFmt}`;
+    dom.datasetUpdated.title = `${fullFmt} (Praha)`;
     dom.datasetUpdated.classList.remove("hidden");
   }
 
@@ -453,9 +489,9 @@
     if (delta === "NEW") {
       const pill = document.createElement("span");
       pill.className = "rank-delta-pill delta-new tabular";
-      pill.textContent = "NEW";
-      pill.title = "New to this leaderboard this week";
-      pill.setAttribute("aria-label", "New to this leaderboard this week");
+      pill.textContent = "NOVÝ";
+      pill.title = "Nově v tomto žebříčku za poslední týden";
+      pill.setAttribute("aria-label", "Nově v tomto žebříčku za poslední týden");
       return pill;
     }
     if (typeof delta === "number" && Number.isFinite(delta) && delta !== 0) {
@@ -464,7 +500,7 @@
       const absVal = Math.abs(delta);
       pill.className = `rank-delta-pill ${isUp ? "delta-up" : "delta-down"} tabular`;
       pill.textContent = `${isUp ? "▲" : "▼"}${absVal}`;
-      const label = `${isUp ? "Up" : "Down"} ${absVal} spot${absVal === 1 ? "" : "s"} this week`;
+      const label = `${isUp ? "Nahoru" : "Dolů"} o ${absVal} ${plural(absVal, "místo", "místa", "míst")} za poslední týden`;
       pill.title = label;
       pill.setAttribute("aria-label", label);
       return pill;
@@ -598,20 +634,20 @@
 
     dom.gateResultsList.classList.remove("hidden");
     if (shown.length === 0) {
-      dom.gateResultsList.innerHTML = `<div class="gate-empty">No debater matched "${escapeHtml(raw)}".</div>`;
+      dom.gateResultsList.innerHTML = `<div class="gate-empty">Žádný debatér neodpovídá hledání "${escapeHtml(raw)}".</div>`;
       return;
     }
 
     dom.gateResultsList.innerHTML = shown
       .map(({ d }) => {
         const isDup = (nameCounts.get(d._searchKey) || 0) > 1;
-        const dupCue = isDup && d.last_active_year ? `<span class="gate-dup-cue tabular">active ${d.last_active_year}</span>` : "";
+        const dupCue = isDup && d.last_active_year ? `<span class="gate-dup-cue tabular">aktivní ${d.last_active_year}</span>` : "";
         return `
           <button type="button" class="gate-result-row" role="option" data-select-gate-debater="${escapeHtml(d.id)}">
             <span class="gate-redacted-badge tabular" aria-hidden="true">??</span>
             <span class="gate-result-name">${escapeHtml(d.display_name)}</span>
             ${dupCue}
-            <span class="gate-result-action">Reveal &rarr;</span>
+            <span class="gate-result-action">Odkrýt &rarr;</span>
           </button>
         `;
       })
@@ -629,18 +665,18 @@
       const bCap = Math.min(blank, Math.max(0, 5 - fCap));
       const glyph = "★".repeat(fCap) + "☆".repeat(bCap);
       if (filled >= 1 && blank >= 1) {
-        return `<span class="star-pill star-pill-gold">${glyph} ${filled}× WSDC (+${blank} Selected)</span>`;
+        return `<span class="star-pill star-pill-gold">${glyph} ${filled}× WSDC (+${blank} v nominaci)</span>`;
       }
       if (filled >= 1) {
         return `<span class="star-pill star-pill-gold">${glyph} ${filled}× WSDC</span>`;
       }
-      return `<span class="star-pill star-pill-gold-outline">${glyph} WSDC Selected</span>`;
+      return `<span class="star-pill star-pill-gold-outline">${glyph} Nominace na WSDC</span>`;
     }
     if (starDisplay.kind === "silver") {
       if (filled >= 1) {
         return `<span class="star-pill star-pill-silver">★ EuroSDC</span>`;
       }
-      return `<span class="star-pill star-pill-silver-outline">☆ EuroSDC Selected</span>`;
+      return `<span class="star-pill star-pill-silver-outline">☆ Nominace na EuroSDC</span>`;
     }
     return "";
   }
@@ -665,8 +701,8 @@
 
     const strongText =
       debater.strong_suits && debater.strong_suits.length > 0
-        ? debater.strong_suits.map(shortTopic).join(" · ")
-        : "Not enough tagged rounds yet";
+        ? debater.strong_suits.map(shortTopic).join(", ")
+        : "Zatím málo oštítkovaných kol";
 
     dom.personalHero.classList.remove("hidden");
     dom.personalHero.innerHTML = `
@@ -675,7 +711,7 @@
           ${renderShieldMarkup(debater)}
         </div>
         <div id="personal-info-panel" class="panel-card personal-info-panel ${stagedForReveal ? "is-pre-pop" : "is-revealed"}">
-          <div class="personal-eyebrow">Your card</div>
+          <div class="personal-eyebrow">Tvoje karta</div>
           <div class="profile-name-row">
             <h1 class="personal-display-name">${escapeHtml(debater.display_name)}</h1>
             <div class="format-pills">${renderFormatPills(debater.formats)}${starPill}${careerIbBadge}</div>
@@ -700,19 +736,19 @@
           </div>
           <div class="personal-summary-row">
             <div class="personal-summary-item">
-              <span class="personal-summary-lbl">Career</span>
-              <span class="personal-summary-val tabular">${totals.tournaments} tournament${totals.tournaments === 1 ? "" : "s"} &middot; ${totals.speeches} speeches</span>
+              <span class="personal-summary-lbl">Kariéra</span>
+              <span class="personal-summary-val tabular">${totals.tournaments} ${plural(totals.tournaments, "turnaj", "turnaje", "turnajů")}, ${totals.speeches} ${plural(totals.speeches, "řeč", "řeči", "řečí")}</span>
             </div>
             <div class="personal-summary-item">
-              <span class="personal-summary-lbl">Strongest topics</span>
+              <span class="personal-summary-lbl">Nejsilnější okruhy</span>
               <span class="personal-summary-val">${escapeHtml(strongText)}</span>
             </div>
           </div>
           <div class="personal-actions">
-            <button type="button" class="btn-primary" data-open-debater="${escapeHtml(debater.id)}">Open full profile</button>
-            <button type="button" class="btn-secondary" data-download-personal="${escapeHtml(debater.id)}">Download card</button>
-            <button type="button" class="btn-ghost" id="switch-player-btn">Switch card</button>
-            <button type="button" class="btn-ghost" id="unpin-player-btn">Unpin</button>
+            <button type="button" class="btn-primary" data-open-debater="${escapeHtml(debater.id)}">Otevřít celý profil</button>
+            <button type="button" class="btn-secondary" data-download-personal="${escapeHtml(debater.id)}">Stáhnout kartu</button>
+            <button type="button" class="btn-ghost" id="switch-player-btn">Změnit kartu</button>
+            <button type="button" class="btn-ghost" id="unpin-player-btn">Odepnout</button>
           </div>
         </div>
       </div>
@@ -744,7 +780,7 @@
 
   function updatePinButtonLabel() {
     if (!dom.pinCardBtn) return;
-    dom.pinCardBtn.textContent = state.revealedDebater ? "Change pinned card" : "Pin my card";
+    dom.pinCardBtn.textContent = state.revealedDebater ? "Změnit připnutou kartu" : "Připnout svou kartu";
   }
 
   function renderEmptyPinHero() {
@@ -759,9 +795,9 @@
           <span class="pin-empty-q mono">?</span>
         </div>
         <div class="pin-empty-body">
-          <div class="personal-eyebrow">Your card</div>
-          <h2 class="pin-empty-title">Pin yourself above the leaderboard</h2>
-          <p class="pin-empty-sub">Search your name to keep your crest pinned here.</p>
+          <div class="personal-eyebrow">Tvoje karta</div>
+          <h2 class="pin-empty-title">Připni se nad žebříček</h2>
+          <p class="pin-empty-sub">Najdi své jméno a měj svůj profil pořád po ruce.</p>
           <div class="search-box pin-inline-search">
             <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
               <circle cx="11" cy="11" r="7"></circle>
@@ -771,13 +807,13 @@
               type="search"
               id="inline-pin-input"
               class="search-input"
-              placeholder="Type your name to pin your card…"
+              placeholder="Napiš své jméno..."
               autocomplete="off"
               spellcheck="false"
-              aria-label="Pin your debater card"
+              aria-label="Připnout svou debatérskou kartu"
             />
           </div>
-          <div id="inline-pin-results" class="gate-results-list hidden" role="listbox" aria-label="Matching debaters"></div>
+          <div id="inline-pin-results" class="gate-results-list hidden" role="listbox" aria-label="Nalezení debatéři"></div>
         </div>
       </div>
     `;
@@ -799,7 +835,7 @@
         .slice(0, 7);
       if (matches.length === 0) {
         list.classList.remove("hidden");
-        list.innerHTML = `<div class="gate-empty">No matching debater found.</div>`;
+        list.innerHTML = `<div class="gate-empty">Žádný debatér se nenašel.</div>`;
         return;
       }
       list.classList.remove("hidden");
@@ -809,7 +845,7 @@
           <button type="button" class="gate-result-row" data-select-gate-debater="${escapeHtml(d.id)}">
             <span class="gate-redacted-badge mono">?</span>
             <span class="gate-result-name">${escapeHtml(d.display_name)}</span>
-            <span class="gate-result-action">Pin &amp; reveal &rarr;</span>
+            <span class="gate-result-action">Připnout a odkrýt &rarr;</span>
           </button>`
         )
         .join("");
@@ -1104,14 +1140,14 @@
     let label;
     if (isGold) {
       if (filledCount >= 1 && blankCount >= 1) {
-        label = `${filledCount}× WSDC + ${blankCount} upcoming WSDC (selected)`;
+        label = `${filledCount}× WSDC a ${blankCount} nominace na nadcházející WSDC`;
       } else if (filledCount >= 1) {
-        label = `${filledCount}× WSDC championship star${filledCount === 1 ? "" : "s"}`;
+        label = `${filledCount}× WSDC ${plural(filledCount, "hvězda", "hvězdy", "hvězd")}`;
       } else {
-        label = "Selected for WSDC (upcoming)";
+        label = "Nominace na nadcházející WSDC";
       }
     } else {
-      label = filledCount >= 1 ? "EuroSDC championship star" : "Selected for EuroSDC (upcoming)";
+      label = filledCount >= 1 ? "Hvězda za EuroSDC" : "Nominace na nadcházející EuroSDC";
     }
 
     const icons = Array.from({ length: starDisplay.count }, (_, idx) => starSvg(idx)).join("");
@@ -1127,8 +1163,8 @@
     const totals = totalCareerStats(d);
     const speechLabel =
       totals.replies > 0
-        ? `${totals.speeches} speeches · ${totals.replies} replies`
-        : `${totals.speeches} speeches`;
+        ? `${totals.speeches} ${plural(totals.speeches, "řeč", "řeči", "řečí")}, ${totals.replies} Reply`
+        : `${totals.speeches} ${plural(totals.speeches, "řeč", "řeči", "řečí")}`;
 
     const btn = document.createElement("button");
     btn.type = "button";
@@ -1170,7 +1206,7 @@
 
     const subEl = document.createElement("div");
     subEl.className = "result-sub";
-    subEl.textContent = `${totals.tournaments} tournament${totals.tournaments === 1 ? "" : "s"} · ${speechLabel}`;
+    subEl.textContent = `${totals.tournaments} ${plural(totals.tournaments, "turnaj", "turnaje", "turnajů")}, ${speechLabel}`;
 
     meta.appendChild(nameRow);
     meta.appendChild(subEl);
@@ -1208,16 +1244,16 @@
       if (hasMore) {
         const remaining = total - shown;
         const nextBatch = Math.min(SITE_CONFIG.leaderboardStep, remaining);
-        dom.leaderboardMoreBtn.textContent = `Show ${nextBatch} more`;
+        dom.leaderboardMoreBtn.textContent = `Zobrazit dalších ${nextBatch}`;
       }
     }
     if (dom.leaderboardStatus) {
       const scopeLabel = state.showLegacy
-        ? "Gold & Silver crests"
-        : "active Gold & Silver crests";
+        ? "zlatých a stříbrných karet"
+        : "aktivních zlatých a stříbrných karet";
       dom.leaderboardStatus.textContent = hasMore
-        ? `Showing ${shown} of ${total} ${scopeLabel}`
-        : `Showing all ${total} ${scopeLabel}`;
+        ? `Zobrazeno ${shown} z ${total} ${scopeLabel}`
+        : `Zobrazeno všech ${total} ${scopeLabel}`;
     }
   }
 
@@ -1235,13 +1271,15 @@
     }
 
     dom.leaderboardTitle.textContent =
-      state.activeFormat === "ALL" ? "Top rated" : `Top rated · ${state.activeFormat}`;
+      state.activeFormat === "ALL" ? "Nejlépe hodnocení" : `Nejlépe hodnocení (${state.activeFormat})`;
 
     if (eligible.length === 0) {
       dom.leaderboardList.replaceChildren();
       const empty = document.createElement("div");
       empty.className = "empty-state-box";
-      empty.textContent = `No ${state.showLegacy ? "" : "active "}Gold or Silver crests found for ${state.activeFormat}.`;
+      empty.textContent = state.showLegacy
+        ? `Pro formát ${state.activeFormat} se nenašly žádné zlaté ani stříbrné karty.`
+        : `Pro formát ${state.activeFormat} se nenašly žádné aktivní zlaté ani stříbrné karty.`;
       dom.leaderboardList.appendChild(empty);
       updateLeaderboardFooter();
       return;
@@ -1319,10 +1357,29 @@
     if (!side) return "";
     const s = String(side).trim();
     const low = s.toLowerCase();
-    if (low === "prop" || low === "gov" || low === "aff") return "Prop";
-    if (low === "opp" || low === "neg") return "Opp";
+    if (low === "prop" || low === "gov" || low === "aff") return "Afirmace";
+    if (low === "opp" || low === "neg") return "Negace";
     if (low === "og" || low === "oo" || low === "cg" || low === "co") return low.toUpperCase();
     return s;
+  }
+
+  function formatResultLabel(resLabel, res) {
+    const raw = String(resLabel || "").trim();
+    const low = raw.toLowerCase();
+    if (low === "w" || low === "win") return "Výhra";
+    if (low === "l" || low === "loss") return "Prohra";
+    if (low === "d" || low === "draw") return "Remíza";
+    if (low === "1st") return "1. místo";
+    if (low === "2nd") return "2. místo";
+    if (low === "3rd") return "3. místo";
+    if (low === "4th") return "4. místo";
+    if (raw) return raw;
+    if (res != null) {
+      if (res >= 0.99) return "Výhra";
+      if (res <= 0.01) return "Prohra";
+      return "Remíza";
+    }
+    return "";
   }
 
   function formatRoundLabel(roundLabel) {
@@ -1335,7 +1392,7 @@
   }
 
   function formatPValue(p) {
-    if (typeof p !== "number" || !Number.isFinite(p)) return "—";
+    if (typeof p !== "number" || !Number.isFinite(p)) return "-";
     if (p < 0.001) return "<0.001";
     return p.toFixed(3);
   }
@@ -1354,8 +1411,8 @@
     pill.className = `motion-pill balance-pill tabular${isSkewed ? " is-skewed" : ""}`;
 
     if (bal.fmt === "BP") {
-      const qStr = typeof bal.q === "number" && Number.isFinite(bal.q) ? bal.q.toFixed(2) : "—";
-      pill.textContent = `Q=${qStr} · p=${formatPValue(bal.p)} · n=${bal.n}`;
+      const qStr = typeof bal.q === "number" && Number.isFinite(bal.q) ? bal.q.toFixed(2) : "-";
+      pill.textContent = `Q=${qStr}, p=${formatPValue(bal.p)} (n=${bal.n})`;
       if (bal.seats && typeof bal.seats === "object") {
         const seatOrder = ["OG", "OO", "CG", "CO"];
         const parts = [];
@@ -1365,9 +1422,10 @@
             parts.push(`${seat} ${(entry[0] / entry[1]).toFixed(2)}`);
           }
         }
+        const roomWord = plural(bal.n, "místnost", "místnosti", "místností");
         pill.title = parts.length
-          ? `Friedman Q across ${bal.n} rooms — avg pts: ${parts.join(" · ")}`
-          : `Friedman Q across ${bal.n} rooms`;
+          ? `Friedmanův Q test (${bal.n} ${roomWord}), průměrné body: ${parts.join(", ")}`
+          : `Friedmanův Q test (${bal.n} ${roomWord})`;
       }
       return pill;
     }
@@ -1376,10 +1434,10 @@
     const ow = typeof bal.ow === "number" ? bal.ow : 0;
     const nEff = pw + ow > 0 ? pw + ow : bal.n;
     const propPct = Math.round((pw / nEff) * 100);
-    const chiStr = typeof bal.chi2 === "number" && Number.isFinite(bal.chi2) ? bal.chi2.toFixed(2) : "—";
-    pill.textContent = `Prop ${propPct}% · χ²=${chiStr} · p=${formatPValue(bal.p)} · n=${bal.n}`;
+    const chiStr = typeof bal.chi2 === "number" && Number.isFinite(bal.chi2) ? bal.chi2.toFixed(2) : "-";
+    pill.textContent = `Afirmace ${propPct} %, χ²=${chiStr}, p=${formatPValue(bal.p)} (n=${bal.n})`;
     const expPct = typeof bal.ep === "number" && Number.isFinite(bal.ep) ? Math.round(bal.ep * 100) : 50;
-    pill.title = `Prop ${pw}–${ow} Opp across ${bal.n} rooms (shrunk expected Prop ${expPct}%)`;
+    pill.title = `Afirmace ${pw}-${ow} Negace napříč ${bal.n} ${plural(bal.n, "místností", "místnostmi", "místnostmi")} (očekávaná úspěšnost afirmace ${expPct} %)`;
     return pill;
   }
 
@@ -1415,7 +1473,7 @@
       ] = row;
       const untaggedPair = untagged[String(mIdx)];
       const motionText =
-        tag.motion_text || (Array.isArray(untaggedPair) ? untaggedPair[0] : "") || "Motion text unavailable";
+        tag.motion_text || (Array.isArray(untaggedPair) ? untaggedPair[0] : "") || "Znění teze není k dispozici";
       const infoslide = String(
         tag.infoslide || (Array.isArray(untaggedPair) ? untaggedPair[1] : "") || ""
       ).trim();
@@ -1426,7 +1484,7 @@
         secondaryTopic: tag.secondary_topic || null,
         motionText,
         infoslide,
-        tournamentName: tournaments[tIdx] || "Unknown tournament",
+        tournamentName: tournaments[tIdx] || "Neznámý turnaj",
         date: date || "",
         fmt: fmt || "",
         roundLabel: roundLabel || "",
@@ -1530,21 +1588,21 @@
 
     const rolePill = document.createElement("span");
     rolePill.className = `motion-role-pill ${entry.role === "Primary" ? "role-primary" : "role-secondary"}`;
-    rolePill.textContent = entry.role === "Primary" ? "Primary" : "Secondary · 0.5×";
+    rolePill.textContent = entry.role === "Primary" ? "Hlavní téma" : "Vedlejší (0,5×)";
     headerRow.appendChild(rolePill);
 
     if (entry.primaryTopic) {
       const pChip = document.createElement("span");
       pChip.className = `motion-topic-chip${entry.primaryTopic === activeTopic ? " is-current" : ""}`;
-      pChip.textContent = entry.primaryTopic;
-      pChip.title = "Primary topic";
+      pChip.textContent = fullTopic(entry.primaryTopic);
+      pChip.title = "Hlavní téma";
       headerRow.appendChild(pChip);
     }
     if (entry.secondaryTopic) {
       const sChip = document.createElement("span");
       sChip.className = `motion-topic-chip is-secondary-tag${entry.secondaryTopic === activeTopic ? " is-current" : ""}`;
-      sChip.textContent = entry.secondaryTopic;
-      sChip.title = "Secondary topic";
+      sChip.textContent = fullTopic(entry.secondaryTopic);
+      sChip.title = "Vedlejší téma";
       headerRow.appendChild(sChip);
     }
     card.appendChild(headerRow);
@@ -1596,7 +1654,7 @@
       const replyBadge = document.createElement("span");
       replyBadge.className = "motion-reply-badge";
       replyBadge.textContent = "+ Reply";
-      replyBadge.title = "Substantive (1.0×) and Reply (0.5×) collapsed into 1 round observation";
+      replyBadge.title = "Substantivní řeč (1,0×) a Reply (0,5×) sloučené do jednoho kola";
       metaRow.appendChild(replyBadge);
     } else if (entry.isReplyOnly) {
       const replyBadge = document.createElement("span");
@@ -1639,18 +1697,16 @@
       pillsRow.appendChild(sidePill);
     }
 
-    const resultText =
-      entry.resLabel ||
-      (entry.res != null ? (entry.res >= 0.99 ? "Win" : entry.res <= 0.01 ? "Loss" : "Draw") : "");
+    const resultText = formatResultLabel(entry.resLabel, entry.res);
     if (resultText) {
       const resPill = document.createElement("span");
       let resClass = "res-draw";
       if (entry.res != null) {
         if (entry.res >= 0.66) resClass = "res-win";
         else if (entry.res <= 0.34) resClass = "res-loss";
-      } else if (/^W\b|^1st|^2nd/i.test(resultText)) {
+      } else if (/^W\b|^1st|^2nd|^Výhra|^1\. místo|^2\. místo/i.test(resultText)) {
         resClass = "res-win";
-      } else if (/^L\b|^3rd|^4th/i.test(resultText)) {
+      } else if (/^L\b|^3rd|^4th|^Prohra|^3\. místo|^4\. místo/i.test(resultText)) {
         resClass = "res-loss";
       }
       resPill.className = `motion-pill result-pill ${resClass} tabular`;
@@ -1671,44 +1727,44 @@
     const metricsStrip = document.createElement("div");
     metricsStrip.className = "motion-metrics-strip tabular";
 
-    let scoreText = "—";
+    let scoreText = "-";
     let scoreTitle = "";
     if (entry.hasReply) {
-      const subPart = entry.score != null ? entry.score.toFixed(1) : "—";
-      const repPart = entry.replyScore != null ? entry.replyScore.toFixed(1) : "—";
-      scoreText = `${subPart} · RP ${repPart}`;
-      scoreTitle = `Substantive ${subPart} (1.0×) + Reply ${repPart} (0.5×) collapsed into 1 round observation`;
+      const subPart = entry.score != null ? entry.score.toFixed(1) : "-";
+      const repPart = entry.replyScore != null ? entry.replyScore.toFixed(1) : "-";
+      scoreText = `${subPart} / RP ${repPart}`;
+      scoreTitle = `Substantivní řeč ${subPart} (1,0×) a Reply ${repPart} (0,5×) sloučené do jednoho kola`;
     } else if (entry.isReplyOnly) {
-      scoreText = entry.score != null ? `RP ${entry.score.toFixed(1)}` : "—";
+      scoreText = entry.score != null ? `RP ${entry.score.toFixed(1)}` : "-";
     } else if (entry.score != null) {
       scoreText = entry.score.toFixed(1);
     }
 
     const metricItems = [
       {
-        label: "Score",
+        label: "Body",
         value: scoreText,
         title: scoreTitle,
         tone: entry.score != null || entry.replyScore != null ? "neutral" : "muted",
         strong: false,
       },
       {
-        label: "Speaks Δ",
-        value: entry.speakDelta != null ? `${formatSigned(entry.speakDelta, 2)}σ` : "—",
+        label: "Řečnická Δ",
+        value: entry.speakDelta != null ? `${formatSigned(entry.speakDelta, 2)}σ` : "-",
         title: "",
         tone: deltaToneClass(entry.speakDelta),
         strong: false,
       },
       {
-        label: "Win Δ",
-        value: entry.winDelta != null ? `${formatSigned(entry.winDelta, 2)}σ` : "—",
+        label: "Výherní Δ",
+        value: entry.winDelta != null ? `${formatSigned(entry.winDelta, 2)}σ` : "-",
         title: "",
         tone: deltaToneClass(entry.winDelta),
         strong: false,
       },
       {
-        label: "Combined Δ",
-        value: entry.combinedDelta != null ? `${formatSigned(entry.combinedDelta, 2)}σ` : "—",
+        label: "Celková Δ",
+        value: entry.combinedDelta != null ? `${formatSigned(entry.combinedDelta, 2)}σ` : "-",
         title: "",
         tone: deltaToneClass(entry.combinedDelta),
         strong: true,
@@ -1743,7 +1799,7 @@
     if (!debater || String(debater.id || "").startsWith("demo-")) {
       const msg = document.createElement("div");
       msg.className = "topic-drawer-state";
-      msg.textContent = "Motion drill-down is unavailable for showcase mock profiles.";
+      msg.textContent = "Rozpis tezí není pro ukázkové profily k dispozici.";
       drawer.appendChild(msg);
       return;
     }
@@ -1751,7 +1807,7 @@
     if (state.motionDetailsStatus === "idle" || state.motionDetailsStatus === "loading") {
       const loading = document.createElement("div");
       loading.className = "topic-drawer-state";
-      loading.textContent = "Loading motion details...";
+      loading.textContent = "Načítám detaily tezí...";
       drawer.appendChild(loading);
       ensureMotionDetailsLoaded()
         .then(() => refreshOpenTopicDrawers(debater))
@@ -1763,11 +1819,11 @@
       const errBox = document.createElement("div");
       errBox.className = "topic-drawer-state is-error";
       const errText = document.createElement("span");
-      errText.textContent = `Could not load motion details (${state.motionDetailsError || "network error"}).`;
+      errText.textContent = `Detaily tezí se nepodařilo načíst (${state.motionDetailsError || "chyba sítě"}).`;
       const retryBtn = document.createElement("button");
       retryBtn.type = "button";
       retryBtn.className = "btn-secondary topic-retry-btn";
-      retryBtn.textContent = "Retry";
+      retryBtn.textContent = "Zkusit znovu";
       retryBtn.addEventListener("click", () => {
         populateTopicDrawer(drawer, debater, topic);
         ensureMotionDetailsLoaded()
@@ -1784,7 +1840,7 @@
     if (entries.length === 0) {
       const empty = document.createElement("div");
       empty.className = "topic-drawer-state";
-      empty.textContent = "No individual motion records available for this topic.";
+      empty.textContent = "Pro toto téma zatím nemáme žádné konkrétní debaty.";
       drawer.appendChild(empty);
       return;
     }
@@ -1795,11 +1851,11 @@
 
     const summary = document.createElement("div");
     summary.className = "topic-drawer-summary tabular";
-    const parts = [`${entries.length} round${entries.length === 1 ? "" : "s"}`];
-    if (primaryCount > 0) parts.push(`${primaryCount} primary`);
-    if (secondaryCount > 0) parts.push(`${secondaryCount} secondary`);
-    if (pairedReplyCount > 0) parts.push(`${pairedReplyCount} incl. reply`);
-    summary.textContent = parts.join(" · ");
+    const parts = [`${entries.length} ${plural(entries.length, "kolo", "kola", "kol")}`];
+    if (primaryCount > 0) parts.push(`${primaryCount} jako hlavní téma`);
+    if (secondaryCount > 0) parts.push(`${secondaryCount} jako vedlejší`);
+    if (pairedReplyCount > 0) parts.push(`${pairedReplyCount} včetně Reply`);
+    summary.textContent = parts.join(", ");
     drawer.appendChild(summary);
 
     const list = document.createElement("div");
@@ -1885,7 +1941,7 @@
       ? " cons-low"
       : "";
     valEl.className = `panel-consistency-val tabular${tone}`;
-    valEl.textContent = hasScore ? String(score) : "—";
+    valEl.textContent = hasScore ? String(score) : "-";
 
     row.appendChild(left);
     row.appendChild(valEl);
@@ -1904,7 +1960,7 @@
     header.className = "panel-header";
     const title = document.createElement("h2");
     title.className = "panel-title";
-    title.textContent = "Topic suits";
+    title.textContent = "Silné a slabé okruhy";
     header.appendChild(title);
     card.appendChild(header);
 
@@ -1921,14 +1977,14 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = `suit-badge suit-badge-btn ${kind}${isLowSample ? " low-sample" : ""}`;
-      btn.title = `Inspect ${topic} motions (effective weight: ${st.effective_weight ?? n})`;
+      btn.title = `Zobrazit teze z okruhu ${fullTopic(topic)} (efektivní váha ${st.effective_weight ?? n})`;
       btn.addEventListener("click", () => jumpToTopicBreakdown(topic, debater));
 
       const nameWrap = document.createElement("span");
       nameWrap.className = "suit-topic-name";
       const fullSpan = document.createElement("span");
       fullSpan.className = "topic-full";
-      fullSpan.textContent = topic;
+      fullSpan.textContent = fullTopic(topic);
       const shortSpan = document.createElement("span");
       shortSpan.className = "topic-short";
       shortSpan.textContent = shortTopic(topic);
@@ -1951,8 +2007,8 @@
       if (isLowSample) {
         const lowTag = document.createElement("span");
         lowTag.className = "low-sample-tag";
-        lowTag.title = "Fewer than 5 tagged debates";
-        lowTag.textContent = "Low sample";
+        lowTag.title = "Méně než 5 oštítkovaných debat";
+        lowTag.textContent = "Malý vzorek";
         metrics.appendChild(lowTag);
       }
 
@@ -1978,30 +2034,31 @@
       } else {
         const empty = document.createElement("p");
         empty.className = "suit-empty";
-        empty.textContent = "Not enough tagged rounds yet";
+        empty.textContent = "Zatím málo oštítkovaných kol";
         listEl.appendChild(empty);
       }
       box.appendChild(listEl);
       return box;
     }
 
-    grid.appendChild(buildSuitColumn("Strongest Topics", "strong", strong));
-    grid.appendChild(buildSuitColumn("Lowest Delta", "weak", weak));
+    grid.appendChild(buildSuitColumn("Nejsilnější okruhy", "strong", strong));
+    grid.appendChild(buildSuitColumn("Nejslabší okruhy", "weak", weak));
     card.appendChild(grid);
 
     const hasTopicCons =
       typeof debater.topic_consistency === "number" && Number.isFinite(debater.topic_consistency);
+    const topicCount = debater.topic_consistency_topics || 0;
     const topicConsSub =
       hasTopicCons && typeof debater.topic_variance === "number" && Number.isFinite(debater.topic_variance)
-        ? `±${debater.topic_variance.toFixed(2)}σ across ${debater.topic_consistency_topics || 0} qualifying topics`
-        : "Requires 3+ qualifying topics";
+        ? `±${debater.topic_variance.toFixed(2)}σ napříč ${topicCount} ${plural(topicCount, "okruhem", "okruhy", "okruhy")}`
+        : "Vyžaduje alespoň 3 kvalifikované okruhy";
     const topicConsTitle = hasTopicCons
-      ? `Cross-topic consistency (40–99, higher = steadier across topics). Empirical-Bayes-shrunk spread of ±${Number(debater.topic_variance || 0).toFixed(3)}σ across ${debater.topic_consistency_topics || 0} qualifying topics. Does not affect overall shield rating.`
-      : "Requires at least 3 qualifying topics (n ≥ 3 each). Does not affect overall shield rating.";
+      ? `Vyrovnanost napříč tématy (škála 40 až 99, vyšší číslo znamená vyrovnanější výkony). Rozptyl ±${Number(debater.topic_variance || 0).toFixed(3)}σ napříč ${topicCount} kvalifikovanými okruhy. Neovlivňuje celkový OVR na štítu.`
+      : "Vyžaduje alespoň 3 kvalifikované okruhy (každý s n ≥ 3). Neovlivňuje celkový OVR na štítu.";
 
     card.appendChild(
       buildConsistencyFooterRow({
-        label: "Topic consistency",
+        label: "Vyrovnanost napříč tématy",
         score: debater.topic_consistency,
         variance: debater.topic_variance,
         subText: topicConsSub,
@@ -2020,13 +2077,13 @@
     header.className = "panel-header";
     const title = document.createElement("h2");
     title.className = "panel-title";
-    title.textContent = "Topic breakdown";
+    title.textContent = "Rozpis podle témat";
     header.appendChild(title);
 
     if (entries.length > 0) {
       const hint = document.createElement("span");
       hint.className = "panel-hint";
-      hint.textContent = "Click any topic to inspect motions";
+      hint.textContent = "Rozklikni libovolné téma pro seznam tezí";
       header.appendChild(hint);
     }
     card.appendChild(header);
@@ -2034,7 +2091,7 @@
     if (entries.length === 0) {
       const empty = document.createElement("p");
       empty.className = "suit-empty";
-      empty.textContent = "Not enough tagged rounds yet";
+      empty.textContent = "Zatím málo oštítkovaných kol";
       card.appendChild(empty);
       return card;
     }
@@ -2074,7 +2131,7 @@
       btn.className = `topic-bar-row topic-bar-btn${qualifies ? "" : " muted"}`;
       btn.setAttribute("aria-expanded", "false");
       btn.setAttribute("aria-controls", drawerId);
-      btn.title = `${topic}: avg delta ${formatSigned(st.avg_z, 2)}σ, effective weight ${w} — click to inspect motions`;
+      btn.title = `${fullTopic(topic)}: průměrná odchylka ${formatSigned(st.avg_z, 2)}σ, efektivní váha ${w}. Klikni pro zobrazení tezí.`;
 
       const labelWrap = document.createElement("span");
       labelWrap.className = "topic-bar-label";
@@ -2088,7 +2145,7 @@
       labelText.className = "topic-bar-label-text";
       const fullSpan = document.createElement("span");
       fullSpan.className = "topic-full";
-      fullSpan.textContent = topic;
+      fullSpan.textContent = fullTopic(topic);
       const shortSpan = document.createElement("span");
       shortSpan.className = "topic-short";
       shortSpan.textContent = shortTopic(topic);
@@ -2127,7 +2184,7 @@
       drawer.id = drawerId;
       drawer.className = "topic-drawer hidden";
       drawer.setAttribute("role", "region");
-      drawer.setAttribute("aria-label", `${topic} motions`);
+      drawer.setAttribute("aria-label", `Teze z okruhu ${fullTopic(topic)}`);
 
       btn.addEventListener("click", () => {
         const isOpen = item.classList.contains("is-open");
@@ -2156,13 +2213,13 @@
 
     const title = document.createElement("h2");
     title.className = "panel-title";
-    title.textContent = "Synergies & Rivals";
+    title.textContent = "Spoluhráči a soupeři";
     header.appendChild(title);
 
     const tabs = document.createElement("div");
     tabs.className = "sr-tabs";
     tabs.setAttribute("role", "tablist");
-    tabs.setAttribute("aria-label", "Teammates and Rivals");
+    tabs.setAttribute("aria-label", "Spoluhráči a soupeři");
 
     let activeTab = synergies.length > 0 ? "teammates" : "rivals";
 
@@ -2181,8 +2238,8 @@
         const empty = document.createElement("p");
         empty.className = "suit-empty";
         empty.textContent = isTeammates
-          ? "No teammates with 3+ shared rounds yet"
-          : "No opponents with 3+ shared rounds yet";
+          ? "Zatím bez spoluhráčů se 3 a více společnými koly"
+          : "Zatím bez soupeřů se 3 a více společnými koly";
         listContainer.appendChild(empty);
         return;
       }
@@ -2194,10 +2251,10 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "sr-row";
-        btn.title = `Compare head-to-head with ${entry.display_name || entry.id}`;
+        btn.title = `Porovnat se soupeřem ${entry.display_name || entry.id}`;
         btn.setAttribute(
           "aria-label",
-          `Compare head-to-head with ${entry.display_name || entry.id}`
+          `Porovnat s debatérem ${entry.display_name || entry.id}`
         );
         btn.addEventListener("click", () => {
           openCompare(debater.id, entry.id, true);
@@ -2220,7 +2277,7 @@
 
         const roundsEl = document.createElement("span");
         roundsEl.className = "sr-rounds";
-        roundsEl.textContent = `${entry.rounds} rd${entry.rounds === 1 ? "" : "s"}`;
+        roundsEl.textContent = `${entry.rounds} ${plural(entry.rounds, "kolo", "kola", "kol")}`;
 
         const wlEl = document.createElement("span");
         wlEl.className = "sr-record";
@@ -2230,11 +2287,11 @@
         const winPct = Math.round((entry.win_rate || 0) * 100);
         wlEl.textContent =
           draws > 0
-            ? `${wins}–${losses}–${draws} (${winPct}%)`
-            : `${wins}–${losses} (${winPct}%)`;
+            ? `${wins}-${losses}-${draws} (${winPct} %)`
+            : `${wins}-${losses} (${winPct} %)`;
         wlEl.title = isTeammates
-          ? `Win–Loss record together (${winPct}%)`
-          : `Head-to-head Win–Loss record (${winPct}%)`;
+          ? `Společná bilance výher a proher (${winPct} %)`
+          : `Vzájemná bilance výher a proher (${winPct} %)`;
 
         const liftEl = document.createElement("span");
         const isLowSample =
@@ -2245,15 +2302,15 @@
 
         if (isLowSample) {
           liftEl.className = "sr-lift is-low-sample";
-          liftEl.textContent = "Low sample";
-          liftEl.title = "Fewer than 5 shared rounds — speaking z-lift suppressed";
+          liftEl.textContent = "Malý vzorek";
+          liftEl.title = "Méně než 5 společných kol, řečnická odchylka se nezobrazuje";
         } else {
           const tone = deltaToneClass(entry.z_lift);
           liftEl.className = `sr-lift tone-${tone}`;
           liftEl.textContent = `${formatSigned(entry.z_lift, 2)}σ`;
           liftEl.title = isTeammates
-            ? "Your average speaking z-score lift vs your format average when debating together"
-            : "Your average speaking z-score lift vs your format average when debating against this opponent";
+            ? "Průměrná řečnická odchylka oproti tvému průměru ve stejném formátu při společných debatách"
+            : "Průměrná řečnická odchylka oproti tvému průměru ve stejném formátu proti tomuto soupeři";
         }
 
         statsCol.appendChild(roundsEl);
@@ -2298,8 +2355,8 @@
       return tabBtn;
     }
 
-    tabs.appendChild(createTabButton("teammates", "Teammates", synergies.length));
-    tabs.appendChild(createTabButton("rivals", "Rivals", rivals.length));
+    tabs.appendChild(createTabButton("teammates", "Spoluhráči", synergies.length));
+    tabs.appendChild(createTabButton("rivals", "Soupeři", rivals.length));
     header.appendChild(tabs);
 
     card.appendChild(header);
@@ -2319,7 +2376,7 @@
     const s = String(dateStr).trim();
     const ym = s.match(/^(\d{4})-(\d{2})/);
     if (ym && spanYears <= 2) {
-      const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      const monthNames = ["led", "úno", "bře", "dub", "kvě", "čvn", "čvc", "srp", "zář", "říj", "lis", "pro"];
       const mIdx = parseInt(ym[2], 10) - 1;
       if (mIdx >= 0 && mIdx < 12) {
         return `${monthNames[mIdx]} '${ym[1].slice(2)}`;
@@ -2383,13 +2440,14 @@
     );
     const hasResultCons =
       typeof debater.result_consistency === "number" && Number.isFinite(debater.result_consistency);
+    const resTournCount = debater.result_consistency_tournaments || 0;
     const resultConsSub =
       hasResultCons && typeof debater.result_variance === "number" && Number.isFinite(debater.result_variance)
-        ? `±${debater.result_variance.toFixed(2)}σ across ${debater.result_consistency_tournaments || 0} tournament${(debater.result_consistency_tournaments || 0) === 1 ? "" : "s"} · recency-weighted`
-        : "Requires 2+ multi-round tournaments";
+        ? `±${debater.result_variance.toFixed(2)}σ napříč ${resTournCount} ${plural(resTournCount, "turnajem", "turnaji", "turnaji")} (váženo podle aktuálnosti)`
+        : "Vyžaduje alespoň 2 vícedebatové turnaje";
     const resultConsTitle = hasResultCons
-      ? `Within-tournament round-to-round consistency (40–99, higher = steadier across rounds). Recency-weighted spread of ±${Number(debater.result_variance || 0).toFixed(3)}σ across ${debater.result_consistency_tournaments || 0} multi-round tournaments so earlier career years don't penalize veterans. Does not affect overall shield rating.`
-      : "Requires at least 2 multi-round tournaments (or 5+ rounds in one tournament). Does not affect overall shield rating.";
+      ? `Vyrovnanost mezi koly v rámci turnajů (škála 40 až 99, vyšší číslo znamená stabilnější výkony). Rozptyl ±${Number(debater.result_variance || 0).toFixed(3)}σ napříč ${resTournCount} turnaji s vážením podle aktuálnosti. Neovlivňuje celkový OVR na štítu.`
+      : "Vyžaduje alespoň 2 vícedebatové turnaje (nebo 5 a více kol na jednom turnaji). Neovlivňuje celkový OVR na štítu.";
 
     if (rawItems.length < 2) {
       if (!hasResultCons) return null;
@@ -2399,11 +2457,11 @@
       cHeader.className = "panel-header";
       const cTitle = document.createElement("h2");
       cTitle.className = "panel-title";
-      cTitle.textContent = "Career trajectory";
+      cTitle.textContent = "Kariérní vývoj";
       cHeader.appendChild(cTitle);
       compactCard.appendChild(cHeader);
       const cRow = buildConsistencyFooterRow({
-        label: "Result consistency",
+        label: "Vyrovnanost výsledků",
         score: debater.result_consistency,
         variance: debater.result_variance,
         subText: resultConsSub,
@@ -2458,7 +2516,7 @@
     titleGroup.className = "trajectory-title-group";
     const title = document.createElement("h2");
     title.className = "panel-title";
-    title.textContent = "Career trajectory";
+    title.textContent = "Kariérní vývoj";
     titleGroup.appendChild(title);
 
     const peakBadge = document.createElement("span");
@@ -2468,8 +2526,8 @@
       String(peakT.name || "").length > 26
         ? `${String(peakT.name).slice(0, 25)}…`
         : String(peakT.name || "");
-    peakBadge.textContent = `Peak ${peakPt.rating} · ${peakShortName}${peakYearMatch ? ` (${peakYearMatch[1]})` : ""}`;
-    peakBadge.title = `Peak career rating ${peakPt.rating} reached at ${peakT.name || ""} (${peakT.date || ""})`;
+    peakBadge.textContent = `Maximum ${peakPt.rating}, ${peakShortName}${peakYearMatch ? ` (${peakYearMatch[1]})` : ""}`;
+    peakBadge.title = `Nejvyšší kariérní hodnocení ${peakPt.rating} na turnaji ${peakT.name || ""} (${peakT.date || ""})`;
     titleGroup.appendChild(peakBadge);
     header.appendChild(titleGroup);
 
@@ -2533,7 +2591,7 @@
       class: "trajectory-svg",
       viewBox: `0 0 ${W} ${H}`,
       role: "img",
-      "aria-label": `Cumulative FIFA rating progression across ${points.length} tournaments`,
+      "aria-label": `Vývoj celkového hodnocení napříč ${points.length} ${plural(points.length, "turnajem", "turnaji", "turnaji")}`,
     });
 
     // Horizontal gridlines + Y-axis labels (highlighting Silver 75 & Gold 85 thresholds when in range)
@@ -2634,7 +2692,7 @@
 
       const nameDiv = document.createElement("div");
       nameDiv.className = "traj-tt-name";
-      nameDiv.textContent = t.name || "Tournament";
+      nameDiv.textContent = t.name || "Turnaj";
       tooltip.appendChild(nameDiv);
 
       const metaDiv = document.createElement("div");
@@ -2644,10 +2702,10 @@
       fmtSpan.textContent = t.format || "";
       metaDiv.appendChild(fmtSpan);
       if (t.date) {
-        metaDiv.appendChild(document.createTextNode(` · ${t.date}`));
+        metaDiv.appendChild(document.createTextNode(`, ${t.date}`));
       }
       if (t.rank != null) {
-        metaDiv.appendChild(document.createTextNode(` · #${t.rank}`));
+        metaDiv.appendChild(document.createTextNode(`, #${t.rank}`));
       }
       tooltip.appendChild(metaDiv);
 
@@ -2656,7 +2714,7 @@
 
       const ratingWrap = document.createElement("span");
       ratingWrap.className = "traj-tt-rating";
-      ratingWrap.textContent = `Rating ${pt.rating}`;
+      ratingWrap.textContent = `OVR ${pt.rating}`;
       if (stepDiff != null && stepDiff !== 0) {
         const diffSpan = document.createElement("span");
         diffSpan.className = `traj-tt-step tone-${stepDiff > 0 ? "pos" : "neg"}`;
@@ -2667,18 +2725,18 @@
 
       const subParts = [];
       if (typeof t.avg_score === "number" && Number.isFinite(t.avg_score)) {
-        subParts.push(`Avg ${t.avg_score.toFixed(1)}`);
+        subParts.push(`Průměr ${t.avg_score.toFixed(1)}`);
       }
       if (typeof t.z_score === "number" && Number.isFinite(t.z_score)) {
         subParts.push(`${formatSigned(t.z_score, 2)}σ`);
       }
       if (typeof t.consistency === "number" && Number.isFinite(t.consistency)) {
-        subParts.push(`Cons. ${t.consistency}`);
+        subParts.push(`Konz. ${t.consistency}`);
       }
       if (subParts.length > 0) {
         const subSpan = document.createElement("span");
         subSpan.className = "traj-tt-sub";
-        subSpan.textContent = subParts.join(" · ");
+        subSpan.textContent = subParts.join(", ");
         valsDiv.appendChild(subSpan);
       }
       tooltip.appendChild(valsDiv);
@@ -2746,7 +2804,7 @@
         class: "traj-hit",
         tabindex: "0",
         role: "button",
-        "aria-label": `${t.name || "Tournament"} (${t.date || ""}, ${t.format || ""}): rating ${pt.rating}, avg ${Number(t.avg_score || 0).toFixed(2)}`,
+        "aria-label": `${t.name || "Turnaj"} (${t.date || ""}, ${t.format || ""}): OVR ${pt.rating}, průměr ${Number(t.avg_score || 0).toFixed(2)}`,
       });
 
       hit.addEventListener("mouseenter", () => showTooltipFor(i));
@@ -2767,7 +2825,7 @@
     card.appendChild(wrap);
     card.appendChild(
       buildConsistencyFooterRow({
-        label: "Result consistency",
+        label: "Vyrovnanost výsledků",
         score: debater.result_consistency,
         variance: debater.result_variance,
         subText: resultConsSub,
@@ -2799,7 +2857,7 @@
       const changeBtn = document.createElement("button");
       changeBtn.type = "button";
       changeBtn.className = "btn-link compare-change-btn";
-      changeBtn.textContent = "Change";
+      changeBtn.textContent = "Změnit";
       changeBtn.addEventListener("click", onClear);
       topRow.appendChild(changeBtn);
     }
@@ -2857,7 +2915,7 @@
     topRow.className = "compare-id-top";
     const slotTag = document.createElement("span");
     slotTag.className = "compare-slot-tag tabular";
-    slotTag.textContent = "Debater B";
+    slotTag.textContent = "Debatér B";
     topRow.appendChild(slotTag);
     box.appendChild(topRow);
 
@@ -2868,11 +2926,11 @@
     input.type = "search";
     input.id = "compare-b-search";
     input.className = "form-input compare-search-input";
-    input.placeholder = "Search debater to compare...";
+    input.placeholder = "Najdi debatéra pro porovnání...";
     input.autocomplete = "off";
     input.spellcheck = false;
     input.value = state.compareQuery || "";
-    input.setAttribute("aria-label", "Search second debater to compare");
+    input.setAttribute("aria-label", "Najdi druhého debatéra k porovnání");
     searchWrap.appendChild(input);
 
     const resultsEl = document.createElement("div");
@@ -2906,7 +2964,7 @@
       if (shown.length === 0) {
         const empty = document.createElement("div");
         empty.className = "compare-search-empty";
-        empty.textContent = `No debaters matched "${input.value.trim()}".`;
+        empty.textContent = `Žádný debatér neodpovídá hledání "${input.value.trim()}".`;
         resultsEl.appendChild(empty);
         return;
       }
@@ -2959,7 +3017,7 @@
       quickWrap.className = "compare-quick-picks";
       const lbl = document.createElement("div");
       lbl.className = "compare-quick-lbl";
-      lbl.textContent = "Quick pick from teammates & rivals";
+      lbl.textContent = "Rychlý výběr ze spoluhráčů a soupeřů";
       quickWrap.appendChild(lbl);
 
       const chipRow = document.createElement("div");
@@ -2972,10 +3030,11 @@
         nm.textContent = qp.name;
         const meta = document.createElement("span");
         meta.className = "compare-chip-meta tabular";
-        meta.textContent = `${qp.kind === "Teammate" ? "TM" : "RV"} · ${qp.rounds}`;
+        meta.textContent = `${qp.kind === "Teammate" ? "Spoluhráč" : "Soupeř"} (${qp.rounds})`;
         chip.appendChild(nm);
         chip.appendChild(meta);
-        chip.title = `Compare with ${qp.name} (${qp.kind}, ${qp.rounds} shared rounds)`;
+        const roleWord = qp.kind === "Teammate" ? "spoluhráč" : "soupeř";
+        chip.title = `Porovnat s debatérem ${qp.name} (${roleWord}, ${qp.rounds} ${plural(qp.rounds, "společné kolo", "společná kola", "společných kol")})`;
         chip.addEventListener("click", () => {
           state.compareQuery = "";
           openCompare(debaterA.id, qp.id, true);
@@ -3007,7 +3066,7 @@
     header.className = "panel-header";
     const title = document.createElement("h2");
     title.className = "panel-title";
-    title.textContent = "Ratings & career splits";
+    title.textContent = "Hodnocení a kariérní statistiky";
     header.appendChild(title);
     card.appendChild(header);
 
@@ -3022,15 +3081,15 @@
 
     const thA = document.createElement("th");
     thA.className = "compare-col-a";
-    thA.textContent = debaterA.display_name || "Debater A";
+    thA.textContent = debaterA.display_name || "Debatér A";
 
     const thMid = document.createElement("th");
     thMid.className = "compare-col-mid";
-    thMid.textContent = "Metric";
+    thMid.textContent = "Ukazatel";
 
     const thB = document.createElement("th");
     thB.className = "compare-col-b";
-    thB.textContent = debaterB.display_name || "Debater B";
+    thB.textContent = debaterB.display_name || "Debatér B";
 
     hRow.appendChild(thA);
     hRow.appendChild(thMid);
@@ -3046,7 +3105,7 @@
 
     const rowsSpec = [
       {
-        label: "Overall",
+        label: "Celkové hodnocení (OVR)",
         valA: numVal(debaterA.overall_rating),
         valB: numVal(debaterB.overall_rating),
         textA: String(debaterA.overall_rating),
@@ -3082,55 +3141,55 @@
         textB: renderer.formatStatValue(frB.RP),
       },
       {
-        label: "Topic consistency",
+        label: "Vyrovnanost napříč tématy",
         valA: numVal(debaterA.topic_consistency),
         valB: numVal(debaterB.topic_consistency),
-        textA: numVal(debaterA.topic_consistency) != null ? String(debaterA.topic_consistency) : "—",
-        textB: numVal(debaterB.topic_consistency) != null ? String(debaterB.topic_consistency) : "—",
+        textA: numVal(debaterA.topic_consistency) != null ? String(debaterA.topic_consistency) : "-",
+        textB: numVal(debaterB.topic_consistency) != null ? String(debaterB.topic_consistency) : "-",
         titleA:
           numVal(debaterA.topic_consistency) != null && numVal(debaterA.topic_variance) != null
-            ? `Spread ±${debaterA.topic_variance.toFixed(2)}σ across ${debaterA.topic_consistency_topics || 0} qualifying topics`
-            : "Requires 3+ qualifying topics",
+            ? `Rozptyl ±${debaterA.topic_variance.toFixed(2)}σ napříč ${debaterA.topic_consistency_topics || 0} kvalifikovanými okruhy`
+            : "Vyžaduje alespoň 3 kvalifikované okruhy",
         titleB:
           numVal(debaterB.topic_consistency) != null && numVal(debaterB.topic_variance) != null
-            ? `Spread ±${debaterB.topic_variance.toFixed(2)}σ across ${debaterB.topic_consistency_topics || 0} qualifying topics`
-            : "Requires 3+ qualifying topics",
+            ? `Rozptyl ±${debaterB.topic_variance.toFixed(2)}σ napříč ${debaterB.topic_consistency_topics || 0} kvalifikovanými okruhy`
+            : "Vyžaduje alespoň 3 kvalifikované okruhy",
       },
       {
-        label: "Result consistency",
+        label: "Vyrovnanost výsledků",
         valA: numVal(debaterA.result_consistency),
         valB: numVal(debaterB.result_consistency),
-        textA: numVal(debaterA.result_consistency) != null ? String(debaterA.result_consistency) : "—",
-        textB: numVal(debaterB.result_consistency) != null ? String(debaterB.result_consistency) : "—",
+        textA: numVal(debaterA.result_consistency) != null ? String(debaterA.result_consistency) : "-",
+        textB: numVal(debaterB.result_consistency) != null ? String(debaterB.result_consistency) : "-",
         titleA:
           numVal(debaterA.result_consistency) != null && numVal(debaterA.result_variance) != null
-            ? `Recency-weighted within-tournament spread ±${debaterA.result_variance.toFixed(2)}σ across ${debaterA.result_consistency_tournaments || 0} tournaments`
-            : "Requires 2+ multi-round tournaments",
+            ? `Rozptyl mezi koly ±${debaterA.result_variance.toFixed(2)}σ napříč ${debaterA.result_consistency_tournaments || 0} turnaji`
+            : "Vyžaduje alespoň 2 vícedebatové turnaje",
         titleB:
           numVal(debaterB.result_consistency) != null && numVal(debaterB.result_variance) != null
-            ? `Recency-weighted within-tournament spread ±${debaterB.result_variance.toFixed(2)}σ across ${debaterB.result_consistency_tournaments || 0} tournaments`
-            : "Requires 2+ multi-round tournaments",
+            ? `Rozptyl mezi koly ±${debaterB.result_variance.toFixed(2)}σ napříč ${debaterB.result_consistency_tournaments || 0} turnaji`
+            : "Vyžaduje alespoň 2 vícedebatové turnaje",
       },
       {
-        label: "Tournaments",
+        label: "Turnaje",
         valA: totA.tournaments,
         valB: totB.tournaments,
         textA: String(totA.tournaments),
         textB: String(totB.tournaments),
       },
       {
-        label: "Speeches",
+        label: "Řeči",
         valA: totA.speeches,
         valB: totB.speeches,
         textA: String(totA.speeches),
         textB: String(totB.speeches),
       },
       {
-        label: "Career IB",
+        label: "Kariérní IB",
         valA: numVal(debaterA.total_ib),
         valB: numVal(debaterB.total_ib),
-        textA: numVal(debaterA.total_ib) != null ? debaterA.total_ib.toFixed(1) : "—",
-        textB: numVal(debaterB.total_ib) != null ? debaterB.total_ib.toFixed(1) : "—",
+        textA: numVal(debaterA.total_ib) != null ? debaterA.total_ib.toFixed(1) : "-",
+        textB: numVal(debaterB.total_ib) != null ? debaterB.total_ib.toFixed(1) : "-",
         ibTierA: renderer.getIbTier(debaterA),
         ibTierB: renderer.getIbTier(debaterB),
       },
@@ -3144,13 +3203,13 @@
       const bWins = r.valA != null && r.valB != null && r.valB > r.valA;
 
       const tdA = document.createElement("td");
-      tdA.className = `compare-col-a tabular${aWins ? " is-leader" : ""}${r.textA === "??" || r.textA === "—" ? " is-missing" : ""}`;
+      tdA.className = `compare-col-a tabular${aWins ? " is-leader" : ""}${r.textA === "??" || r.textA === "-" ? " is-missing" : ""}`;
       if (r.titleA) tdA.title = r.titleA;
       tdA.textContent = r.textA;
       if (r.ibTierA && r.valA != null) {
         const tierSpan = document.createElement("span");
         tierSpan.className = `ib-pill ib-pill-${r.ibTierA} compare-ib-tag`;
-        tierSpan.textContent = r.ibTierA === "white" ? "none" : r.ibTierA;
+        tierSpan.textContent = IB_TIER_LABELS[r.ibTierA] || r.ibTierA;
         tdA.appendChild(document.createTextNode(" "));
         tdA.appendChild(tierSpan);
       }
@@ -3160,12 +3219,12 @@
       tdMid.textContent = r.label;
 
       const tdB = document.createElement("td");
-      tdB.className = `compare-col-b tabular${bWins ? " is-leader" : ""}${r.textB === "??" || r.textB === "—" ? " is-missing" : ""}`;
+      tdB.className = `compare-col-b tabular${bWins ? " is-leader" : ""}${r.textB === "??" || r.textB === "-" ? " is-missing" : ""}`;
       if (r.titleB) tdB.title = r.titleB;
       if (r.ibTierB && r.valB != null) {
         const tierSpan = document.createElement("span");
         tierSpan.className = `ib-pill ib-pill-${r.ibTierB} compare-ib-tag`;
-        tierSpan.textContent = r.ibTierB === "white" ? "none" : r.ibTierB;
+        tierSpan.textContent = IB_TIER_LABELS[r.ibTierB] || r.ibTierB;
         tdB.appendChild(tierSpan);
         tdB.appendChild(document.createTextNode(" "));
       }
@@ -3222,7 +3281,7 @@
     header.className = "panel-header compare-topics-header";
     const title = document.createElement("h2");
     title.className = "panel-title";
-    title.textContent = "Topics comparison";
+    title.textContent = "Srovnání podle témat";
     header.appendChild(title);
 
     if (shared.length > 0) {
@@ -3251,7 +3310,7 @@
     if (shared.length === 0) {
       const empty = document.createElement("p");
       empty.className = "suit-empty";
-      empty.textContent = "No shared qualified topics yet (requires n ≥ 3 tagged rounds in a common topic).";
+      empty.textContent = "Zatím žádná společná témata s dostatkem kol (vyžaduje alespoň 3 oštítkovaná kola ve stejném okruhu).";
       card.appendChild(empty);
       return card;
     }
@@ -3282,13 +3341,13 @@
 
       const row = document.createElement("div");
       row.className = `compare-topic-row compare-topic-edge-row${item.bothQualified ? "" : " is-partial"}`;
-      row.title = `${item.topic} — ${debaterA.display_name || "A"}: ${formatSigned(adjA, 2)}σ (n=${nA}) vs ${debaterB.display_name || "B"}: ${formatSigned(adjB, 2)}σ (n=${nB})`;
+      row.title = `${fullTopic(item.topic)}: ${debaterA.display_name || "A"} ${formatSigned(adjA, 2)}σ (n=${nA}) proti ${debaterB.display_name || "B"} ${formatSigned(adjB, 2)}σ (n=${nB})`;
 
       const lbl = document.createElement("div");
       lbl.className = "compare-topic-label";
       const fullSpan = document.createElement("span");
       fullSpan.className = "topic-full";
-      fullSpan.textContent = item.topic;
+      fullSpan.textContent = fullTopic(item.topic);
       const shortSpan = document.createElement("span");
       shortSpan.className = "topic-short";
       shortSpan.textContent = shortTopic(item.topic);
@@ -3320,7 +3379,7 @@
         edgeVal.textContent = `${labelB} +${absNet.toFixed(2)}σ`;
       } else {
         edgeVal.classList.add("edge-even");
-        edgeVal.textContent = "Even";
+        edgeVal.textContent = "Vyrovnaně";
       }
 
       row.appendChild(lbl);
@@ -3389,7 +3448,7 @@
   }
 
   function formatRoomScore(roomEntry) {
-    if (!roomEntry) return "—";
+    if (!roomEntry) return "-";
     const subAvg = roomEntry.subScores.length
       ? roomEntry.subScores.reduce((a, b) => a + b, 0) / roomEntry.subScores.length
       : null;
@@ -3397,11 +3456,11 @@
       ? roomEntry.repScores.reduce((a, b) => a + b, 0) / roomEntry.repScores.length
       : null;
     if (subAvg != null && repAvg != null) {
-      return `${subAvg.toFixed(1)} · RP ${repAvg.toFixed(1)}`;
+      return `${subAvg.toFixed(1)} / RP ${repAvg.toFixed(1)}`;
     }
     if (subAvg != null) return subAvg.toFixed(1);
     if (repAvg != null) return `RP ${repAvg.toFixed(1)}`;
-    return "—";
+    return "-";
   }
 
   function computeSharedRooms(idA, idB) {
@@ -3439,7 +3498,7 @@
 
       const sharedItem = {
         date: rA.date || rB.date || "",
-        tournamentName: tournaments[rA.tIdx] || "Unknown tournament",
+        tournamentName: tournaments[rA.tIdx] || "Neznámý turnaj",
         fmt,
         roundLabel: rA.roundLabel || rB.roundLabel || "",
         motionText,
@@ -3600,27 +3659,29 @@
         const outPill = document.createElement("span");
         if (item.outcome === "a") {
           outPill.className = "motion-pill result-pill res-win";
-          outPill.textContent = `${shortA} won`;
+          outPill.textContent = `Vyhrává ${shortA}`;
         } else if (item.outcome === "b") {
           outPill.className = "motion-pill result-pill res-loss";
-          outPill.textContent = `${shortB} won`;
+          outPill.textContent = `Vyhrává ${shortB}`;
         } else if (item.outcome === "draw") {
           outPill.className = "motion-pill result-pill res-draw";
-          outPill.textContent = "Draw";
+          outPill.textContent = "Remíza";
         } else {
           outPill.className = "motion-pill result-pill res-draw";
-          outPill.textContent = "Unscored";
+          outPill.textContent = "Nehodnoceno";
         }
         pills.appendChild(outPill);
 
+        const lblA = formatResultLabel(item.resLabelA, null);
         const sA = document.createElement("span");
         sA.className = "motion-pill side-pill";
-        sA.textContent = `${shortA}: ${formatSideLabel(item.sideA)}${item.resLabelA ? ` (${item.resLabelA})` : ""}`;
+        sA.textContent = `${shortA}: ${formatSideLabel(item.sideA)}${lblA ? ` (${lblA})` : ""}`;
         pills.appendChild(sA);
 
+        const lblB = formatResultLabel(item.resLabelB, null);
         const sB = document.createElement("span");
         sB.className = "motion-pill side-pill";
-        sB.textContent = `${shortB}: ${formatSideLabel(item.sideB)}${item.resLabelB ? ` (${item.resLabelB})` : ""}`;
+        sB.textContent = `${shortB}: ${formatSideLabel(item.sideB)}${lblB ? ` (${lblB})` : ""}`;
         pills.appendChild(sB);
       } else {
         const sidePill = document.createElement("span");
@@ -3629,9 +3690,8 @@
         pills.appendChild(sidePill);
 
         const resText =
-          item.resLabelA ||
-          item.resLabelB ||
-          (item.outcome === "win" ? "Win" : item.outcome === "loss" ? "Loss" : item.outcome === "draw" ? "Draw" : "");
+          formatResultLabel(item.resLabelA || item.resLabelB, null) ||
+          (item.outcome === "win" ? "Výhra" : item.outcome === "loss" ? "Prohra" : item.outcome === "draw" ? "Remíza" : "");
         if (resText) {
           const resPill = document.createElement("span");
           const cls = item.outcome === "win" ? "res-win" : item.outcome === "loss" ? "res-loss" : "res-draw";
@@ -3647,7 +3707,7 @@
       scA.textContent = `${shortA} ${item.scoreA}`;
       const sep = document.createElement("span");
       sep.className = "shared-score-sep";
-      sep.textContent = "·";
+      sep.textContent = "/";
       const scB = document.createElement("span");
       scB.textContent = `${shortB} ${item.scoreB}`;
       scoresEl.appendChild(scA);
@@ -3682,7 +3742,7 @@
     sideA.className = "scoreboard-side side-a";
     const nameA = document.createElement("span");
     nameA.className = "scoreboard-name";
-    nameA.textContent = debaterA.display_name || "Debater A";
+    nameA.textContent = debaterA.display_name || "Debatér A";
     sideA.appendChild(nameA);
 
     const scoreBox = document.createElement("div");
@@ -3692,7 +3752,7 @@
     sideB.className = "scoreboard-side side-b";
     const nameB = document.createElement("span");
     nameB.className = "scoreboard-name";
-    nameB.textContent = debaterB.display_name || "Debater B";
+    nameB.textContent = debaterB.display_name || "Debatér B";
     sideB.appendChild(nameB);
 
     const subEl = document.createElement("div");
@@ -3701,20 +3761,20 @@
     if (!sharedData) {
       const sA = document.createElement("span");
       sA.className = "scoreboard-num is-muted";
-      sA.textContent = "—";
+      sA.textContent = "-";
       const sep = document.createElement("span");
       sep.className = "scoreboard-sep";
       sep.textContent = ":";
       const sB = document.createElement("span");
       sB.className = "scoreboard-num is-muted";
-      sB.textContent = "—";
+      sB.textContent = "-";
       scoreBox.appendChild(sA);
       scoreBox.appendChild(sep);
       scoreBox.appendChild(sB);
       subEl.textContent =
         state.motionDetailsStatus === "error"
-          ? "Head-to-head record unavailable"
-          : "Loading head-to-head record...";
+          ? "Vzájemná bilance není k dispozici"
+          : "Načítám vzájemnou bilanci...";
     } else {
       const { opponents, teammates, oppRecord, tmRecord } = sharedData;
       const aLeads = oppRecord.a > oppRecord.b;
@@ -3726,7 +3786,7 @@
 
       const sep = document.createElement("span");
       sep.className = "scoreboard-sep";
-      sep.textContent = "–";
+      sep.textContent = "-";
 
       const sB = document.createElement("span");
       sB.className = `scoreboard-num${bLeads ? " is-winner" : aLeads ? " is-trailing" : ""}`;
@@ -3738,21 +3798,21 @@
 
       const subParts = [];
       if (opponents.length > 0) {
-        subParts.push(`${opponents.length} head-to-head debate${opponents.length === 1 ? "" : "s"}`);
+        subParts.push(`${opponents.length} ${plural(opponents.length, "vzájemná debata", "vzájemné debaty", "vzájemných debat")}`);
         if (oppRecord.d > 0) {
-          subParts.push(`${oppRecord.d} draw${oppRecord.d === 1 ? "" : "s"}`);
+          subParts.push(`${oppRecord.d} ${plural(oppRecord.d, "remíza", "remízy", "remíz")}`);
         }
       } else {
-        subParts.push("No direct head-to-head debates yet");
+        subParts.push("Zatím bez vzájemných debat proti sobě");
       }
       if (teammates.length > 0) {
         const tmRec =
           tmRecord.d > 0
-            ? `${tmRecord.w}–${tmRecord.l}–${tmRecord.d}`
-            : `${tmRecord.w}–${tmRecord.l}`;
-        subParts.push(`${teammates.length} as teammates (${tmRec})`);
+            ? `${tmRecord.w}-${tmRecord.l}-${tmRecord.d}`
+            : `${tmRecord.w}-${tmRecord.l}`;
+        subParts.push(`${teammates.length} jako spoluhráči (${tmRec})`);
       }
-      subEl.textContent = subParts.join(" · ");
+      subEl.textContent = subParts.join(", ");
     }
 
     mainRow.appendChild(sideA);
@@ -3769,7 +3829,7 @@
       renderCompareScoreboard(scoreboardEl, debaterA, debaterB, null);
       const loading = document.createElement("div");
       loading.className = "topic-drawer-state";
-      loading.textContent = "Loading shared-room history...";
+      loading.textContent = "Načítám společné debaty...";
       container.appendChild(loading);
       ensureMotionDetailsLoaded()
         .then(() => {
@@ -3800,11 +3860,11 @@
       const errBox = document.createElement("div");
       errBox.className = "topic-drawer-state is-error";
       const errText = document.createElement("span");
-      errText.textContent = `Could not load shared-room history (${state.motionDetailsError || "network error"}).`;
+      errText.textContent = `Společné debaty se nepodařilo načíst (${state.motionDetailsError || "chyba sítě"}).`;
       const retryBtn = document.createElement("button");
       retryBtn.type = "button";
       retryBtn.className = "btn-secondary topic-retry-btn";
-      retryBtn.textContent = "Retry";
+      retryBtn.textContent = "Zkusit znovu";
       retryBtn.addEventListener("click", () => {
         populateCompareSharedRooms(container, debaterA, debaterB, scoreboardEl);
         ensureMotionDetailsLoaded()
@@ -3824,29 +3884,29 @@
     const shortA = (debaterA.display_name || "A").split(" ")[0];
     const shortB = (debaterB.display_name || "B").split(" ")[0];
 
-    let oppSummary = "0 shared rooms";
+    let oppSummary = "0 společných místností";
     if (opponents.length > 0) {
       const recStr =
         oppRecord.d > 0
-          ? `${shortA} ${oppRecord.a}–${oppRecord.b}–${oppRecord.d} ${shortB}`
-          : `${shortA} ${oppRecord.a}–${oppRecord.b} ${shortB}`;
-      oppSummary = `${opponents.length} room${opponents.length === 1 ? "" : "s"} · ${recStr}`;
+          ? `${shortA} ${oppRecord.a}-${oppRecord.b}-${oppRecord.d} ${shortB}`
+          : `${shortA} ${oppRecord.a}-${oppRecord.b} ${shortB}`;
+      oppSummary = `${opponents.length} ${plural(opponents.length, "místnost", "místnosti", "místností")} (${recStr})`;
     }
 
-    let tmSummary = "0 shared rooms";
+    let tmSummary = "0 společných místností";
     if (teammates.length > 0) {
       const decided = tmRecord.w + tmRecord.l + tmRecord.d;
       const pct = decided > 0 ? Math.round(((tmRecord.w + 0.5 * tmRecord.d) / decided) * 100) : null;
       const recStr =
         tmRecord.d > 0
-          ? `${tmRecord.w}–${tmRecord.l}–${tmRecord.d}`
-          : `${tmRecord.w}–${tmRecord.l}`;
-      tmSummary = `${teammates.length} room${teammates.length === 1 ? "" : "s"} · ${recStr}${pct != null ? ` (${pct}%)` : ""}`;
+          ? `${tmRecord.w}-${tmRecord.l}-${tmRecord.d}`
+          : `${tmRecord.w}-${tmRecord.l}`;
+      tmSummary = `${teammates.length} ${plural(teammates.length, "místnost", "místnosti", "místností")} (${recStr}${pct != null ? `, ${pct} %` : ""})`;
     }
 
     container.appendChild(
       buildSharedRoomSubgroup({
-        title: "Head-to-Head (as Opponents)",
+        title: "Vzájemné zápasy (proti sobě)",
         summaryText: oppSummary,
         items: opponents,
         mode: "opponents",
@@ -3858,7 +3918,7 @@
 
     container.appendChild(
       buildSharedRoomSubgroup({
-        title: "As Teammates",
+        title: "Jako spoluhráči",
         summaryText: tmSummary,
         items: teammates,
         mode: "teammates",
@@ -3886,12 +3946,12 @@
     // Top pairing bar
     const headerGrid = document.createElement("div");
     headerGrid.className = "compare-header-grid";
-    headerGrid.appendChild(buildMiniIdentityCard(debaterA, { slotLabel: "Debater A" }));
+    headerGrid.appendChild(buildMiniIdentityCard(debaterA, { slotLabel: "Debatér A" }));
 
     if (debaterB) {
       headerGrid.appendChild(
         buildMiniIdentityCard(debaterB, {
-          slotLabel: "Debater B",
+          slotLabel: "Debatér B",
           onClear: () => openCompare(debaterA.id, null, true),
         })
       );
@@ -3904,7 +3964,7 @@
     if (!debaterB) {
       const promptCard = document.createElement("div");
       promptCard.className = "panel-card compare-empty-prompt";
-      promptCard.textContent = "Select a second debater above to compare ratings, topics comparison, and direct shared-room history.";
+      promptCard.textContent = "Vyber nahoře druhého debatéra a porovnej jejich hodnocení, témata i společné debaty.";
       layout.appendChild(promptCard);
       dom.compareMount.appendChild(layout);
       const searchEl = document.getElementById("compare-b-search");
@@ -3915,7 +3975,7 @@
     // Soccer-style Head-to-Head Scoreboard at the top
     const scoreboardCard = document.createElement("div");
     scoreboardCard.className = "panel-card compare-scoreboard";
-    scoreboardCard.setAttribute("aria-label", "Head-to-head scoreboard");
+    scoreboardCard.setAttribute("aria-label", "Vzájemné skóre");
     layout.appendChild(scoreboardCard);
 
     // Ratings & Format Splits
@@ -3931,7 +3991,7 @@
     srHeader.className = "panel-header";
     const srTitle = document.createElement("h2");
     srTitle.className = "panel-title";
-    srTitle.textContent = "Direct shared-room history";
+    srTitle.textContent = "Společné debaty";
     srHeader.appendChild(srTitle);
     srCard.appendChild(srHeader);
 
@@ -3971,18 +4031,18 @@
     return `
       <div class="panel-card">
         <div class="panel-header">
-          <h2 class="panel-title">Format splits</h2>
+          <h2 class="panel-title">Přehled podle formátů</h2>
         </div>
         <div class="telemetry-table-wrap">
           <table class="telemetry-table">
             <thead>
               <tr>
-                <th>Format</th>
-                <th class="num">Rating</th>
-                <th class="num">Avg</th>
+                <th>Formát</th>
+                <th class="num">OVR</th>
+                <th class="num">Průměr</th>
                 <th class="num">Z</th>
-                <th class="num">Tourn.</th>
-                <th class="num">Speeches</th>
+                <th class="num">Turnaje</th>
+                <th class="num">Řeči</th>
               </tr>
             </thead>
             <tbody>${rows}</tbody>
@@ -4155,7 +4215,7 @@
     if (!debater || String(debater.id || "").startsWith("demo-")) {
       const msg = document.createElement("div");
       msg.className = "topic-drawer-state";
-      msg.textContent = "Individual debate breakdowns are unavailable for showcase mock profiles.";
+      msg.textContent = "Rozpis jednotlivých debat není pro ukázkové profily k dispozici.";
       drawer.appendChild(msg);
       return;
     }
@@ -4163,7 +4223,7 @@
     if (state.motionDetailsStatus === "idle" || state.motionDetailsStatus === "loading") {
       const loading = document.createElement("div");
       loading.className = "topic-drawer-state";
-      loading.textContent = "Loading tournament debates...";
+      loading.textContent = "Načítám debaty z turnaje...";
       drawer.appendChild(loading);
       ensureMotionDetailsLoaded()
         .then(() => refreshOpenProfileDrawers(debater))
@@ -4175,11 +4235,11 @@
       const errBox = document.createElement("div");
       errBox.className = "topic-drawer-state is-error";
       const errText = document.createElement("span");
-      errText.textContent = `Could not load debate details (${state.motionDetailsError || "network error"}).`;
+      errText.textContent = `Detaily debat se nepodařilo načíst (${state.motionDetailsError || "chyba sítě"}).`;
       const retryBtn = document.createElement("button");
       retryBtn.type = "button";
       retryBtn.className = "btn-secondary topic-retry-btn";
-      retryBtn.textContent = "Retry";
+      retryBtn.textContent = "Zkusit znovu";
       retryBtn.addEventListener("click", () => {
         populateTournamentDrawer(drawer, debater, tournamentObj);
         ensureMotionDetailsLoaded()
@@ -4196,7 +4256,7 @@
     if (debates.length === 0) {
       const empty = document.createElement("div");
       empty.className = "topic-drawer-state";
-      empty.textContent = "Individual round breakdowns aren't available for this tournament.";
+      empty.textContent = "Rozpis jednotlivých kol není pro tento turnaj k dispozici.";
       drawer.appendChild(empty);
       return;
     }
@@ -4231,18 +4291,16 @@
         leftPills.appendChild(sidePill);
       }
 
-      const resText =
-        d.resLabel ||
-        (d.res != null ? (d.res >= 0.99 ? "Win" : d.res <= 0.01 ? "Loss" : "Draw") : "");
+      const resText = formatResultLabel(d.resLabel, d.res);
       if (resText) {
         const resPill = document.createElement("span");
         let resClass = "res-draw";
         if (d.res != null) {
           if (d.res >= 0.66) resClass = "res-win";
           else if (d.res <= 0.34) resClass = "res-loss";
-        } else if (/^W\b|^1st|^2nd/i.test(resText)) {
+        } else if (/^W\b|^1st|^2nd|^Výhra|^1\. místo|^2\. místo/i.test(resText)) {
           resClass = "res-win";
-        } else if (/^L\b|^3rd|^4th/i.test(resText)) {
+        } else if (/^L\b|^3rd|^4th|^Prohra|^3\. místo|^4\. místo/i.test(resText)) {
           resClass = "res-loss";
         }
         resPill.className = `motion-pill result-pill ${resClass} tabular`;
@@ -4265,13 +4323,13 @@
       const scoreEl = document.createElement("span");
       scoreEl.className = "tourn-debate-score tabular";
       if (d.hasReply) {
-        const sPart = d.score != null ? d.score.toFixed(1) : "—";
-        const rPart = d.replyScore != null ? d.replyScore.toFixed(1) : "—";
-        scoreEl.textContent = `${sPart} · RP ${rPart}`;
+        const sPart = d.score != null ? d.score.toFixed(1) : "-";
+        const rPart = d.replyScore != null ? d.replyScore.toFixed(1) : "-";
+        scoreEl.textContent = `${sPart} / RP ${rPart}`;
       } else if (d.isReplyOnly) {
-        scoreEl.textContent = d.score != null ? `RP ${d.score.toFixed(1)}` : "—";
+        scoreEl.textContent = d.score != null ? `RP ${d.score.toFixed(1)}` : "-";
       } else {
-        scoreEl.textContent = d.score != null ? `${d.score.toFixed(1)} pts` : "—";
+        scoreEl.textContent = d.score != null ? `${d.score.toFixed(1)} b.` : "-";
       }
 
       topRow.appendChild(leftPills);
@@ -4287,7 +4345,7 @@
       } else {
         const mEl = document.createElement("p");
         mEl.className = "motion-text is-unlinked";
-        mEl.textContent = "Motion not linked for this round";
+        mEl.textContent = "Teze pro toto kolo není propojená";
         card.appendChild(mEl);
       }
 
@@ -4321,15 +4379,15 @@
         if (d.primaryTopic) {
           const pChip = document.createElement("span");
           pChip.className = "motion-topic-chip is-current";
-          pChip.textContent = d.primaryTopic;
-          pChip.title = "Primary topic";
+          pChip.textContent = fullTopic(d.primaryTopic);
+          pChip.title = "Hlavní téma";
           tagsRow.appendChild(pChip);
         }
         if (d.secondaryTopic) {
           const sChip = document.createElement("span");
           sChip.className = "motion-topic-chip is-secondary-tag";
-          sChip.textContent = d.secondaryTopic;
-          sChip.title = "Secondary topic";
+          sChip.textContent = fullTopic(d.secondaryTopic);
+          sChip.title = "Vedlejší téma";
           tagsRow.appendChild(sChip);
         }
         card.appendChild(tagsRow);
@@ -4376,20 +4434,20 @@
     secChev.textContent = "▸";
     const titleEl = document.createElement("h2");
     titleEl.className = "panel-title";
-    titleEl.textContent = "Tournament history";
+    titleEl.textContent = "Historie turnajů";
     titleLeft.appendChild(secChev);
     titleLeft.appendChild(titleEl);
 
     const rightMeta = document.createElement("span");
     rightMeta.className = "history-toggle-meta tabular";
     const countSpan = document.createElement("span");
-    countSpan.textContent = `${items.length} tournament${items.length === 1 ? "" : "s"}`;
+    countSpan.textContent = `${items.length} ${plural(items.length, "turnaj", "turnaje", "turnajů")}`;
     const actionSpan = document.createElement("span");
     actionSpan.className = "history-toggle-action";
-    actionSpan.textContent = "Show";
+    actionSpan.textContent = "Zobrazit";
     rightMeta.appendChild(countSpan);
     if (items.length > 0) {
-      rightMeta.appendChild(document.createTextNode(" · "));
+      rightMeta.appendChild(document.createTextNode(" "));
       rightMeta.appendChild(actionSpan);
     }
 
@@ -4404,7 +4462,7 @@
     if (items.length === 0) {
       const empty = document.createElement("p");
       empty.className = "suit-empty";
-      empty.textContent = "No tournaments recorded yet.";
+      empty.textContent = "Zatím bez zaznamenaných turnajů.";
       bodyWrap.appendChild(empty);
     } else {
       const listEl = document.createElement("div");
@@ -4452,9 +4510,9 @@
         const spSpan = document.createElement("span");
         const replyInfo =
           t.reply_speeches && t.reply_avg_score != null
-            ? ` · Reply ${Number(t.reply_avg_score).toFixed(2)} (${t.reply_speeches})`
+            ? `, Reply ${Number(t.reply_avg_score).toFixed(2)} (${t.reply_speeches})`
             : "";
-        spSpan.textContent = `${t.speeches} speech${t.speeches === 1 ? "" : "es"}${replyInfo}`;
+        spSpan.textContent = `${t.speeches} ${plural(t.speeches, "řeč", "řeči", "řečí")}${replyInfo}`;
         metaRow.appendChild(spSpan);
 
         infoCol.appendChild(nameRow);
@@ -4465,7 +4523,7 @@
           st.className = "history-stat";
           if (titleText) st.title = titleText;
           const v = document.createElement("span");
-          v.className = `history-stat-val${valText === "—" ? " is-muted" : ""}`;
+          v.className = `history-stat-val${valText === "-" ? " is-muted" : ""}`;
           v.textContent = valText;
           const l = document.createElement("span");
           l.className = "history-stat-lbl";
@@ -4478,27 +4536,27 @@
         const hasTournCons =
           typeof t.consistency === "number" && Number.isFinite(t.consistency);
         const tournConsTitle = hasTournCons
-          ? `Within-tournament speaker-point consistency: ${t.consistency}${
+          ? `Vyrovnanost řečnických bodů na turnaji: ${t.consistency}${
               typeof t.within_std === "number" && Number.isFinite(t.within_std)
-                ? ` (±${t.within_std.toFixed(2)}σ across rounds)`
+                ? ` (±${t.within_std.toFixed(2)}σ mezi koly)`
                 : ""
             }`
-          : "Requires 2+ scored rounds in this tournament";
+          : "Vyžaduje alespoň 2 hodnocená kola na turnaji";
 
         rowBtn.appendChild(infoCol);
-        rowBtn.appendChild(makeStat(Number(t.avg_score).toFixed(2), "Avg"));
+        rowBtn.appendChild(makeStat(Number(t.avg_score).toFixed(2), "Průměr"));
         rowBtn.appendChild(
-          makeStat(hasTournCons ? String(t.consistency) : "—", "Cons.", tournConsTitle)
+          makeStat(hasTournCons ? String(t.consistency) : "-", "Konz.", tournConsTitle)
         );
-        rowBtn.appendChild(makeStat(t.rank != null ? `#${t.rank}` : "—", "Rank"));
+        rowBtn.appendChild(makeStat(t.rank != null ? `#${t.rank}` : "-", "Pořadí"));
         rowBtn.appendChild(
           makeStat(
             typeof t.rating_after === "number" && Number.isFinite(t.rating_after)
               ? String(t.rating_after)
               : `${formatSigned(t.z_score, 2)}σ`,
             typeof t.rating_after === "number" && Number.isFinite(t.rating_after)
-              ? "Rating"
-              : "Z-Score"
+              ? "OVR"
+              : "Z-skóre"
           )
         );
 
@@ -4506,7 +4564,7 @@
         drawer.id = `tourn-drawer-${idx}`;
         drawer.className = "history-drawer hidden";
         drawer.setAttribute("role", "region");
-        drawer.setAttribute("aria-label", `${t.name || "Tournament"} debates`);
+        drawer.setAttribute("aria-label", `Debaty z turnaje ${t.name || ""}`);
 
         rowBtn.addEventListener("click", () => {
           const isOpen = accItem.classList.toggle("is-open");
@@ -4529,7 +4587,7 @@
       const open = card.classList.toggle("is-open");
       sectionBtn.setAttribute("aria-expanded", String(open));
       bodyWrap.classList.toggle("hidden", !open);
-      actionSpan.textContent = open ? "Hide" : "Show";
+      actionSpan.textContent = open ? "Skrýt" : "Zobrazit";
     });
 
     card.appendChild(bodyWrap);
@@ -4625,7 +4683,7 @@
               </div>
             </div>
             <div class="shield-nameplate">${escapeHtml(debater.display_name)}</div>
-            <div class="shield-stats-grid" aria-label="Format ratings">
+            <div class="shield-stats-grid" aria-label="Hodnocení podle formátů">
               <div class="shield-stat-row">
                 <span class="shield-stat-val ${kp === "??" ? "missing" : ""}">${kp}</span>
                 <span class="shield-stat-lbl">KP</span>
@@ -4709,16 +4767,16 @@
             </div>
             <div class="career-kpis">
               <div class="kpi-tile">
-                <div class="kpi-lbl">Tournaments</div>
+                <div class="kpi-lbl">Turnaje</div>
                 <div class="kpi-val">${totals.tournaments}</div>
               </div>
               <div class="kpi-tile">
-                <div class="kpi-lbl">Speeches</div>
+                <div class="kpi-lbl">Řeči</div>
                 <div class="kpi-val">${totals.speeches}</div>
               </div>
               <div class="kpi-tile">
-                <div class="kpi-lbl">WSDC replies</div>
-                <div class="kpi-val">${totals.replies > 0 ? totals.replies : "—"}</div>
+                <div class="kpi-lbl">WSDC Reply</div>
+                <div class="kpi-val">${totals.replies > 0 ? totals.replies : "-"}</div>
               </div>
             </div>
             ${positionsHtml}
@@ -4807,8 +4865,8 @@
       const shown = matches.slice(0, SITE_CONFIG.maxSearchResults);
       dom.searchResultsHeading.textContent =
         matches.length > shown.length
-          ? `Showing top ${shown.length} of ${matches.length} matches`
-          : `${matches.length} match${matches.length === 1 ? "" : "es"}`;
+          ? `Zobrazeno prvních ${shown.length} z ${matches.length} výsledků`
+          : `${matches.length} ${plural(matches.length, "výsledek", "výsledky", "výsledků")}`;
       dom.searchResultsList.replaceChildren();
       if (shown.length > 0) {
         const frag = document.createDocumentFragment();
@@ -4819,12 +4877,12 @@
       } else {
         const empty = document.createElement("div");
         empty.className = "empty-state-box";
-        empty.appendChild(document.createTextNode('No debaters matched "'));
+        empty.appendChild(document.createTextNode('Žádný debatér neodpovídá hledání "'));
         const strong = document.createElement("strong");
         strong.textContent = state.query;
         empty.appendChild(strong);
         empty.appendChild(
-          document.createTextNode('". Try clearing the format filter or checking spelling.')
+          document.createTextNode('". Zkus zrušit filtr formátu nebo zkontrolovat překlepy.')
         );
         dom.searchResultsList.appendChild(empty);
       }
@@ -4948,15 +5006,15 @@
 
   function buildMissingTabSubmissionText() {
     const urlVal =
-      (dom.missingTabUrl ? dom.missingTabUrl.value : "").trim() || "(paste Tabbycat URL here)";
-    const fmtVal = dom.missingTabFormat ? dom.missingTabFormat.value : "Auto / Unknown";
+      (dom.missingTabUrl ? dom.missingTabUrl.value : "").trim() || "(sem vlož odkaz na Tabbycat)";
+    const fmtVal = dom.missingTabFormat ? dom.missingTabFormat.value : "Auto / Neznámý";
     const notesVal = (dom.missingTabNotes ? dom.missingTabNotes.value : "").trim();
     const lines = [
-      "Missing Tab Submission (Buzernat)",
-      `Tabbycat URL: ${urlVal}`,
-      `Format: ${fmtVal}`,
+      "Chybějící tab (Buzernat)",
+      `Odkaz na Tabbycat: ${urlVal}`,
+      `Formát: ${fmtVal}`,
     ];
-    if (notesVal) lines.push(`Notes: ${notesVal}`);
+    if (notesVal) lines.push(`Poznámka: ${notesVal}`);
     return lines.join("\n");
   }
 
@@ -4964,7 +5022,7 @@
     if (!dom.missingTabMailtoBtn) return;
     dom.missingTabMailtoBtn.href = buildMailtoHref(
       SITE_CONFIG.submissionEmail,
-      "Buzernat: Missing Tab Submission",
+      "Buzernat: Chybějící tab",
       buildMissingTabSubmissionText()
     );
   }
@@ -4972,11 +5030,16 @@
   let copyStatusTimer = null;
 
   function showCopyFeedback(text) {
-    if (!dom.missingTabCopyStatus) return;
-    dom.missingTabCopyStatus.textContent = text;
+    if (dom.missingTabCopyStatus) {
+      dom.missingTabCopyStatus.textContent = text;
+    }
+    if (dom.missingTabCopyBtn) {
+      dom.missingTabCopyBtn.textContent = text === "Zkopírováno" ? "Zkopírováno!" : text;
+    }
     if (copyStatusTimer) clearTimeout(copyStatusTimer);
     copyStatusTimer = setTimeout(() => {
       if (dom.missingTabCopyStatus) dom.missingTabCopyStatus.textContent = "";
+      if (dom.missingTabCopyBtn) dom.missingTabCopyBtn.textContent = "Zkopírovat údaje";
     }, 2400);
   }
 
@@ -4985,8 +5048,8 @@
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard
         .writeText(text)
-        .then(() => showCopyFeedback("Copied!"))
-        .catch(() => showCopyFeedback("Copy failed"));
+        .then(() => showCopyFeedback("Zkopírováno"))
+        .catch(() => showCopyFeedback("Kopírování selhalo"));
       return;
     }
     const ta = document.createElement("textarea");
@@ -4998,9 +5061,9 @@
     ta.select();
     try {
       document.execCommand("copy");
-      showCopyFeedback("Copied!");
+      showCopyFeedback("Zkopírováno");
     } catch {
-      showCopyFeedback("Copy failed");
+      showCopyFeedback("Kopírování selhalo");
     } finally {
       ta.remove();
     }
@@ -5114,7 +5177,7 @@
   function bindEvents() {
     dom.removalLink.href = buildMailtoHref(
       SITE_CONFIG.removalEmail,
-      "Buzernat Profile Removal Request"
+      "Buzernat: Žádost o odstranění profilu"
     );
     updateMissingTabMailto();
 
@@ -5346,7 +5409,10 @@
         !(document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))
       ) {
         e.preventDefault();
-        dom.searchInput.focus();
+        e.stopPropagation();
+        window.requestAnimationFrame(() => {
+          dom.searchInput.focus();
+        });
       }
     });
 
@@ -5383,7 +5449,7 @@
           (acc, s) => acc + (s.tournaments || 0),
           0
         );
-        dom.datasetMeta.textContent = `${state.debaters.length} debaters · ${totalTournaments} tournaments`;
+        dom.datasetMeta.textContent = `${state.debaters.length} ${plural(state.debaters.length, "debatér", "debatéři", "debatérů")}, ${totalTournaments} ${plural(totalTournaments, "turnaj", "turnaje", "turnajů")}`;
       }
 
       updateDatasetUpdatedLabel(data.generated_at);
@@ -5408,10 +5474,10 @@
       }
     } catch (err) {
       if (dom.datasetMeta) {
-        dom.datasetMeta.textContent = "Dataset unavailable";
+        dom.datasetMeta.textContent = "Data nejsou k dispozici";
       }
       showBanner(
-        `Could not load ${SITE_CONFIG.dataUrl} (${err.message}). If opening locally, serve the folder over HTTP (e.g. python -m http.server 8000).`,
+        `Nepodařilo se načíst ${SITE_CONFIG.dataUrl} (${err.message}). Pokud web otevíráš lokálně, spusť složku přes HTTP server.`,
         true
       );
     }

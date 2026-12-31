@@ -10,7 +10,7 @@ import {
   computeRecentForm,
   hasGoldStar,
   validateRoster,
-} from "./pricing.js?v=12";
+} from "./pricing.js?v=13";
 import {
   avgBudgetPerSlot,
   clear,
@@ -29,14 +29,14 @@ import {
   renderShieldToken,
   speakerTierLabel,
   svgIcon,
-} from "./ui_dom.js?v=13";
+} from "./ui_dom.js?v=14";
 import {
   animateNumber,
   attachSheetSwipeDismiss,
   attachShieldDrag,
   attachShieldHoverTilt,
   sfx,
-} from "./ui_motion.js?v=13";
+} from "./ui_motion.js?v=16";
 
 let prevRemainingBudget = null;
 
@@ -83,7 +83,7 @@ export function renderCurrentTournamentBanner(
       el(
         "span",
         "f-tag-pill tone-neutral mono",
-        wt === "1×" ? event.format || "KP" : `${event.format || "KP"} · ${wt}`
+        wt === "1×" ? event.format || "KP" : `${event.format || "KP"} (${wt})`
       )
     );
     const lockDt = parseEventLockDate(event);
@@ -91,14 +91,14 @@ export function renderCurrentTournamentBanner(
     if (isEvaluated) {
       const resLabel =
         evaluatedPoints !== null && evaluatedPoints !== undefined
-          ? `VÝSLEDKY · ${formatFantasyPoints(evaluatedPoints)} b.`
-          : "VÝSLEDKY · Konečné skóre";
+          ? `Výsledky: ${formatFantasyPoints(evaluatedPoints)} b.`
+          : "Výsledky kola";
       badges.appendChild(el("span", "f-countdown-pill mono is-evaluated", resLabel));
     } else if (locked) {
       const lockMsg =
         unlockDt && Date.now() < unlockDt.getTime()
-          ? `UZAVŘENO · Odemkne se ${formatShortDate(unlockDt)}`
-          : "UZAVŘENO · Sestava zamčena";
+          ? `Uzavřeno, odemkne se ${formatShortDate(unlockDt)}`
+          : "Uzavřeno, sestava je zamčená";
       badges.appendChild(el("span", "f-countdown-pill mono is-locked", lockMsg));
     } else if (lockDt) {
       const diffMs = lockDt.getTime() - Date.now();
@@ -106,16 +106,16 @@ export function renderCurrentTournamentBanner(
       const cdPill = el(
         "span",
         `f-countdown-pill mono${isUrgent ? " is-urgent" : ""}`,
-        `Uzávěrka za ${formatCountdown(lockDt)} · ${formatShortDate(lockDt)}`
+        `Uzávěrka za ${formatCountdown(lockDt)} (${formatShortDate(lockDt)})`
       );
       cdPill.dataset.lockCountdown = String(lockDt.getTime());
       cdPill.dataset.lockShort = formatShortDate(lockDt);
       badges.appendChild(cdPill);
     } else {
-      badges.appendChild(el("span", "f-countdown-pill mono", "OTEVŘENO · Termín brzy"));
+      badges.appendChild(el("span", "f-countdown-pill mono", "Otevřeno, termín brzy"));
     }
   } else if (inDraftMode) {
-    badges.appendChild(el("span", "f-countdown-pill mono", "NÁVRH · OTEVŘENO"));
+    badges.appendChild(el("span", "f-countdown-pill mono", "Režim návrhu (otevřeno)"));
   } else {
     badges.appendChild(el("span", "f-tag-pill tone-neutral mono", "HARMONOGRAM BRZY"));
   }
@@ -125,7 +125,7 @@ export function renderCurrentTournamentBanner(
   const titleText = event
     ? friendlyEventLabel(event)
     : inDraftMode
-      ? "Další turnaj · Režim návrhu"
+      ? "Další turnaj (návrh sestavy)"
       : "Další turnaj už brzy";
   const showSwitcher =
     Boolean(onSelectEvent) &&
@@ -144,7 +144,7 @@ export function renderCurrentTournamentBanner(
     const evSel = el("select", "f-hero-title-select");
     evSel.setAttribute("aria-label", "Přepnout turnaj");
     if (allowDraftMode) {
-      const draftOpt = el("option", "", "Další turnaj · Režim návrhu (otevřeno)");
+      const draftOpt = el("option", "", "Další turnaj (návrh sestavy)");
       draftOpt.value = "__draft__";
       evSel.appendChild(draftOpt);
     }
@@ -270,7 +270,7 @@ export function renderPitchView(
     budgetTop.appendChild(el("span", "f-tel-lbl", "Zbývá rozpočet"));
 
     const rightMeta = el("span", "f-tel-sub mono");
-    const avgTxt = emptyCount > 0 && avgPerSlot > 0 ? ` · ~${avgPerSlot.toFixed(1)}M/místo` : "";
+    const avgTxt = emptyCount > 0 && avgPerSlot > 0 ? ` (~${avgPerSlot.toFixed(1)}M/místo)` : "";
     rightMeta.textContent = `${check.totalCost.toFixed(1)}M / 100M${avgTxt}`;
     budgetTop.appendChild(rightMeta);
     budgetKpi.appendChild(budgetTop);
@@ -310,7 +310,7 @@ export function renderPitchView(
             "span",
             "f-tel-foot mono",
             freeUsed > 0
-              ? `${freeUsed} zdarma · ${paidSwaps} plac.`
+              ? `${freeUsed} zdarma, ${paidSwaps} plac.`
               : `${paidSwaps} ${plural(paidSwaps, "placený přestup", "placené přestupy", "placených přestupů")}`
           )
         );
@@ -443,7 +443,7 @@ export function renderPitchView(
     const roleName =
       group === "starter"
         ? isCaptainSlot
-          ? "KAPITÁN · 2×"
+          ? "KAPITÁN (2×)"
           : "STARTER"
         : idx === 0
           ? "1. NÁHRADNÍK"
@@ -495,7 +495,7 @@ export function renderPitchView(
         bodyTrigger.title = hasResults
           ? "Klikni pro rozpis bodů"
           : enableDrag
-            ? "Klikni pro akce · Přetáhni pro přesun"
+            ? "Klikni pro akce nebo přetáhni pro přesun"
             : "Klepni pro výměnu, odebrání nebo změnu role";
         const triggerActions = (ev) => {
           ev.stopPropagation();
@@ -594,7 +594,7 @@ export function renderPitchView(
         )
       );
       if (isCaptainSlot && !locked) {
-        emptyInfo.appendChild(el("div", "f-socket-empty-sub", "Jen bez hvězdy WSDC"));
+        emptyInfo.appendChild(el("div", "f-socket-empty-sub", "Jen bez WSDC hvězdy"));
       }
       bodyTrigger.appendChild(emptyInfo);
     } else {
@@ -604,7 +604,7 @@ export function renderPitchView(
         if (recItem.subbed_in_for) subMeta.push("Auto-náhrada ↑");
         if (recItem.captain_fallback) subMeta.push("Záložní 2×");
         if (subMeta.length > 0) {
-          bodyTrigger.appendChild(el("div", "f-socket-result-tag mono", subMeta.join(" · ")));
+          bodyTrigger.appendChild(el("div", "f-socket-result-tag mono", subMeta.join(", ")));
         }
       }
     }
@@ -704,7 +704,7 @@ export function renderPitchView(
             },
             {
               disabled: starred,
-              title: starred ? "Debatéři se zlatou hvězdou (WSDC) nemohou být Kapitán" : "Nastavit jako 2× Kapitána",
+              title: starred ? "Debatéři se zlatou WSDC hvězdou nemohou být Kapitán" : "Nastavit jako 2× Kapitána",
               sub: starred ? `${starGlyph} blokováno` : "",
             }
           );
@@ -864,7 +864,7 @@ export function renderStickySaveBar(
   } else if (!rosterValid && rosterError) {
     titleText = rosterError;
   } else if (paidSwaps > 0) {
-    titleText = `${transferCount} ${plural(transferCount, "přestup", "přestupy", "přestupů")} · penalizace −${formatFantasyPoints(estPenalty)} b.`;
+    titleText = `${transferCount} ${plural(transferCount, "přestup", "přestupy", "přestupů")} (penalizace −${formatFantasyPoints(estPenalty)} b.)`;
   } else if (transferCount > 0) {
     const leftAfter = Math.max(0, freeTransfers - transferCount);
     titleText = `${transferCount} ${plural(transferCount, "přestup zdarma", "přestupy zdarma", "přestupů zdarma")} (zbývá ${leftAfter})`;
@@ -942,7 +942,7 @@ export function renderMobileSlotActionSheet(
   const roleLabel =
     slot.group === "starter"
       ? slot.isCaptain
-        ? "KAPITÁN · 2×"
+        ? "KAPITÁN (2×)"
         : "STARTER"
       : slot.idx === 0
         ? "1. NÁHRADNÍK"
@@ -954,22 +954,18 @@ export function renderMobileSlotActionSheet(
   statRow.appendChild(el("span", "", `${debater._price.toFixed(1)}M`));
   const formBadge = formatFormBadge(computeRecentForm(debater));
   if (formBadge) {
-    statRow.appendChild(el("span", "f-dot-sep", "·"));
     const fb = el("span", formBadge.tone, `${formBadge.glyph} ${formBadge.label}`);
     fb.title = formBadge.detail;
     statRow.appendChild(fb);
   }
   if (Math.floor(Number((debater && debater.wsdc_count) || 0)) >= 1) {
-    statRow.appendChild(el("span", "f-dot-sep", "·"));
     statRow.appendChild(el("span", "is-warn", "WSDC ★"));
   } else if (Math.floor(Number((debater && debater.pending_wsdc_count) || 0)) >= 1) {
-    statRow.appendChild(el("span", "f-dot-sep", "·"));
     statRow.appendChild(el("span", "is-warn", "WSDC ☆"));
   } else if (
     Math.floor(Number((debater && debater.eurosdc_count) || 0)) === 0 &&
     Math.floor(Number((debater && debater.pending_eurosdc_count) || 0)) >= 1
   ) {
-    statRow.appendChild(el("span", "f-dot-sep", "·"));
     statRow.appendChild(el("span", "", "EuroSDC ☆"));
   }
   meta.appendChild(statRow);
@@ -1092,7 +1088,7 @@ export function renderMobileSlotActionSheet(
     const starred = hasGoldStar(debater);
     addAction(
       starred ? "Nemůže být Kapitán" : "Povýšit (2×)",
-      starred ? "Debatér se zlatou hvězdou WSDC" : "",
+      starred ? "Debatér se zlatou WSDC hvězdou" : "",
       "crown",
       "is-captain",
       () => onMakeCaptain && onMakeCaptain(debater.id),

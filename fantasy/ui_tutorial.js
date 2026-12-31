@@ -5,8 +5,8 @@
  * Strict safe DOM APIs only (createElement / textContent).
  */
 
-import { clear, el, renderShieldToken, svgEl, svgIcon } from "./ui_dom.js?v=13";
-import { sfx } from "./ui_motion.js?v=13";
+import { clear, el, renderShieldToken, svgEl, svgIcon } from "./ui_dom.js?v=14";
+import { sfx } from "./ui_motion.js?v=16";
 
 function buildBulletList(items, className = "f-tut-bullets") {
   const ul = el("ul", className);
@@ -33,11 +33,11 @@ const DEMO_VALUE = { id: "_rc3", display_name: "Talent", overall_rating: 78, wsd
 
 const SPEAKER_TIERS = [
   { label: "Podprůměr", z: "< 0.00σ", pts: "0", pct: 6, tone: "muted" },
-  { label: "Nadprůměr", z: "0.00 – 0.49σ", pts: "+1", pct: 18, tone: "blue" },
-  { label: "Solidní", z: "0.50 – 0.99σ", pts: "+2", pct: 32, tone: "blue" },
-  { label: "Silný", z: "1.00 – 1.49σ", pts: "+3", pct: 46, tone: "blue" },
-  { label: "Skvělý", z: "1.50 – 1.99σ", pts: "+5", pct: 66, tone: "lime" },
-  { label: "Elitní", z: "2.00 – 2.49σ", pts: "+7", pct: 84, tone: "lime" },
+  { label: "Nadprůměr", z: "0.00-0.49σ", pts: "+1", pct: 18, tone: "blue" },
+  { label: "Solidní", z: "0.50-0.99σ", pts: "+2", pct: 32, tone: "blue" },
+  { label: "Silný", z: "1.00-1.49σ", pts: "+3", pct: 46, tone: "blue" },
+  { label: "Skvělý", z: "1.50-1.99σ", pts: "+5", pct: 66, tone: "lime" },
+  { label: "Elitní", z: "2.00-2.49σ", pts: "+7", pct: 84, tone: "lime" },
   { label: "Historický", z: "≥ 2.50σ", pts: "+9", pct: 100, tone: "lime" },
 ];
 
@@ -55,7 +55,7 @@ function buildPage1Squad() {
   const flankRow = el("div", "f-tut-mini-flank-row");
   const s1 = el("div", "f-tut-mini-slot");
   s1.appendChild(renderShieldToken(DEMO_STAR, { size: "sm", interactive: false }));
-  s1.appendChild(el("span", "f-tut-mini-tag mono is-warn", "WSDC ★ · BEZ C"));
+  s1.appendChild(el("span", "f-tut-mini-tag mono is-warn", "WSDC ★ (BEZ C)"));
   flankRow.appendChild(s1);
 
   const s2 = el("div", "f-tut-mini-slot");
@@ -72,13 +72,13 @@ function buildPage1Squad() {
   wrap.appendChild(visual);
 
   const copy = el("div", "f-tut-copy");
-  copy.appendChild(el("div", "f-eyebrow mono is-lime", "01 · TÝM"));
+  copy.appendChild(el("div", "f-eyebrow mono is-lime", "01 TÝM"));
   copy.appendChild(el("h3", "f-tut-heading", "5 debatérů do 100M"));
   copy.appendChild(
     el(
       "p",
       "f-tut-body",
-      "Skládáš 3 hráče v základu a 2 náhradníky z aktivních debatérů (alespoň 2 turnaje). Kapitán má 2× body, ale nemůže jím být debatér se zlatou hvězdou WSDC (★/☆)."
+      "Skládáš 3 hráče do základu a 2 náhradníky z aktivních debatérů, kteří mají za sebou alespoň 2 turnaje. Kapitán získává dvojnásobek bodů, ale nemůže jím být debatér se zlatou WSDC hvězdou (★/☆)."
     )
   );
   wrap.appendChild(copy);
@@ -121,13 +121,13 @@ function buildPage2Scoring() {
   wrap.appendChild(visual);
 
   const copy = el("div", "f-tut-copy");
-  copy.appendChild(el("div", "f-eyebrow mono is-blue", "02 · BODOVÁNÍ"));
+  copy.appendChild(el("div", "f-eyebrow mono is-blue", "02 BODOVÁNÍ"));
   copy.appendChild(el("h3", "f-tut-heading", "Jak sbíráš body"));
   copy.appendChild(
     el(
       "p",
       "f-tut-body",
-      "Každému hráči v základu se sčítá účast, výhry a řečnické body oproti průměru turnaje. U Kapitána se celý výsledek násobí dvěma."
+      "Každý hráč v základu sbírá body za účast, výhry a řečnické body oproti průměru turnaje. U Kapitána se celý výsledek násobí dvěma."
     )
   );
   wrap.appendChild(copy);
@@ -170,13 +170,13 @@ function buildPage3SubsTransfers() {
   wrap.appendChild(visual);
 
   const copy = el("div", "f-tut-copy");
-  copy.appendChild(el("div", "f-eyebrow mono is-lime", "03 · LAVIČKA A PŘESTUPY"));
+  copy.appendChild(el("div", "f-eyebrow mono is-lime", "03 LAVIČKA A PŘESTUPY"));
   copy.appendChild(el("h3", "f-tut-heading", "Náhradníci a přestupy"));
   copy.appendChild(
     el(
       "p",
       "f-tut-body",
-      "Když starter vynechá turnaj, nastoupí za něj první dostupný náhradník; pokud nedorazí Kapitán, dvojnásobek přejde na dalšího vhodného startera. Přeskládání pětice je zdarma, nový nákup bere přestup zdarma (další stojí −8 b.)."
+      "Když někdo ze základu vynechá turnaj, nastoupí za něj první dostupný náhradník. Pokud nedorazí Kapitán, dvojnásobek přejde na dalšího vhodného startera. Přeskládání vlastní pětice je zdarma, ale nový nákup ti vezme přestup zdarma a každý další stojí 8 bodů."
     )
   );
   wrap.appendChild(copy);
@@ -192,9 +192,9 @@ function buildPage4Finales() {
   cardW.appendChild(el("span", "f-eyebrow mono is-blue", "ZIMNÍ FINÁLE"));
   cardW.appendChild(el("strong", "f-tut-finale-title", "Repre tryouts"));
   const wRows = el("div", "f-tut-finale-rows mono");
-  wRows.appendChild(el("div", "", "+20 b. · Reprezentace (WSDC)"));
-  wRows.appendChild(el("div", "", "+10 b. · EuroSDC tým / náhradník"));
-  wRows.appendChild(el("div", "", "+5 b.  · Účast na tryouts"));
+  wRows.appendChild(el("div", "", "+20 b. Reprezentace (WSDC)"));
+  wRows.appendChild(el("div", "", "+10 b. EuroSDC tým / náhradník"));
+  wRows.appendChild(el("div", "", "+5 b. Účast na tryouts"));
   cardW.appendChild(wRows);
   visual.appendChild(cardW);
 
@@ -202,20 +202,20 @@ function buildPage4Finales() {
   cardS.appendChild(el("span", "f-eyebrow mono is-lime", "LETNÍ FINÁLE"));
   cardS.appendChild(el("strong", "f-tut-finale-title", "Násobky šampionátů"));
   const sRows = el("div", "f-tut-finale-rows mono");
-  sRows.appendChild(el("div", "", "1.5× · Celkové skóre EuroSDC"));
-  sRows.appendChild(el("div", "", "2.0× · Celkové skóre WSDC"));
+  sRows.appendChild(el("div", "", "1.5× Celkové skóre EuroSDC"));
+  sRows.appendChild(el("div", "", "2.0× Celkové skóre WSDC"));
   cardS.appendChild(sRows);
   visual.appendChild(cardS);
   wrap.appendChild(visual);
 
   const copy = el("div", "f-tut-copy");
-  copy.appendChild(el("div", "f-eyebrow mono is-orange", "04 · VELKÉ AKCE"));
+  copy.appendChild(el("div", "f-eyebrow mono is-orange", "04 VELKÉ AKCE"));
   copy.appendChild(el("h3", "f-tut-heading", "Zimní a letní finále"));
   copy.appendChild(
     el(
       "p",
       "f-tut-body",
-      "Na zimních tryouts získáš bonus za nominaci (+20 / +10 / +5 b., s Kapitánem 2×). V létě má EuroSDC váhu 1.5× a WSDC 2.0×."
+      "Na zimních tryouts získáš bonus za nominaci (+20, +10 nebo +5 bodů, s Kapitánem dvojnásobek). V létě má pak EuroSDC váhu 1,5× a WSDC 2×."
     )
   );
   wrap.appendChild(copy);
@@ -230,7 +230,7 @@ function buildPage5Pickems() {
   const mockQ = el("div", "f-tut-pk-mock");
   const mockTop = el("div", "f-tut-pk-top");
   mockTop.appendChild(el("span", "f-tut-pk-num mono", "01"));
-  mockTop.appendChild(el("span", "f-tut-pk-q", "Projde na turnaji nějaký tým bez prohry 5–0?"));
+  mockTop.appendChild(el("span", "f-tut-pk-q", "Bude na turnaji nějaký tým, který ani jednou neprohraje (5-0)?"));
   mockQ.appendChild(mockTop);
   const mockOpts = el("div", "f-tut-pk-opts");
   const optY = el("span", "f-tut-pk-opt is-selected");
@@ -248,13 +248,13 @@ function buildPage5Pickems() {
   wrap.appendChild(visual);
 
   const copy = el("div", "f-tut-copy");
-  copy.appendChild(el("div", "f-eyebrow mono is-lime", "05 · TIPOVAČKA"));
+  copy.appendChild(el("div", "f-eyebrow mono is-lime", "05 TIPOVAČKA"));
   copy.appendChild(el("h3", "f-tut-heading", "Tipovačka"));
   copy.appendChild(
     el(
       "p",
       "f-tut-body",
-      "Tipovačka nedává přímé body do tabulky, ale vítěz v lize získá +1 přestup zdarma. Shodu řeší rozhodující otázka; stejné odpovědi všech ve 3+členné lize bonus ruší."
+      "Tipovačka nedává přímé body do tabulky, ale nejlepší tipér v lize vyhraje přestup zdarma navíc. Případnou shodu řeší rozhodující otázka, a pokud všichni ve 3 a vícečlenné lize natipují stejně, bonus se neuděluje."
     )
   );
   wrap.appendChild(copy);
@@ -301,7 +301,7 @@ export function renderRulesCarouselModal(
 
   const head = el("div", "f-modal-head f-tut-head");
   const headLeft = el("div");
-  headLeft.appendChild(el("div", "f-eyebrow mono", "JAK HRÁT · PŘEHLED"));
+  headLeft.appendChild(el("div", "f-eyebrow mono", "JAK HRÁT"));
   headLeft.appendChild(el("h2", "f-modal-title", "Pravidla Buzernat Fantasy"));
   head.appendChild(headLeft);
 
@@ -448,11 +448,18 @@ export function renderRulesCarouselModal(
 
 function resolveVisibleTarget(selectors) {
   if (!Array.isArray(selectors) || selectors.length === 0) return null;
+  const vw = window.innerWidth || 1024;
+  const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 768;
   for (const sel of selectors) {
     const node = document.querySelector(sel);
     if (!node) continue;
+    const style = window.getComputedStyle(node);
+    if (style.display === "none" || style.visibility === "hidden" || parseFloat(style.opacity || "1") < 0.05) {
+      continue;
+    }
     const rect = node.getBoundingClientRect();
-    if (rect.width > 8 && rect.height > 8) return node;
+    const inViewport = rect.bottom > 0 && rect.top < vh && rect.right > 0 && rect.left < vw;
+    if (rect.width > 8 && rect.height > 8 && inViewport) return node;
   }
   return null;
 }
@@ -489,7 +496,7 @@ export const TOUR_DEMO_EVENT_ID = "__tour_olsanuv_pohar__";
 
 export const SAMPLE_PICKEM_QUESTION = {
   id: "__tour_sample_q1",
-  prompt: "Projde na Olšanově poháru nějaký tým bez prohry 5–0?",
+  prompt: "Bude na Olšanově poháru nějaký tým, který ani jednou neprohraje (5-0)?",
   options: ["Ano", "Ne"],
 };
 
@@ -829,7 +836,7 @@ export function buildTourDemoBundle({
     : [];
 
   const leagueMeta = {
-    name: "Olšanův Pohár · Ukázková liga",
+    name: "Ukázková liga (Olšanův Pohár)",
     invite_code: "",
     member_uids: standings.map((s) => s.uid),
   };
@@ -878,9 +885,9 @@ function buildIntroCard1Manager() {
   vis.appendChild(row);
   vis.appendChild(el("div", "f-intro-vis-arrow mono", "↓ VYBÍRÁŠ SKUTEČNÉ DEBATÉRY"));
   const filledRow = el("div", "f-intro-socket-row is-filled");
-  [INTRO_DEMO_S1, INTRO_DEMO_CAP, INTRO_DEMO_STAR, DEMO_VALUE, DEMO_CAPTAIN].forEach((d, idx) => {
-    const mini = el("div", `f-intro-filled-chip${idx === 2 ? " is-star" : idx === 1 ? " is-cap" : ""}`);
-    mini.appendChild(renderShieldToken(d, { size: "sm", isCaptain: idx === 1, interactive: false }));
+  [INTRO_DEMO_S1, INTRO_DEMO_STAR, INTRO_DEMO_CAP, DEMO_VALUE, DEMO_CAPTAIN].forEach((d, idx) => {
+    const mini = el("div", `f-intro-filled-chip${idx === 1 ? " is-star" : idx === 2 ? " is-cap" : ""}`);
+    mini.appendChild(renderShieldToken(d, { size: "sm", isCaptain: idx === 2, interactive: false }));
     filledRow.appendChild(mini);
   });
   vis.appendChild(filledRow);
@@ -892,7 +899,7 @@ function buildIntroCard1Manager() {
     el(
       "p",
       "f-intro-body",
-      "Skládáš si vlastní tým ze skutečných českých debatérů. Nedebatuješ za ně — vybíráš, komu se bude dařit."
+      "Poskládáš si vlastní tým ze skutečných českých debatérů. Sám za ně nedebatuješ, jen vybíráš lidi, kterým se na turnajích zadaří."
     )
   );
   return wrap;
@@ -921,7 +928,7 @@ function buildIntroCard2Points() {
     el(
       "p",
       "f-intro-body",
-      "Tvoji debatéři jezdí na opravdové turnaje. Když se jim daří, TY sbíráš body."
+      "Tvoji debatéři jezdí na opravdové turnaje a ty za jejich výkony sbíráš body do tabulky."
     )
   );
   return wrap;
@@ -934,18 +941,18 @@ function buildIntroCard3Team() {
   const capRow = el("div", "f-tut-mini-cap-row");
   const capWrap = el("div", "f-tut-mini-slot is-cap");
   capWrap.appendChild(renderShieldToken(INTRO_DEMO_CAP, { size: "sm", isCaptain: true, interactive: false }));
-  capWrap.appendChild(el("span", "f-tut-mini-tag mono is-lime", "KAPITÁN · 2×"));
+  capWrap.appendChild(el("span", "f-tut-mini-tag mono is-lime", "KAPITÁN (2×)"));
   capRow.appendChild(capWrap);
   vis.appendChild(capRow);
 
   const flankRow = el("div", "f-tut-mini-flank-row");
   const s1 = el("div", "f-tut-mini-slot");
   s1.appendChild(renderShieldToken(INTRO_DEMO_STAR, { size: "sm", interactive: false }));
-  s1.appendChild(el("span", "f-tut-mini-tag mono is-warn", "WSDC ★ · BEZ C"));
+  s1.appendChild(el("span", "f-tut-mini-tag mono is-warn", "WSDC ★ (BEZ C)"));
   flankRow.appendChild(s1);
   const s2 = el("div", "f-tut-mini-slot");
   s2.appendChild(renderShieldToken(INTRO_DEMO_S1, { size: "sm", interactive: false }));
-  s2.appendChild(el("span", "f-tut-mini-tag mono", "STARTER · 1×"));
+  s2.appendChild(el("span", "f-tut-mini-tag mono", "STARTER (1×)"));
   flankRow.appendChild(s2);
   vis.appendChild(flankRow);
 
@@ -961,14 +968,14 @@ function buildIntroCard3Team() {
     el(
       "p",
       "f-intro-body",
-      "Tví 3 debatéři získávají body. Jeden z nich je kapitán - ten získává bodů dvojnásobek! 2 náhradníci čekají na lavičce a nastoupí jen, když někdo z tvé trojice vynechá turnaj."
+      "Body ti přináší 3 hráči v základu, přičemž jeden z nich je Kapitán s dvojnásobným bodováním. Dva náhradníci čekají na lavičce a nastoupí jen tehdy, když někdo ze základu na turnaj nedorazí."
     )
   );
   wrap.appendChild(
     el(
       "p",
       "f-intro-note",
-      "Debatéři se zlatou hvězdou (WSDC ★/☆) nemohou být Kapitán."
+      "Debatéři se zlatou WSDC hvězdou (★/☆) nemohou být Kapitán."
     )
   );
   return wrap;
@@ -1007,7 +1014,7 @@ function buildIntroCard4Money() {
     el(
       "p",
       "f-intro-body",
-      "Máš 100M na nákup 5 debatérů — tedy zhruba 20M na každého. Když koupíš skvělého debatéra, někde musíš ušetřit."
+      "Na nákup 5 debatérů máš rozpočet 100M, tedy zhruba 20M na jednoho. Když si koupíš drahou hvězdu, musíš ušetřit jinde."
     )
   );
   return wrap;
@@ -1038,7 +1045,7 @@ function buildIntroCard5Season() {
     el(
       "p",
       "f-intro-body",
-      "Během sezóny se hraje víc turnajů. Mezi nimi můžeš tým upravovat a měřit se s kamarády v soukromé lize."
+      "Během sezóny se hraje víc turnajů, mezi kterými můžeš sestavu upravovat a měřit se s kamarády v soukromé lize."
     )
   );
   return wrap;
@@ -1069,15 +1076,15 @@ export function getSpotlightSteps(
       },
       {
         id: "pick_captain",
-        kicker: "KROK 1 · KAPITÁN",
+        kicker: "KROK 1: KAPITÁN",
         title: "Vyber si Kapitána",
         blocking: false,
         goalKind: "captain",
         body:
-          "Kapitán má dvojnásobné body, ale nemůže jím být debatér se zlatou hvězdou WSDC (★/☆). " +
+          "Kapitán má dvojnásobné body, ale nemůže jím být debatér se zlatou WSDC hvězdou (★/☆). " +
           (isMobile
-            ? "Klepni na pole Kapitána a vyber si ho."
-            : "Vyber ho v burze nebo přetáhni na horní pole."),
+            ? "Klepni na horní pole a vyber si ho."
+            : "Vyber si ho v burze, nebo ho přetáhni na horní pole."),
         hideNextBtn: true,
         highlightGroups: [
           [".f-formation-captain-row"],
@@ -1086,12 +1093,13 @@ export function getSpotlightSteps(
       },
       {
         id: "draft_starters",
-        kicker: "KROK 2 · STARTEŘI",
+        kicker: "KROK 2: STARTEŘI",
         title: "Vyber 2 startery",
         blocking: false,
         goalKind: "starters",
-        body: "Starteři bodují na každém turnaji a tady už můžeš vzít i WSDC hvězdy.",
+        body: "Starteři bodují na každém turnaji a na tahle místa už můžeš vzít i WSDC hvězdy.",
         hideNextBtn: true,
+        hideBackBtn: true,
         highlightGroups: [
           [".f-formation-starters-row"],
           [".f-market-panel", ".f-pitch-mkt-btn"],
@@ -1099,12 +1107,13 @@ export function getSpotlightSteps(
       },
       {
         id: "draft_subs",
-        kicker: "KROK 3 · NÁHRADNÍCI",
+        kicker: "KROK 3: NÁHRADNÍCI",
         title: "Vyber 2 náhradníky",
         blocking: false,
         goalKind: "subs",
-        body: "Náhradníci zaskočí, jen když některý starter vynechá turnaj. Vyplatí se vybrat aktivní debatéry.",
+        body: "Náhradníci zaskočí jen tehdy, když některý starter vynechá turnaj, takže se vyplatí vzít aktivní debatéry.",
         hideNextBtn: true,
+        hideBackBtn: true,
         highlightGroups: [
           [".f-bench-tray"],
           [".f-market-panel", ".f-pitch-mkt-btn"],
@@ -1112,14 +1121,15 @@ export function getSpotlightSteps(
       },
       {
         id: "save_squad",
-        kicker: "KROK 4 · ULOŽIT",
+        kicker: "KROK 4: ULOŽIT",
         title: "Ulož svůj tým",
         blocking: false,
         goalKind: "save",
         shinySave: true,
         scrimAlpha: 0.86,
-        body: "Klepni na Uložit dole, tím tým potvrdíš a odemkneš zbytek Fantasy.",
+        body: "Klepni dole na Uložit, čímž tým potvrdíš a odemkneš zbytek Fantasy.",
         hideNextBtn: true,
+        hideBackBtn: true,
         highlightGroups: [
           ["#sticky-save-bar"],
         ],
@@ -1140,11 +1150,11 @@ export function getSpotlightSteps(
     },
     {
       id: "hub_tournament",
-      kicker: "1 Z 6 · TURNAJ A PŘESTUPY",
+      kicker: "1 Z 6: TURNAJ A PŘESTUPY",
       title: "Olšanův Pohár a přestupy",
       blocking: false,
       mobileManualNext: true,
-      body: "Nahoře vidíš aktuální turnaj a čas do uzávěrky. Svoji pětici můžeš kdykoli zdarma přeskládat; na nové nákupy máš 1 přestup zdarma za půlsezónu, každý další stojí −8 bodů.",
+      body: "Nahoře vidíš aktuální turnaj a čas do uzávěrky. Svoji pětici můžeš kdykoli zdarma přeskládat, na nové nákupy máš 1 přestup zdarma za půlsezónu a každý další stojí 8 bodů.",
       nextLabel: "Další →",
       highlightGroups: [
         ["#tournament-hero-mount .f-event-hero", "#tournament-hero-mount"],
@@ -1153,17 +1163,17 @@ export function getSpotlightSteps(
     },
     {
       id: "pickems_intro",
-      kicker: "2 Z 6 · TIPOVAČKA",
+      kicker: "2 Z 6: TIPOVAČKA",
       title: "Tipovačka",
       centered: true,
       blocking: true,
-      body: "Před každým turnajem můžeš tipovat pár otázek. Do tabulky se body nepřičítají, ale nejlepší tipér v lize vyhraje +1 přestup zdarma.",
+      body: "Před každým turnajem můžeš tipnout pár otázek. Body se nepřičítají do tabulky, ale nejlepší tipér v lize získá přestup zdarma navíc.",
       nextLabel: "Rozumím →",
       highlightGroups: [],
     },
     {
       id: "pickems_open_tab",
-      kicker: "3 Z 6 · OTEVŘI TIPOVAČKU",
+      kicker: "3 Z 6: OTEVŘI TIPOVAČKU",
       title: "Přepni na Tipovačku",
       blocking: false,
       forceCard: true,
@@ -1171,20 +1181,20 @@ export function getSpotlightSteps(
       goalKind: "click_pickems_tab",
       scrimAlpha: 0.82,
       body: isMobile
-        ? "Klepni na záložku Tipovačka dole."
-        : "Klikni na záložku Tipovačka nahoře.",
+        ? "Klepni dole na záložku Tipovačka."
+        : "Klikni nahoře na záložku Tipovačka.",
       highlightGroups: [
         ['[data-tab-btn="pickems"]'],
       ],
     },
     {
       id: "hub_pickems_live",
-      kicker: "4 Z 6 · UKÁZKOVÝ TIP",
+      kicker: "4 Z 6: UKÁZKOVÝ TIP",
       title: "Zkus si tipnout",
       blocking: false,
       mobileManualNext: true,
       goalKind: "sample_pickem",
-      body: "Vyber odpověď u ukázkové otázky pro Olšanův Pohár. Skutečné tipy se pak ukládají automaticky.",
+      body: "Zkus si odpovědět na ukázkovou otázku k Olšanovu poháru. Skutečné tipy se pak ukládají automaticky.",
       nextLabel: "Další: Liga →",
       mobileNextLabel: "Liga →",
       highlightGroups: [
@@ -1193,11 +1203,11 @@ export function getSpotlightSteps(
     },
     {
       id: "hub_scout_league",
-      kicker: "5 Z 6 · SOUPEŘI",
+      kicker: "5 Z 6: SOUPEŘI",
       title: "Prohlédni si soupeře",
       blocking: false,
       mobileManualNext: true,
-      body: "V lize proti tobě stojí Brolin Šándor, Čikita Domanská a Petra Zimáková. Klikni na kohokoli z nich a prohlédni si jeho sestavu. Až budeš připravený, spusť vyhodnocení Olšanova poháru.",
+      body: "V lize proti tobě stojí Brolin Šándor, Čikita Domanská a Petra Zimáková. Rozklikni si jejich sestavy, a až budeš připravený, spusť vyhodnocení Olšanova poháru.",
       nextLabel: "Vyhodnotit turnaj →",
       mobileNextLabel: "Vyhodnotit →",
       highlightGroups: [
@@ -1206,12 +1216,12 @@ export function getSpotlightSteps(
     },
     {
       id: "hub_standings_after",
-      kicker: "6 Z 6 · VÝSLEDKY",
+      kicker: "6 Z 6: VÝSLEDKY",
       title: "Jsi na 1. místě!",
       blocking: false,
       mobileManualNext: true,
       hideBackBtn: true,
-      body: "Takhle vypadá tabulka a rozpis bodů po turnaji. Můžeš si rozkliknout výsledky ostatních, nebo tutoriál dokončit.",
+      body: "Takhle vypadá tabulka a rozpis bodů po turnaji. Můžeš si projít výsledky ostatních, nebo tutoriál rovnou dokončit.",
       nextLabel: "Dokončit tutoriál",
       mobileNextLabel: "Dokončit",
       highlightGroups: [
@@ -1227,8 +1237,8 @@ export function getSpotlightSteps(
       hideBackBtn: true,
       body:
         hasLeague || joinedViaInviteLink
-          ? "Ukázkové body z Olšanova poháru jsme vynulovali — tvůj poskládaný tým ale zůstává uložený. Všechno je připravené ke hře."
-          : "Ukázkové body z Olšanova poháru jsme vynulovali, ale tvůj poskládaný tým zůstává uložený. Teď se můžeš připojit do kamarádské ligy nebo založit vlastní.",
+          ? "Ukázkové body z Olšanova poháru jsme vynulovali, ale tvůj poskládaný tým zůstává uložený. Teď už je všechno připravené ke hře."
+          : "Ukázkové body z Olšanova poháru jsme vynulovali, ale tvůj poskládaný tým zůstává uložený. Teď se můžeš přidat do kamarádské ligy, nebo si založit vlastní.",
       nextLabel:
         hasLeague || joinedViaInviteLink
           ? "Jdeme hrát"
@@ -1243,11 +1253,11 @@ export function getSpotlightSteps(
 function getMobileStripLabel(step, { startersDrafted, captainDrafted, subsDrafted, samplePickemChoice }) {
   switch (step.id) {
     case "pick_captain":
-      return captainDrafted ? "✓ Kapitán vybraný!" : "Kapitán (2×) — klepni nahoru";
+      return captainDrafted ? "✓ Kapitán vybraný" : "Vyber Kapitána (2×) nahoře";
     case "draft_starters":
-      return startersDrafted >= 2 ? "✓ Starteři přidáni!" : `Starteři · ${startersDrafted}/2 — klepni`;
+      return startersDrafted >= 2 ? "✓ Starteři přidáni" : `Vyber startery (${startersDrafted}/2)`;
     case "draft_subs":
-      return subsDrafted >= 2 ? "✓ Lavička hotová!" : `Náhradníci · ${subsDrafted}/2 — klepni`;
+      return subsDrafted >= 2 ? "✓ Lavička hotová" : `Vyber náhradníky (${subsDrafted}/2)`;
     case "save_squad":
       return "Klepni na ULOŽIT dole ↓";
     case "hub_tournament":
@@ -1255,7 +1265,7 @@ function getMobileStripLabel(step, { startersDrafted, captainDrafted, subsDrafte
     case "pickems_open_tab":
       return "Klepni na Tipovačku dole ↓";
     case "hub_pickems_live":
-      return samplePickemChoice ? `✓ Vybráno „${samplePickemChoice}“` : "Tipovačka — klepni Ano/Ne";
+      return samplePickemChoice ? `✓ Vybráno „${samplePickemChoice}“` : "Tipovačka: vyber Ano nebo Ne";
     case "hub_scout_league":
       return "Prohlédni si soupeře";
     case "hub_standings_after":
@@ -1524,7 +1534,7 @@ export function renderSpotlightTour(
     card.setAttribute("aria-label", "Vítej v Buzernat Fantasy");
 
     const head = el("div", "f-tour-card-head");
-    head.appendChild(el("span", "f-eyebrow mono is-lime", "BUZERNAT FANTASY · ÚVOD"));
+    head.appendChild(el("span", "f-eyebrow mono is-lime", "BUZERNAT FANTASY"));
     const skipBtn = el("button", "f-tour-skip mono", "Přeskočit");
     skipBtn.type = "button";
     skipBtn.addEventListener("click", () => {
@@ -1833,6 +1843,19 @@ export function renderSpotlightTour(
       mobileSheetBorder.setAttribute("opacity", "0");
     }
 
+    const saveBarElForCutout = document.getElementById("sticky-save-bar");
+    const saveBarRectForCutout =
+      saveBarElForCutout && !saveBarElForCutout.classList.contains("hidden")
+        ? saveBarElForCutout.getBoundingClientRect()
+        : null;
+    const topClipLimit = mobileBar
+      ? Math.max(0, mobileBar.getBoundingClientRect().bottom - svgRect.top + 4)
+      : 0;
+    const bottomClipLimit =
+      !step.shinySave && saveBarRectForCutout && saveBarRectForCutout.height > 8
+        ? Math.max(topClipLimit, saveBarRectForCutout.top - svgRect.top - 4)
+        : shFull;
+
     let primaryRect = null;
     cutouts.forEach((item, cIdx) => {
       const target = resolveVisibleTarget(item.selectors);
@@ -1850,12 +1873,15 @@ export function renderSpotlightTour(
       const pad = step.shinySave ? 0 : 6;
       const rx = step.shinySave ? 0 : 10;
       const x = rect.left - svgRect.left - pad;
-      const y = rect.top - svgRect.top - pad;
+      const rawY = rect.top - svgRect.top - pad;
+      const rawBottom = rect.bottom - svgRect.top + pad;
+      const y = Math.max(topClipLimit, rawY);
+      const y2 = Math.min(bottomClipLimit, rawBottom);
       const w = Math.max(0, rect.width + pad * 2);
-      const h = Math.max(0, rect.height + pad * 2);
+      const h = Math.max(0, y2 - y);
 
       const offscreen = rect.bottom <= 0 || rect.top >= vh || rect.right <= 0 || rect.left >= vw;
-      if (offscreen || w < 4 || h < 4) {
+      if (offscreen || w < 4 || h < 8) {
         if (item.prevKey !== "hidden") {
           item.prevKey = "hidden";
           item.holeRect.setAttribute("width", "0");
@@ -1899,7 +1925,8 @@ export function renderSpotlightTour(
 
     if (!card) return;
 
-    const cardW = Math.min(isForcedCard && isMobile ? 420 : 360, vw - margin * 2);
+    const desktopCardMaxW = phase === 1 ? 330 : 352;
+    const cardW = Math.min(isForcedCard && isMobile ? 420 : desktopCardMaxW, vw - margin * 2);
     const cardH = card.offsetHeight || 200;
     const saveBarEl = document.getElementById("sticky-save-bar");
     const saveBarVisible = Boolean(saveBarEl && !saveBarEl.classList.contains("hidden"));
@@ -1920,6 +1947,10 @@ export function renderSpotlightTour(
       cy = primaryInBottomHalf
         ? 76
         : Math.max(76, vh - cardH - bottomReserve);
+    } else if (step.id === "hub_scout_league" || step.id === "hub_standings_after") {
+      // Dock bottom-left under the short standings table so the right-hand Scorecard total stays 100% visible
+      cx = margin + 4;
+      cy = Math.max(76, vh - cardH - bottomReserve);
     } else {
       cx = Math.max(margin, vw - cardW - margin - 4);
       cy = Math.max(76, vh - cardH - bottomReserve);
@@ -1946,7 +1977,7 @@ export function renderSpotlightTour(
   overlayEl._syncRafId = window.requestAnimationFrame(tick);
 
   overlayEl._keyHandler = (ev) => {
-    if (overlayEl.classList.contains("hidden")) return;
+    if (ev.defaultPrevented || overlayEl.classList.contains("hidden")) return;
     if (ev.key === "Escape") {
       ev.preventDefault();
       if (onSkip) onSkip();
@@ -1987,6 +2018,7 @@ export function renderSpotlightTour(
         ".f-formation-captain-row",
         ".f-formation-starters-row",
         ".f-bench-tray",
+        ".f-pitch-mkt-btn",
         "#market-mount",
         "#market-sheet-backdrop:not(.hidden)",
         "#slot-action-sheet:not(.hidden)",

@@ -206,7 +206,7 @@ export function validateRoster({ starters, subs, captainId, debatersById, budget
   } else {
     const capDeb = debatersById.get(captainId);
     if (capDeb && hasGoldStar(capDeb)) {
-      errors.push("Debatéři se zlatou hvězdou (WSDC) nemohou být Kapitán.");
+      errors.push("Debatéři se zlatou WSDC hvězdou nemohou být Kapitán.");
     }
   }
 

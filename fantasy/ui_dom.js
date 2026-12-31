@@ -4,7 +4,7 @@
  * Strict safe DOM APIs only (createElement / createElementNS / textContent).
  */
 
-import { tierLabelFromOvr } from "./pricing.js?v=12";
+import { tierLabelFromOvr } from "./pricing.js?v=13";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -425,7 +425,7 @@ export function renderShieldToken(debater, { size = "md", isCaptain = false, int
 
   // Crisp Outfit OVR numeral centered in the classic U-shield (no redundant tier text)
   const face = el("div", "f-shield-face");
-  const ovrEl = el("span", `f-shield-ovr${ovr >= 100 ? " is-triple" : ""}`, ovr > 0 ? String(ovr) : "—");
+  const ovrEl = el("span", `f-shield-ovr${ovr >= 100 ? " is-triple" : ""}`, ovr > 0 ? String(ovr) : "-");
   face.appendChild(ovrEl);
   token.appendChild(face);
 

@@ -6,7 +6,7 @@
  */
 
 import * as liveAuth from "./firebase.js?v=10";
-import * as liveApi from "./api.js?v=12";
+import * as liveApi from "./api.js?v=13";
 
 const _locParams = new URLSearchParams(
   typeof window !== "undefined" ? window.location.search : ""
@@ -16,7 +16,7 @@ const IS_PREVIEW =
   typeof window !== "undefined" &&
   (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") &&
   (_previewParam === "tutorial" || _previewParam === "signin");
-const _previewMod = IS_PREVIEW ? await import("./preview_backend.js?v=3") : null;
+const _previewMod = IS_PREVIEW ? await import("./preview_backend.js?v=4") : null;
 const _authMod = _previewMod || liveAuth;
 const _apiMod = _previewMod || liveApi;
 
@@ -53,7 +53,7 @@ import {
   normalizeSearch,
   priceFromOvr,
   validateRoster,
-} from "./pricing.js?v=12";
+} from "./pricing.js?v=13";
 import {
   clear,
   debaterSparkColor,
@@ -66,7 +66,7 @@ import {
   parseEventUnlockDate,
   plural,
   svgIcon,
-} from "./ui_dom.js?v=13";
+} from "./ui_dom.js?v=14";
 import {
   captureSocketRects,
   playFlipSwaps,
@@ -74,20 +74,20 @@ import {
   triggerSocketImpact,
   triggerSocketRejectFlash,
   triggerSquadCompleteWave,
-} from "./ui_motion.js?v=13";
+} from "./ui_motion.js?v=16";
 import {
   renderAuthGate,
   renderLeagueProfileModal,
   renderOnboardingFlow,
-} from "./ui_onboarding.js?v=18";
+} from "./ui_onboarding.js?v=20";
 import {
   renderCurrentTournamentBanner,
   renderMobileSlotActionSheet,
   renderPitchView,
   renderStickySaveBar,
   resolveFormationOrder,
-} from "./ui_pitch.js?v=18";
-import { renderMarketPanel } from "./ui_market.js?v=17";
+} from "./ui_pitch.js?v=20";
+import { renderMarketPanel } from "./ui_market.js?v=20";
 import {
   SAMPLE_PICKEM_QUESTION,
   TOUR_DEMO_EVENT_ID,
@@ -96,12 +96,12 @@ import {
   getSpotlightSteps,
   renderRulesCarouselModal,
   renderSpotlightTour,
-} from "./ui_tutorial.js?v=20";
+} from "./ui_tutorial.js?v=24";
 
 // Lazy-loaded non-initial UI modules (keeps initial JS critical path lean)
 let _shareCardModPromise = null;
 function loadShareCardModule() {
-  if (!_shareCardModPromise) _shareCardModPromise = import("./share_card.js?v=12");
+  if (!_shareCardModPromise) _shareCardModPromise = import("./share_card.js?v=13");
   return _shareCardModPromise;
 }
 
@@ -109,7 +109,7 @@ let _pickemsMod = null;
 let _pickemsModPromise = null;
 function loadPickemsModule() {
   if (!_pickemsModPromise) {
-    _pickemsModPromise = import("./ui_pickems.js?v=13").then((m) => {
+    _pickemsModPromise = import("./ui_pickems.js?v=15").then((m) => {
       _pickemsMod = m;
       return m;
     });
@@ -121,7 +121,7 @@ let _leagueMod = null;
 let _leagueModPromise = null;
 function loadLeagueModule() {
   if (!_leagueModPromise) {
-    _leagueModPromise = import("./ui_league.js?v=17").then((m) => {
+    _leagueModPromise = import("./ui_league.js?v=19").then((m) => {
       _leagueMod = m;
       return m;
     });
@@ -133,7 +133,7 @@ let _revealMod = null;
 let _revealModPromise = null;
 function loadRevealModule() {
   if (!_revealModPromise) {
-    _revealModPromise = import("./ui_reveal.js?v=14").then((m) => {
+    _revealModPromise = import("./ui_reveal.js?v=16").then((m) => {
       _revealMod = m;
       return m;
     });
@@ -578,6 +578,9 @@ function discardUnsavedChanges() {
     state.captainId = snap.captainId || null;
     sfx.pick();
     renderAll();
+    if (state.tourActive && state.tourPhase === 1) {
+      syncTourProgress();
+    }
   } catch (_err) {
     // Ignore
   }
@@ -932,7 +935,7 @@ async function loadFantasyStateForUser(user, seq) {
       const initialName = (
         (pinnedDeb && pinnedDeb.display_name) ||
         user.displayName ||
-        "Debater"
+        "Trenér"
       ).slice(0, 60);
       state.profile = {
         uid: user.uid,
@@ -1143,7 +1146,7 @@ function canDropOnSocket(source, target) {
   if (targetIsCaptainPos && hasGoldStar(incomingDeb)) {
     return {
       ok: false,
-      reason: "Debatéři se zlatou hvězdou (WSDC) nemohou být Kapitán.",
+      reason: "Debatéři se zlatou WSDC hvězdou nemohou být Kapitán.",
     };
   }
 
@@ -1155,7 +1158,7 @@ function canDropOnSocket(source, target) {
       if (targetDeb && hasGoldStar(targetDeb)) {
         return {
           ok: false,
-          reason: "Debatéři se zlatou hvězdou (WSDC) nemohou být Kapitán.",
+          reason: "Debatéři se zlatou WSDC hvězdou nemohou být Kapitán.",
         };
       }
     }
@@ -1188,7 +1191,7 @@ function canDropOnSocket(source, target) {
   if (!room.ok) {
     return {
       ok: false,
-      reason: `Zbylo by ti ${Math.max(0, room.remaining).toFixed(1)}M na ${room.openSlots} ${plural(room.openSlots, "dalšího debatéra", "další debatéry", "dalších debatérů")} — nejlevnější stojí ${cheapest.toFixed(1)}M.`,
+      reason: `Zbylo by ti jen ${Math.max(0, room.remaining).toFixed(1)}M na ${room.openSlots} ${plural(room.openSlots, "dalšího debatéra", "další debatéry", "dalších debatérů")}, ale nejlevnější stojí ${cheapest.toFixed(1)}M.`,
     };
   }
   return { ok: true };
@@ -1389,7 +1392,7 @@ function handlePickFromMarket(debaterId, explicitSlot) {
   const deb = state.debatersById.get(debaterId);
   let target = explicitSlot || findNextEmptySlot();
   if (!target) {
-    setToast("Všech 5 míst je obsazených — klikni na kohokoli v sestavě pro výměnu.", "warn");
+    setToast("Všech 5 míst už máš obsazených. Pokud chceš někoho vyměnit, klikni na něj v sestavě.", "warn");
     return;
   }
   // If no explicit slot and picking a WSDC-starred debater, avoid placing them in an empty Captain slot if a flanking slot is open
@@ -1437,7 +1440,7 @@ function handleMakeCaptain(debaterId) {
   const deb = state.debatersById.get(debaterId);
   if (deb && hasGoldStar(deb)) {
     sfx.reject();
-    setToast("Debatéři se zlatou hvězdou (WSDC) nemohou být Kapitán.", "warn");
+    setToast("Debatéři se zlatou WSDC hvězdou nemohou být Kapitán.", "warn");
     return;
   }
   const pitchRoot = $("pitch-mount");
@@ -1753,6 +1756,13 @@ function startSpotlightTour(phase) {
   state.tourStep = 0;
   state.tourIntroPage = 0;
   state.tourMobileIntroOpen = true;
+  state.activeTab = "roster";
+  state.marketSheetOpen = false;
+  state.scorecardSheetOpen = false;
+  state.activeActionSlot = null;
+  state.accountModalOpen = false;
+  state.rulesModalOpen = false;
+  syncActiveTabDom("roster");
   if (phase === 1) {
     state.tourSamplePickem = null;
     state.tourDemo = {
@@ -1823,7 +1833,7 @@ function buildTeamReadySummary() {
   const members = [];
   const capId = state.starters[topIdx];
   if (capId && state.debatersById.get(capId)) {
-    members.push({ debater: state.debatersById.get(capId), isCaptain: true, tag: "C · 2×" });
+    members.push({ debater: state.debatersById.get(capId), isCaptain: true, tag: "C (2×)" });
   }
   flankIndices.forEach((i) => {
     const id = state.starters[i];
@@ -1848,8 +1858,8 @@ function buildTeamReadySummary() {
   const eventLine = isTourDemoActive()
     ? "Ukázkový turnaj: Olšanův Pohár"
     : ev
-      ? `Další skutečný turnaj: ${friendlyEventLabel(ev)} · uzávěrka za ${formatCountdown(lockDt)}`
-      : "Zatím není vypsaný žádný turnaj — tvůj tým je uložený a čeká.";
+      ? `Další turnaj: ${friendlyEventLabel(ev)} (uzávěrka za ${formatCountdown(lockDt)})`
+      : "Zatím není vypsaný žádný turnaj, takže tvůj uložený tým jen čeká.";
   return {
     members,
     totalCost: check.totalCost,
@@ -2097,13 +2107,14 @@ function renderAll() {
           : null;
     renderAuthGate($("auth-gate"), {
       forceInApp,
+      pendingInviteCode: state.pendingInviteCode,
       onSignIn: async () => {
         try {
           await signInWithGoogle();
         } catch (err) {
           const code = (err && err.code) || "";
           if (code === "auth/popup-blocked") {
-            setToast("Prohlížeč zablokoval vyskakovací okno — povol pop-up okna pro tento web a zkus to znovu.", "warn", 7000);
+            setToast("Prohlížeč zablokoval vyskakovací okno. Povol pop-up okna pro tento web a zkus to znovu.", "warn", 7000);
           } else if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
             setToast("Přihlášení zrušeno.", "info", 3500);
           } else if (
@@ -2112,9 +2123,9 @@ function renderAll() {
           ) {
             setToast("Tento prohlížeč blokuje přihlášení přes Google. Otevři stránku v Chrome nebo Safari.", "warn", 8000);
           } else if (code === "auth/network-request-failed") {
-            setToast("Chyba sítě — zkontroluj připojení a zkus to znovu.", "error", 6000);
+            setToast("Chyba sítě. Zkontroluj připojení a zkus to znovu.", "error", 6000);
           } else if (code === "auth/unauthorized-domain") {
-            setToast("Na této doméně není přihlášení povolené — otevři prosím buzernat.cz.", "error", 8000);
+            setToast("Na této doméně není přihlášení povolené, otevři prosím buzernat.cz.", "error", 8000);
           } else {
             setToast(`Přihlášení přes Google selhalo: ${(err && err.message) || "Neznámá chyba"}`, "error");
           }
@@ -2829,7 +2840,7 @@ async function handleCreateLeague(name) {
     await loadCompiledForSelectedLeague();
     writeBootCache();
     sfx.save();
-    setToast(`Vytvořeno „${lg.name}“ — sdílej kód pozvánky: ${lg.invite_code}`, "ok");
+    setToast(`Liga „${lg.name}“ je vytvořená. Pošli kamarádům kód ${lg.invite_code}.`, "ok");
     renderAll();
     return { ok: true };
   } catch (err) {
@@ -3027,7 +3038,7 @@ function renderSaveBarAndModals() {
     paidSwaps,
     estPenalty,
     saving: state.savingEntry,
-    onDiscard: dirty.rosterChanged ? discardUnsavedChanges : null,
+    onDiscard: dirty.rosterChanged && !(state.tourActive && state.tourPhase === 1) ? discardUnsavedChanges : null,
     onSaveClick: handleSaveClick,
   });
 
@@ -3139,7 +3150,7 @@ function startCountdownTicker() {
     if (!Number.isFinite(ms)) return;
     const diff = ms - Date.now();
     if (diff <= 0) {
-      pill.textContent = "UZAVŘENO · Sestava zamčena";
+      pill.textContent = "Uzavřeno, sestava je zamčená";
       pill.classList.add("is-locked");
       pill.classList.remove("is-urgent");
       return;
@@ -3147,7 +3158,7 @@ function startCountdownTicker() {
     pill.classList.toggle("is-urgent", diff <= 24 * 3600 * 1000);
     const shortDt = pill.dataset.lockShort;
     pill.textContent = shortDt
-      ? `Uzávěrka za ${formatCountdown(new Date(ms))} · ${shortDt}`
+      ? `Uzávěrka za ${formatCountdown(new Date(ms))} (${shortDt})`
       : `Uzávěrka za ${formatCountdown(new Date(ms))}`;
   }, 1000);
 }
@@ -3208,38 +3219,65 @@ function bindStaticEvents() {
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if (state.rulesModalOpen) {
+      e.preventDefault();
+      e.stopPropagation();
       state.rulesModalOpen = false;
       renderRulesModal();
-      return;
-    }
-    if (state.tourActive) {
-      finishSpotlightTour();
+      renderTourOverlay();
       return;
     }
     if (state.accountModalOpen) {
+      e.preventDefault();
+      e.stopPropagation();
       state.accountModalOpen = false;
       renderSaveBarAndModals();
+      renderTourOverlay();
       return;
     }
     if (state.revealEventId) {
-      if (_revealMod && state.user) _revealMod.markMatchdayRevealSeen(state.user.uid, state.revealEventId);
+      e.preventDefault();
+      e.stopPropagation();
+      const isDemoReveal = Boolean(state.revealEventId === TOUR_DEMO_EVENT_ID && isTourDemoActive());
+      if (!isDemoReveal && _revealMod && state.user) {
+        _revealMod.markMatchdayRevealSeen(state.user.uid, state.revealEventId);
+      }
       state.revealEventId = null;
-      renderMatchdayRevealOverlay();
+      if (isDemoReveal) {
+        state.activeTab = "league";
+        if (state.user) state.selectedManagerUid = state.user.uid;
+        state.selectedScorecardEventId = TOUR_DEMO_EVENT_ID;
+        syncActiveTabDom("league");
+        renderAll();
+      } else {
+        renderMatchdayRevealOverlay();
+      }
       return;
     }
     if (state.scorecardSheetOpen) {
+      e.preventDefault();
+      e.stopPropagation();
       state.scorecardSheetOpen = false;
       renderLeagueTab();
       return;
     }
     if (state.marketSheetOpen) {
+      e.preventDefault();
+      e.stopPropagation();
       state.marketSheetOpen = false;
       renderRosterAndMarket();
       return;
     }
     if (state.activeActionSlot) {
+      e.preventDefault();
+      e.stopPropagation();
       state.activeActionSlot = null;
       if (state.user && !shouldShowOnboarding()) renderRosterAndMarket();
+      return;
+    }
+    if (state.tourActive) {
+      e.preventDefault();
+      e.stopPropagation();
+      finishSpotlightTour();
     }
   });
 
@@ -3352,7 +3390,7 @@ async function boot() {
     } catch (_err) {}
     const topActions = document.querySelector(".f-top-actions");
     if (topActions && !document.getElementById("preview-mode-pill")) {
-      const pill = el("span", "f-preview-pill mono", "NÁHLED — nic se neukládá");
+      const pill = el("span", "f-preview-pill mono", "Náhled (nic se neukládá)");
       pill.id = "preview-mode-pill";
       topActions.insertBefore(pill, topActions.firstChild);
     }
@@ -3383,7 +3421,7 @@ async function boot() {
     if (authResolved || state.liveLoaded) return;
     hideBootSkeleton();
     renderAll();
-    setToast("Kontrola přihlášení trvá déle než obvykle — klepni na Pokračovat přes Google nebo obnov stránku.", "warn", 8000);
+    setToast("Kontrola přihlášení trvá déle než obvykle. Klepni na Pokračovat přes Google nebo obnov stránku.", "warn", 8000);
   }, 6000);
 
   try {

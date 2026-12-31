@@ -56,7 +56,7 @@ export async function getManagerProfile(uid) {
 export async function saveManagerProfile(uid, { display_name, linked_debater_id = null }) {
   const cleanName = String(display_name || "").trim();
   if (!cleanName || cleanName.length > 60) {
-    throw new Error("Jméno trenéra musí mít 1–60 znaků.");
+    throw new Error("Jméno trenéra musí mít 1 až 60 znaků.");
   }
   const cleanDebater = linked_debater_id ? String(linked_debater_id).trim() : null;
   const db = getFirebaseDb();
@@ -150,7 +150,7 @@ export async function listMyLeagues(uid) {
 export async function createLeague(uid, { name, settings = null, inviteCode = null }) {
   const cleanName = String(name || "").trim();
   if (!cleanName || cleanName.length > 60) {
-    throw new Error("Název ligy musí mít 1–60 znaků.");
+    throw new Error("Název ligy musí mít 1 až 60 znaků.");
   }
   const code = inviteCode ? normalizeInviteCode(inviteCode) : generateInviteCode();
   if (!INVITE_CODE_RE.test(code)) {

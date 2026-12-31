@@ -7,7 +7,7 @@
  * Strict safe DOM APIs only (createElement / textContent).
  */
 
-import { DEFAULT_BUDGET, computeRecentForm, hasGoldStar, normalizeSearch } from "./pricing.js?v=12";
+import { DEFAULT_BUDGET, computeRecentForm, hasGoldStar, normalizeSearch } from "./pricing.js?v=13";
 import {
   avgBudgetPerSlot,
   clear,
@@ -16,8 +16,8 @@ import {
   plural,
   renderShieldToken,
   svgIcon,
-} from "./ui_dom.js?v=13";
-import { attachSheetSwipeDismiss, attachShieldDrag, sfx } from "./ui_motion.js?v=13";
+} from "./ui_dom.js?v=14";
+import { attachSheetSwipeDismiss, attachShieldDrag, sfx } from "./ui_motion.js?v=16";
 
 export function renderMarketPanel(
   mountEl,
@@ -87,16 +87,16 @@ export function renderMarketPanel(
         : `${targetSlot.idx === 0 ? "1." : "2."} náhradníka`;
     contextTitle = `Vybrat ${slotLabel}`;
     coachText = effectiveCaptainDim
-      ? "Bez zlaté hvězdy WSDC"
+      ? "Jen bez WSDC hvězdy"
       : isSheetMode
         ? ""
         : emptyCount > 0
           ? `Zbývá ${emptyCount} ${plural(emptyCount, "volné místo", "volná místa", "volných míst")}`
           : "";
   } else if (effectiveCaptainDim) {
-    coachText = "Bez zlaté hvězdy WSDC";
+    coachText = "Jen bez WSDC hvězdy";
   } else if (squadFullNoTarget) {
-    coachText = "Tým je plný · klikni na hráče pro výměnu";
+    coachText = "Tým je plný, klikni na hráče pro výměnu";
   } else if (!isSheetMode && emptyCount > 0) {
     coachText = `Zbývá ${emptyCount} ${plural(emptyCount, "volné místo", "volná místa", "volných míst")}`;
   }
@@ -311,7 +311,7 @@ export function renderMarketPanel(
       budgetSwapEl.textContent = `Max výměna: ${availableForPick.toFixed(1)}M`;
       budgetSwapEl.classList.remove("hidden");
     } else if (emptyCount > 0) {
-      budgetSwapEl.textContent = `${emptyCount} ${plural(emptyCount, "volné", "volná", "volných")} · ${totalCost.toFixed(1)}M / 100M`;
+      budgetSwapEl.textContent = `${emptyCount} ${plural(emptyCount, "volné", "volná", "volných")} (${totalCost.toFixed(1)}M / 100M)`;
       budgetSwapEl.classList.remove("hidden");
     } else {
       budgetSwapEl.textContent = `Utraceno ${totalCost.toFixed(1)}M / 100M`;
@@ -397,9 +397,10 @@ export function renderMarketPanel(
   listEl.scrollTop = 0;
   if (pool.length === 0) {
     listEl._mktPager = null;
-    listEl.appendChild(
-      el("div", "f-empty f-market-empty", "Žádní debatéři neodpovídají. Zkus zrušit hledání nebo filtry ceny.")
-    );
+    const emptyMsg = inTourDraftStep
+      ? `Žádný dostupný debatér do ${availableForPick.toFixed(1)}M neodpovídá. Zkus jiné jméno nebo uvolni rozpočet.`
+      : "Žádní debatéři neodpovídají. Zkus zrušit hledání nebo filtry ceny.";
+    listEl.appendChild(el("div", "f-empty f-market-empty", emptyMsg));
     return;
   }
 
@@ -458,7 +459,7 @@ export function renderMarketPanel(
       row.addEventListener("click", (ev) => {
         if (ev.target && ev.target.closest("[data-no-drag], a[href]")) return;
         if (onRejectDrag) {
-          onRejectDrag("Debatéři se zlatou hvězdou (WSDC) nemohou být Kapitán.");
+          onRejectDrag("Debatéři se zlatou WSDC hvězdou nemohou být Kapitán.");
         }
       });
     } else if (isOverBudget) {
@@ -523,7 +524,7 @@ export function renderMarketPanel(
             el(
               "span",
               "f-star-cap-tag mono",
-              `${starGlyph} · Bez C`
+              `${starGlyph} (Bez C)`
             )
           );
         } else if (pendingEuro) {
@@ -567,7 +568,7 @@ export function renderMarketPanel(
           el(
             "span",
             "f-star-cap-tag mono",
-            blockedByCaptainRule ? starGlyph : `${starGlyph} · Bez C`
+            blockedByCaptainRule ? starGlyph : `${starGlyph} (Bez C)`
           )
         );
       } else if (pendingEuro) {

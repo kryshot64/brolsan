@@ -12,7 +12,7 @@ import {
   formatFantasyPoints,
   sanitizeFilenameSlug,
   speakerTierLabel,
-} from "./ui_dom.js?v=13";
+} from "./ui_dom.js?v=14";
 
 const W = 1080;
 const H = 1350;
@@ -174,7 +174,7 @@ function drawUShield(ctx, cx, cy, scale, debater) {
   ctx.font = `900 ${ovr >= 100 ? 40 : 48}px "Outfit", system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(ovr > 0 ? String(ovr) : "—", 60, 72);
+  ctx.fillText(ovr > 0 ? String(ovr) : "-", 60, 72);
 
   ctx.restore();
 }
@@ -266,7 +266,7 @@ function drawSquadSlotBox(ctx, x, y, w, h, debater, { role, isCaptain = false })
   ctx.fillStyle = isCaptain ? C.lime : C.textMuted;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText(isCaptain ? "★ KAPITÁN · 2×" : role, x + 22, y + 20);
+  ctx.fillText(isCaptain ? "★ KAPITÁN (2×)" : role, x + 22, y + 20);
 
   if (debater) {
     ctx.fillStyle = C.text;
@@ -316,11 +316,11 @@ export async function shareSquadCard({
   ctx.fillStyle = C.blue;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText(`BUZERNAT FANTASY · ${String(splitLabel || "").toUpperCase()}`, 56, 46);
+  ctx.fillText(`BUZERNAT FANTASY (${String(splitLabel || "").toUpperCase()})`, 56, 46);
 
   ctx.font = '900 54px "Outfit", system-ui, sans-serif';
   ctx.fillStyle = C.text;
-  ctx.fillText(truncateText(ctx, `Tým · ${managerName}`, W - 112), 56, 82);
+  ctx.fillText(truncateText(ctx, `Tým: ${managerName}`, W - 112), 56, 82);
 
   let px = 56;
   px += drawPill(ctx, px, 158, truncateText(ctx, eventLabel, 460), {
@@ -380,13 +380,13 @@ export async function shareSquadCard({
   ctx.font = '700 18px "IBM Plex Mono", monospace';
   ctx.fillStyle = C.textMuted;
   ctx.textAlign = "left";
-  ctx.fillText("LAVIČKA · AUTO-NÁHRADA", 88, 904);
+  ctx.fillText("LAVIČKA (AUTO-NÁHRADA)", 88, 904);
 
   // Row 3: 2 Bench Subs
   drawSquadSlotBox(ctx, 88, 938, colW, 260, b0, { role: "1. NÁHRADNÍK" });
   drawSquadSlotBox(ctx, W - 88 - colW, 938, colW, 260, b1, { role: "2. NÁHRADNÍK" });
 
-  drawFooter(ctx, `SESTAVA 5 DEBATÉRŮ · ${String(managerName || "").toUpperCase()}`);
+  drawFooter(ctx, `SESTAVA 5 DEBATÉRŮ (${String(managerName || "").toUpperCase()})`);
 
   const slug = sanitizeFilenameSlug(managerName, "tym", 24);
   return deliverCanvasPng(canvas, `buzernat-tym-${slug}.png`, {
@@ -428,7 +428,7 @@ export async function shareScorecardCard({
   ctx.fillStyle = C.blue;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText(`VÝSLEDKY KOLA · ${String(splitLabel || "").toUpperCase()}`, 56, 46);
+  ctx.fillText(`VÝSLEDKY KOLA (${String(splitLabel || "").toUpperCase()})`, 56, 46);
 
   ctx.font = '900 52px "Outfit", system-ui, sans-serif';
   ctx.fillStyle = C.text;
@@ -596,7 +596,7 @@ export async function shareScorecardCard({
   ctx.textAlign = "right";
   ctx.fillText(`${formatFantasyPoints(receipt.final_points)} B.`, W - 84, cy + 44);
 
-  drawFooter(ctx, `${String(eventLabel || "").toUpperCase()} · ${String(leagueName || "FANTASY").toUpperCase()}`);
+  drawFooter(ctx, `${String(eventLabel || "").toUpperCase()} (${String(leagueName || "FANTASY").toUpperCase()})`);
 
   const slug = sanitizeFilenameSlug(managerName, "vysledky", 24);
   return deliverCanvasPng(canvas, `buzernat-kolo-${slug}.png`, {
@@ -643,7 +643,7 @@ export async function shareH2HCard({
   ctx.fillStyle = C.blue;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText(`SROVNÁNÍ H2H · ${String(splitLabel || "").toUpperCase()}`, 56, 46);
+  ctx.fillText(`SROVNÁNÍ H2H (${String(splitLabel || "").toUpperCase()})`, 56, 46);
 
   ctx.font = '900 48px "Outfit", system-ui, sans-serif';
   ctx.fillStyle = C.text;
@@ -784,11 +784,11 @@ export async function shareH2HCard({
   drawH2HColumn(myStarters, colLeftX, rvIds);
   drawH2HColumn(rvStarters, colRightX, myIds);
 
-  drawFooter(ctx, `SROVNÁNÍ H2H · ${String(eventLabel || "").toUpperCase()}`);
+  drawFooter(ctx, `SROVNÁNÍ H2H (${String(eventLabel || "").toUpperCase()})`);
 
   const slug = sanitizeFilenameSlug(`${myName}-vs-${rivalName}`, "h2h", 32);
   return deliverCanvasPng(canvas, `buzernat-h2h-${slug}.png`, {
     title: `${myName} (${formatFantasyPoints(myPts)}) vs. ${rivalName} (${formatFantasyPoints(rvPts)})`,
-    text: `Srovnání H2H na ${eventLabel} — Buzernat Fantasy`,
+    text: `Srovnání H2H na turnaji ${eventLabel} v Buzernat Fantasy`,
   });
 }
