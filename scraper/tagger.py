@@ -23,8 +23,22 @@ from scraper.motions import load_motion_tags_cache, save_motion_tags_cache
 logger = logging.getLogger(__name__)
 
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
-DEFAULT_THINKING_LEVEL = "medium"
+DEFAULT_THINKING_LEVEL = "low"
 VALID_THINKING_LEVELS: Tuple[str, ...] = ("minimal", "low", "medium", "high")
+DEFAULT_SERVICE_TIER = "flex"
+VALID_SERVICE_TIERS: Tuple[str, ...] = ("flex", "standard", "priority")
+DEFAULT_FLEX_TIMEOUT = 600.0
+DEFAULT_BATCH_POLL_INTERVAL = 15.0
+DEFAULT_BATCH_POLL_TIMEOUT = 900.0
+_BATCH_TERMINAL_STATES = frozenset(
+    {
+        "JOB_STATE_SUCCEEDED",
+        "JOB_STATE_PARTIALLY_SUCCEEDED",
+        "JOB_STATE_FAILED",
+        "JOB_STATE_CANCELLED",
+        "JOB_STATE_EXPIRED",
+    }
+)
 DEFAULT_BATCH_SIZE = 12
 DEFAULT_INTER_BATCH_DELAY = 6.5
 MAX_INFOSLIDE_CHARS = 1500
@@ -125,6 +139,48 @@ class MotionTagDebugBatchResponse(BaseModel):
     tags: List[MotionTagDebugItem]
 
 
+class _WireMotionTagItem(BaseModel):
+    """Compact wire schema sent to/from Gemini using short integer IDs instead of 64-char SHA-256 hashes."""
+
+    id: int
+    primary_topic: TopicLabel
+    secondary_topic: Optional[TopicLabel] = None
+    confidence: float
+
+    @field_validator("confidence")
+    @classmethod
+    def validate_confidence_bounds(cls, v: float) -> float:
+        if not (0.0 <= v <= 1.0):
+            raise ValueError(f"confidence must be within [0.0, 1.0], got {v}")
+        return float(v)
+
+    @model_validator(mode="after")
+    def validate_secondary_differs_from_primary(self) -> "_WireMotionTagItem":
+        if self.secondary_topic is not None and self.secondary_topic == self.primary_topic:
+            raise ValueError(
+                f"secondary_topic ({self.secondary_topic!r}) must differ from primary_topic"
+            )
+        return self
+
+
+class _WireMotionTagDebugItem(_WireMotionTagItem):
+    """Compact wire item with optional brief debug rationale for --retag-sample."""
+
+    reason: Optional[str] = None
+
+
+class _WireMotionTagBatchResponse(BaseModel):
+    """Compact wire batch response envelope using integer IDs."""
+
+    tags: List[_WireMotionTagItem]
+
+
+class _WireMotionTagDebugBatchResponse(BaseModel):
+    """Compact wire debug batch response envelope using integer IDs."""
+
+    tags: List[_WireMotionTagDebugItem]
+
+
 def load_system_instruction(prompt_path: Optional[Path] = None) -> str:
     """Load the motion tagger system prompt from scraper/motion_tagger_prompt.md at runtime."""
     target = Path(prompt_path) if prompt_path is not None else DEFAULT_PROMPT_PATH
@@ -204,7 +260,7 @@ def get_gemini_config(env_path: Path = Path(".env")) -> Tuple[Optional[str], str
 
 
 def get_gemini_thinking_level(env_path: Path = Path(".env")) -> str:
-    """Return validated thinking_level from GEMINI_THINKING_LEVEL (default: 'medium')."""
+    """Return validated thinking_level from GEMINI_THINKING_LEVEL (default: 'low')."""
     load_dotenv_file(env_path)
     raw_level = os.environ.get("GEMINI_THINKING_LEVEL")
     if isinstance(raw_level, str) and raw_level.strip():
@@ -215,6 +271,20 @@ def get_gemini_thinking_level(env_path: Path = Path(".env")) -> str:
             )
         return level
     return DEFAULT_THINKING_LEVEL
+
+
+def get_gemini_service_tier(env_path: Path = Path(".env")) -> str:
+    """Return validated service_tier from GEMINI_SERVICE_TIER (default: 'flex' for 50% off)."""
+    load_dotenv_file(env_path)
+    raw_tier = os.environ.get("GEMINI_SERVICE_TIER")
+    if isinstance(raw_tier, str) and raw_tier.strip():
+        tier = raw_tier.strip().lower()
+        if tier not in VALID_SERVICE_TIERS:
+            raise ValueError(
+                f"Invalid GEMINI_SERVICE_TIER={tier!r}; expected one of {', '.join(VALID_SERVICE_TIERS)}"
+            )
+        return tier
+    return DEFAULT_SERVICE_TIER
 
 
 def get_inter_batch_delay(env_path: Path = Path(".env")) -> float:
@@ -304,11 +374,11 @@ def build_batch_prompt(
     include_reason: bool = False,
     max_infoslide_chars: int = MAX_INFOSLIDE_CHARS,
 ) -> str:
-    """Serialize a batch of motions (with truncated infoslides when present) into compact JSON input."""
+    """Serialize a batch of motions using compact integer IDs (0..N-1) instead of 64-char hashes."""
     payload = []
-    for m in batch:
-        item: Dict[str, str] = {
-            "motion_hash": m.motion_hash,
+    for idx, m in enumerate(batch):
+        item: Dict[str, Any] = {
+            "id": idx,
             "motion_text": m.motion_text,
         }
         if m.infoslide and m.infoslide.strip():
@@ -322,20 +392,36 @@ def build_batch_prompt(
     )
     return (
         "Classify every motion below into the 14-topic taxonomy. "
-        "Return a JSON object with a 'tags' array containing one entry per motion_hash."
+        "Return a JSON object with a 'tags' array containing one entry per id."
         f"{extra}\n\n"
-        + json.dumps(payload, ensure_ascii=False, indent=2)
+        + json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     )
 
 
 def _is_rate_limit_or_transient_error(exc: Exception) -> bool:
+    if isinstance(exc, TimeoutError):
+        return True
+    if isinstance(exc, ValueError):
+        return False
     status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
     if status in (429, 500, 502, 503, 504):
         return True
     msg = str(exc).lower()
     return any(
         tok in msg
-        for tok in ("429", "rate limit", "resource_exhausted", "temporarily unavailable", "503", "504")
+        for tok in (
+            "429",
+            "rate limit",
+            "resource_exhausted",
+            "temporarily unavailable",
+            "service unavailable",
+            "overloaded",
+            "deadline_exceeded",
+            "timed out",
+            "timeout",
+            "503",
+            "504",
+        )
     )
 
 
@@ -345,16 +431,21 @@ def _call_gemini_interactions_batch(
     model: str,
     batch: Sequence[MotionRecord],
     thinking_level: str = DEFAULT_THINKING_LEVEL,
+    service_tier: str = DEFAULT_SERVICE_TIER,
     system_instruction: Optional[str] = None,
     prompt_path: Optional[Path] = None,
     include_reason: bool = False,
     max_retries: int = 4,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> MotionTagBatchResponse | MotionTagDebugBatchResponse:
-    """Invoke client.interactions.create with thinking_level only (zero deprecated sampling params)."""
+    """Invoke client.interactions.create with compact integer IDs, thinking_level, and service_tier."""
     if thinking_level not in VALID_THINKING_LEVELS:
         raise ValueError(
             f"Invalid thinking_level={thinking_level!r}; expected one of {', '.join(VALID_THINKING_LEVELS)}"
+        )
+    if service_tier not in VALID_SERVICE_TIERS:
+        raise ValueError(
+            f"Invalid service_tier={service_tier!r}; expected one of {', '.join(VALID_SERVICE_TIERS)}"
         )
 
     sys_prompt = (
@@ -363,30 +454,65 @@ def _call_gemini_interactions_batch(
         else load_system_instruction(prompt_path)
     )
     prompt = build_batch_prompt(batch, include_reason=include_reason)
-    response_cls = MotionTagDebugBatchResponse if include_reason else MotionTagBatchResponse
-    schema = response_cls.model_json_schema()
+    wire_cls = _WireMotionTagDebugBatchResponse if include_reason else _WireMotionTagBatchResponse
+    schema = wire_cls.model_json_schema()
 
     # Strictly pass thinking_level only — never thinking_budget, temperature, top_p, or top_k
     generation_config = {"thinking_level": thinking_level}
+    create_kwargs: Dict[str, Any] = {
+        "model": model,
+        "system_instruction": sys_prompt,
+        "input": prompt,
+        "generation_config": generation_config,
+        "service_tier": service_tier,
+        "response_format": {
+            "type": "text",
+            "mime_type": "application/json",
+            "schema": schema,
+        },
+    }
+    if service_tier == "flex":
+        create_kwargs["timeout"] = DEFAULT_FLEX_TIMEOUT
 
     last_exc: Optional[Exception] = None
     for attempt in range(max_retries + 1):
         try:
-            interaction = client.interactions.create(
-                model=model,
-                system_instruction=sys_prompt,
-                input=prompt,
-                generation_config=generation_config,
-                response_format={
-                    "type": "text",
-                    "mime_type": "application/json",
-                    "schema": schema,
-                },
-            )
+            interaction = client.interactions.create(**create_kwargs)
             raw_json = interaction.output_text
             if not raw_json:
                 raise ValueError("Empty output_text returned by Gemini Interactions API.")
-            return response_cls.model_validate_json(raw_json)
+            wire_resp = wire_cls.model_validate_json(raw_json)
+            if include_reason:
+                debug_items: List[MotionTagDebugItem] = []
+                for w_item in wire_resp.tags:
+                    if not (0 <= w_item.id < len(batch)):
+                        logger.warning("Ignoring out-of-range motion id returned by model: %s", w_item.id)
+                        continue
+                    debug_items.append(
+                        MotionTagDebugItem(
+                            motion_hash=batch[w_item.id].motion_hash,
+                            primary_topic=w_item.primary_topic,
+                            secondary_topic=w_item.secondary_topic,
+                            confidence=w_item.confidence,
+                            reason=getattr(w_item, "reason", None),
+                        )
+                    )
+                return MotionTagDebugBatchResponse(tags=debug_items)
+
+            mapped_items: List[MotionTagItem] = []
+            for w_item in wire_resp.tags:
+                if not (0 <= w_item.id < len(batch)):
+                    logger.warning("Ignoring out-of-range motion id returned by model: %s", w_item.id)
+                    continue
+                mapped_items.append(
+                    MotionTagItem(
+                        motion_hash=batch[w_item.id].motion_hash,
+                        primary_topic=w_item.primary_topic,
+                        secondary_topic=w_item.secondary_topic,
+                        confidence=w_item.confidence,
+                    )
+                )
+            return MotionTagBatchResponse(tags=mapped_items)
         except Exception as exc:
             last_exc = exc
             if attempt < max_retries and _is_rate_limit_or_transient_error(exc):
@@ -406,6 +532,163 @@ def _call_gemini_interactions_batch(
     raise last_exc
 
 
+def _extract_batch_job_state(batch_job: Any) -> str:
+    state = getattr(batch_job, "state", "")
+    if hasattr(state, "value"):
+        return str(state.value)
+    return str(state or "")
+
+
+def _extract_inlined_response_text(inlined_resp: Any) -> Optional[str]:
+    resp = getattr(inlined_resp, "response", None)
+    if resp is None:
+        return None
+    text = getattr(resp, "text", None)
+    if isinstance(text, str) and text.strip():
+        return text
+    candidates = getattr(resp, "candidates", None) or []
+    for cand in candidates:
+        content = getattr(cand, "content", None)
+        parts = getattr(content, "parts", None) or []
+        chunks = [getattr(p, "text", "") for p in parts if isinstance(getattr(p, "text", None), str)]
+        joined = "".join(chunks).strip()
+        if joined:
+            return joined
+    return None
+
+
+def _submit_and_collect_batch_api(
+    client: Any,
+    *,
+    model: str,
+    chunks: Sequence[Sequence[MotionRecord]],
+    thinking_level: str,
+    system_instruction: str,
+    prompt_hash: str,
+    cache: Dict[str, Dict[str, Any]],
+    overrides: Mapping[str, MotionTagOverride],
+    by_hash: Mapping[str, MotionRecord],
+    cache_path: Path,
+    persist_cache: bool,
+    poll_interval: float = DEFAULT_BATCH_POLL_INTERVAL,
+    poll_timeout: float = DEFAULT_BATCH_POLL_TIMEOUT,
+    sleep_fn: Callable[[float], None] = time.sleep,
+) -> Tuple[str, Optional[str]]:
+    """Submit remaining motion chunks via Gemini Batch API (50% off) when Flex is unavailable.
+
+    Returns (status_code, batch_job_name) where status_code is one of:
+      - 'ok_batch_api'
+      - 'partial_batch_api'
+      - 'submitted_batch_api'
+      - 'batch_api_failed'
+    """
+    schema = _WireMotionTagBatchResponse.model_json_schema()
+    inlined_requests: List[Dict[str, Any]] = []
+    for chunk in chunks:
+        inlined_requests.append(
+            {
+                "contents": build_batch_prompt(chunk, include_reason=False),
+                "config": {
+                    "system_instruction": system_instruction,
+                    "response_mime_type": "application/json",
+                    "response_json_schema": schema,
+                    "thinking_config": {"thinking_level": thinking_level.upper()},
+                },
+            }
+        )
+
+    batch_job = client.batches.create(
+        model=model,
+        src=inlined_requests,
+        config={"display_name": f"brolsan-motion-tags-{prompt_hash}"},
+    )
+    job_name = str(getattr(batch_job, "name", "") or "")
+    state = _extract_batch_job_state(batch_job)
+    logger.info(
+        "Submitted %d motion batch(es) (%d motions) to Gemini Batch API fallback: job=%s (state=%s).",
+        len(chunks),
+        sum(len(c) for c in chunks),
+        job_name or "<unnamed>",
+        state or "UNKNOWN",
+    )
+
+    elapsed = 0.0
+    while state not in _BATCH_TERMINAL_STATES and elapsed < poll_timeout and job_name:
+        wait_s = min(poll_interval, max(0.0, poll_timeout - elapsed))
+        if wait_s > 0.0:
+            sleep_fn(wait_s)
+        elapsed += wait_s if wait_s > 0.0 else max(poll_interval, 1.0)
+        batch_job = client.batches.get(name=job_name)
+        state = _extract_batch_job_state(batch_job)
+        logger.info("  Batch API job %s state=%s (elapsed %.0fs).", job_name, state, elapsed)
+
+    if state not in _BATCH_TERMINAL_STATES:
+        logger.warning(
+            "Batch API job %s is still %s after %.0fs — leaving job queued on Gemini servers.",
+            job_name,
+            state,
+            elapsed,
+        )
+        return "submitted_batch_api", job_name
+
+    if state not in ("JOB_STATE_SUCCEEDED", "JOB_STATE_PARTIALLY_SUCCEEDED"):
+        logger.warning("Batch API job %s ended with non-success state=%s.", job_name, state)
+        return "batch_api_failed", job_name
+
+    dest = getattr(batch_job, "dest", None)
+    inlined_responses = getattr(dest, "inlined_responses", None) or []
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    total_expected = sum(len(c) for c in chunks)
+    total_tagged = 0
+
+    for chunk_idx, (chunk, inlined_resp) in enumerate(zip(chunks, inlined_responses), start=1):
+        err = getattr(inlined_resp, "error", None)
+        if err:
+            logger.warning("Batch API chunk %d/%d returned error: %s", chunk_idx, len(chunks), err)
+            continue
+        raw_json = _extract_inlined_response_text(inlined_resp)
+        if not raw_json:
+            logger.warning("Batch API chunk %d/%d returned empty response text.", chunk_idx, len(chunks))
+            continue
+        try:
+            wire_resp = _WireMotionTagBatchResponse.model_validate_json(raw_json)
+        except Exception as exc:
+            logger.warning("Batch API chunk %d/%d failed schema validation: %s", chunk_idx, len(chunks), exc)
+            continue
+
+        for w_item in wire_resp.tags:
+            if not (0 <= w_item.id < len(chunk)):
+                logger.warning("Ignoring out-of-range Batch API id=%s in chunk %d.", w_item.id, chunk_idx)
+                continue
+            m_rec = chunk[w_item.id]
+            cache[m_rec.motion_hash] = {
+                "motion_hash": m_rec.motion_hash,
+                "motion_text": m_rec.motion_text,
+                "infoslide": m_rec.infoslide,
+                "primary_topic": w_item.primary_topic,
+                "secondary_topic": w_item.secondary_topic,
+                "confidence": round(w_item.confidence, 4),
+                "model": model,
+                "thinking_level": thinking_level,
+                "prompt_hash": prompt_hash,
+                "tagged_at": now_iso,
+            }
+            total_tagged += 1
+
+    apply_motion_tag_overrides(cache, overrides, by_hash)
+    if persist_cache and total_tagged > 0:
+        save_motion_tags_cache(cache_path, cache)
+    logger.info(
+        "Batch API job %s complete: %d/%d motions tagged and saved.",
+        job_name,
+        total_tagged,
+        total_expected,
+    )
+    if total_tagged >= total_expected and state == "JOB_STATE_SUCCEEDED":
+        return "ok_batch_api", job_name
+    return "partial_batch_api", job_name
+
+
 def tag_motions(
     motions: Iterable[MotionRecord],
     cache_path: Path = Path("data/motion_tags.json"),
@@ -417,12 +700,15 @@ def tag_motions(
     client: Any = None,
     model: Optional[str] = None,
     thinking_level: Optional[str] = None,
+    service_tier: Optional[str] = None,
     inter_batch_delay: Optional[float] = None,
     prompt_path: Optional[Path] = None,
     overrides_path: Optional[Path] = None,
     sleep_fn: Callable[[float], None] = time.sleep,
     persist_cache: bool = True,
     status_out: Optional[Dict[str, Any]] = None,
+    batch_poll_interval: float = DEFAULT_BATCH_POLL_INTERVAL,
+    batch_poll_timeout: float = DEFAULT_BATCH_POLL_TIMEOUT,
 ) -> Dict[str, Dict[str, Any]]:
     """Tag all untagged motions via Gemini Interactions API, updating data/motion_tags.json per batch.
 
@@ -444,6 +730,11 @@ def tag_motions(
         thinking_level.strip().lower()
         if isinstance(thinking_level, str) and thinking_level.strip()
         else get_gemini_thinking_level(env_path)
+    )
+    active_service_tier = (
+        service_tier.strip().lower()
+        if isinstance(service_tier, str) and service_tier.strip()
+        else get_gemini_service_tier(env_path)
     )
     active_delay = (
         float(inter_batch_delay)
@@ -512,8 +803,15 @@ def tag_motions(
             )
             return cache
         from google import genai
+        from google.genai import types
 
-        client = genai.Client(api_key=api_key)
+        # Avoid compounding SDK-level retries with tagger's own backoff loop on shed Flex 503s
+        client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
+        )
 
     if sys_prompt is None:
         sys_prompt = load_system_instruction(prompt_path)
@@ -521,18 +819,21 @@ def tag_motions(
 
     logger.info(
         "Tagging %d motions (%d cached/overridden, %d resumed-already-done) with model '%s' "
-        "(thinking_level=%s, prompt_hash=%s) in batches of %d...",
+        "(thinking_level=%s, service_tier=%s, prompt_hash=%s) in batches of %d...",
         len(to_tag),
         len(by_hash) - len(to_tag),
         resumed_skipped,
         active_model,
         active_thinking,
+        active_service_tier,
         prompt_hash,
         batch_size,
     )
 
     total_batches = (len(to_tag) + batch_size - 1) // batch_size
     rate_limited = False
+    batch_api_status: Optional[str] = None
+    batch_api_job_name: Optional[str] = None
     for b_idx in range(total_batches):
         if b_idx > 0 and active_delay > 0.0:
             sleep_fn(active_delay)
@@ -547,11 +848,54 @@ def tag_motions(
                 model=active_model,
                 batch=chunk,
                 thinking_level=active_thinking,
+                service_tier=active_service_tier,
                 system_instruction=sys_prompt,
                 sleep_fn=sleep_fn,
             )
         except Exception as exc:
             if _is_rate_limit_or_transient_error(exc):
+                if active_service_tier == "flex" and hasattr(client, "batches"):
+                    remaining_chunks = [
+                        to_tag[idx * batch_size : (idx + 1) * batch_size]
+                        for idx in range(b_idx, total_batches)
+                    ]
+                    logger.warning(
+                        "Flex tier unavailable on batch %d/%d (%s) — falling back to Gemini Batch API "
+                        "for remaining %d batch(es)...",
+                        b_idx + 1,
+                        total_batches,
+                        type(exc).__name__,
+                        len(remaining_chunks),
+                    )
+                    try:
+                        batch_api_status, batch_api_job_name = _submit_and_collect_batch_api(
+                            client,
+                            model=active_model,
+                            chunks=remaining_chunks,
+                            thinking_level=active_thinking,
+                            system_instruction=sys_prompt,
+                            prompt_hash=prompt_hash,
+                            cache=cache,
+                            overrides=overrides,
+                            by_hash=by_hash,
+                            cache_path=cache_path,
+                            persist_cache=persist_cache,
+                            poll_interval=batch_poll_interval,
+                            poll_timeout=batch_poll_timeout,
+                            sleep_fn=sleep_fn,
+                        )
+                        if batch_api_status == "batch_api_failed":
+                            rate_limited = True
+                            apply_motion_tag_overrides(cache, overrides, by_hash)
+                            if persist_cache:
+                                save_motion_tags_cache(cache_path, cache)
+                        break
+                    except Exception as batch_exc:
+                        logger.warning(
+                            "Gemini Batch API fallback also failed (%s: %s) — saving progress cleanly.",
+                            type(batch_exc).__name__,
+                            batch_exc,
+                        )
                 rate_limited = True
                 logger.warning(
                     "Gemini API rate-limit/quota exhausted on batch %d/%d (%s) — "
@@ -610,7 +954,12 @@ def tag_motions(
                 else h not in cache
             )
         )
-        status_out["status"] = "partial_rate_limited_429" if rate_limited else "ok"
+        if batch_api_status in ("ok_batch_api", "partial_batch_api", "submitted_batch_api"):
+            status_out["status"] = batch_api_status
+            if batch_api_job_name:
+                status_out["batch_job_name"] = batch_api_job_name
+        else:
+            status_out["status"] = "partial_rate_limited_429" if rate_limited else "ok"
         status_out["untagged_remaining"] = remaining
         status_out["resumed_skipped"] = resumed_skipped
 
@@ -717,6 +1066,7 @@ def retag_sample(
     client: Any = None,
     model: Optional[str] = None,
     thinking_level: Optional[str] = None,
+    service_tier: Optional[str] = None,
     inter_batch_delay: Optional[float] = None,
     prompt_path: Optional[Path] = None,
     overrides_path: Optional[Path] = None,
@@ -735,6 +1085,7 @@ def retag_sample(
         return {
             "model": model or DEFAULT_GEMINI_MODEL,
             "thinking_level": thinking_level or DEFAULT_THINKING_LEVEL,
+            "service_tier": service_tier or DEFAULT_SERVICE_TIER,
             "total_sampled": 0,
             "changed_count": 0,
             "changed_pct": 0.0,
@@ -755,6 +1106,11 @@ def retag_sample(
         if isinstance(thinking_level, str) and thinking_level.strip()
         else get_gemini_thinking_level(env_path)
     )
+    active_service_tier = (
+        service_tier.strip().lower()
+        if isinstance(service_tier, str) and service_tier.strip()
+        else get_gemini_service_tier(env_path)
+    )
     active_delay = (
         float(inter_batch_delay)
         if inter_batch_delay is not None
@@ -771,8 +1127,14 @@ def retag_sample(
                     "GEMINI_API_KEY is required for --retag-sample (set in environment or .env)."
                 )
             from google import genai
+            from google.genai import types
 
-            client = genai.Client(api_key=api_key)
+            client = genai.Client(
+                api_key=api_key,
+                http_options=types.HttpOptions(
+                    retry_options=types.HttpRetryOptions(attempts=1),
+                ),
+            )
 
         sys_prompt = load_system_instruction(prompt_path)
         total_batches = (len(to_query) + batch_size - 1) // batch_size
@@ -785,6 +1147,7 @@ def retag_sample(
                 model=active_model,
                 batch=chunk,
                 thinking_level=active_thinking,
+                service_tier=active_service_tier,
                 system_instruction=sys_prompt,
                 include_reason=include_reason,
                 sleep_fn=sleep_fn,
@@ -1028,6 +1391,13 @@ def build_tagger_arg_parser() -> argparse.ArgumentParser:
         help=f"Override thinking_level (default: GEMINI_THINKING_LEVEL env or {DEFAULT_THINKING_LEVEL}).",
     )
     parser.add_argument(
+        "--service-tier",
+        type=str,
+        default=None,
+        choices=VALID_SERVICE_TIERS,
+        help=f"Override service_tier (default: GEMINI_SERVICE_TIER env or {DEFAULT_SERVICE_TIER}).",
+    )
+    parser.add_argument(
         "--batch-size",
         type=int,
         default=DEFAULT_BATCH_SIZE,
@@ -1066,6 +1436,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             batch_size=args.batch_size,
             model=args.model,
             thinking_level=args.thinking_level,
+            service_tier=args.service_tier,
             inter_batch_delay=args.delay,
             prompt_path=args.prompt_path,
             overrides_path=args.overrides_path,
@@ -1093,6 +1464,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             batch_size=args.batch_size,
             model=args.model,
             thinking_level=args.thinking_level,
+            service_tier=args.service_tier,
             inter_batch_delay=args.delay,
             prompt_path=args.prompt_path,
             overrides_path=args.overrides_path,

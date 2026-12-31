@@ -43,7 +43,8 @@ REQUIRED_SPEECHES_KEYS = (
     "motion_balance",
     "by_debater",
 )
-SPEECH_ROW_LENGTH = 14
+SPEECH_ROW_LENGTH = 15
+VALID_SPEECH_ROW_LENGTHS = (14, 15)
 
 
 class CircuitBreakerError(RuntimeError):
@@ -262,8 +263,11 @@ def _serialize_speech(
     obj: Dict[str, Any] = {
         "n": s.speaker_name,
         "d": s.date,
-        "sc": round(float(s.score), 4),
     }
+    if s.score is not None:
+        obj["sc"] = round(float(s.score), 4)
+    if s.is_klubovka:
+        obj["kb"] = True
     if s.motion_id:
         obj["m"] = s.motion_id
     if s.is_reply:
@@ -286,9 +290,9 @@ def _serialize_speech(
         obj["rm"] = str(s.room_id)
     if s.position:
         obj["pos"] = str(s.position)
-    if teammates_cids:
+    if teammates_cids and not s.is_klubovka:
         obj["tm"] = teammates_cids
-    if opponents_cids:
+    if opponents_cids and not s.is_klubovka:
         obj["op"] = opponents_cids
     return obj
 
@@ -299,13 +303,15 @@ def _deserialize_speech(
     tournament_name: str,
     fmt: str,
     source: str,
+    force_klubovka: bool = False,
 ) -> SpeechRecord:
+    is_kb = force_klubovka or bool(obj.get("kb", False))
     return SpeechRecord(
         speaker_name=str(obj["n"]),
         tournament_name=tournament_name,
         format=fmt,
         date=str(obj.get("d") or ""),
-        score=float(obj["sc"]),
+        score=float(obj["sc"]) if obj.get("sc") is not None else None,
         motion_id=str(obj["m"]) if obj.get("m") else None,
         is_reply=bool(obj.get("rp", False)),
         round_label=str(obj.get("rl") or ""),
@@ -318,8 +324,9 @@ def _deserialize_speech(
         room_id=str(obj["rm"]) if obj.get("rm") else None,
         round_z=float(obj["rz"]) if obj.get("rz") is not None else None,
         position=str(obj["pos"]) if obj.get("pos") else None,
-        teammates=[str(x) for x in (obj.get("tm") or ()) if str(x).strip()],
-        opponents=[str(x) for x in (obj.get("op") or ()) if str(x).strip()],
+        teammates=[] if is_kb else [str(x) for x in (obj.get("tm") or ()) if str(x).strip()],
+        opponents=[] if is_kb else [str(x) for x in (obj.get("op") or ()) if str(x).strip()],
+        is_klubovka=is_kb,
     )
 
 
@@ -377,29 +384,33 @@ def serialize_greybox_tournament(
             s.round_label,
             s.date,
             s.motion_id or "",
-            float(s.score),
+            float(s.score) if s.score is not None else -1.0,
         ),
     )
     serialized_speeches: List[Dict[str, Any]] = []
     for s in sorted_speeches:
         self_cid = str(s.source_speaker_id).strip() if s.source_speaker_id else None
         room_map = room_name_to_cids.get(s.room_id) if s.room_id else None
-        tm_cids = _resolve_peer_clovek_ids(
-            s.teammates,
-            self_cid=self_cid,
-            tournament_name=t.name,
-            date_str=s.date or t.date,
-            ctx=ctx,
-            room_name_to_cids=room_map,
-        )
-        op_cids = _resolve_peer_clovek_ids(
-            s.opponents,
-            self_cid=self_cid,
-            tournament_name=t.name,
-            date_str=s.date or t.date,
-            ctx=ctx,
-            room_name_to_cids=room_map,
-        )
+        if s.is_klubovka or t.is_klubovka_bucket:
+            tm_cids: List[str] = []
+            op_cids: List[str] = []
+        else:
+            tm_cids = _resolve_peer_clovek_ids(
+                s.teammates,
+                self_cid=self_cid,
+                tournament_name=t.name,
+                date_str=s.date or t.date,
+                ctx=ctx,
+                room_name_to_cids=room_map,
+            )
+            op_cids = _resolve_peer_clovek_ids(
+                s.opponents,
+                self_cid=self_cid,
+                tournament_name=t.name,
+                date_str=s.date or t.date,
+                ctx=ctx,
+                room_name_to_cids=room_map,
+            )
         serialized_speeches.append(
             _serialize_speech(
                 s,
@@ -420,6 +431,8 @@ def serialize_greybox_tournament(
         "motions": _serialize_motions(t.motions),
         "warnings": sorted(set(t.unlinked_motion_warnings)),
     }
+    if t.is_klubovka_bucket:
+        out["kb"] = True
     mb = _serialize_motion_balance(t.motion_balance)
     if mb:
         out["mb"] = mb
@@ -430,6 +443,7 @@ def deserialize_greybox_tournament(turnaj_id: str, obj: Mapping[str, Any]) -> To
     name = str(obj["name"])
     fmt = str(obj.get("format") or "KP")
     date_str = str(obj.get("date") or "")
+    is_kb_bucket = bool(obj.get("kb", False)) or str(turnaj_id).startswith("klubovky:")
     return TournamentData(
         name=name,
         format=fmt,
@@ -440,7 +454,13 @@ def deserialize_greybox_tournament(turnaj_id: str, obj: Mapping[str, Any]) -> To
             for r in obj.get("results") or ()
         ],
         speeches=[
-            _deserialize_speech(s, tournament_name=name, fmt=fmt, source="greybox")
+            _deserialize_speech(
+                s,
+                tournament_name=name,
+                fmt=fmt,
+                source="greybox",
+                force_klubovka=is_kb_bucket,
+            )
             for s in obj.get("speeches") or ()
         ],
         motions=_deserialize_motions(obj.get("motions") or {}, source_tag="greybox"),
@@ -451,6 +471,7 @@ def deserialize_greybox_tournament(turnaj_id: str, obj: Mapping[str, Any]) -> To
         greybox_turnaj_id=str(turnaj_id),
         greybox_season_id=str(obj.get("season_id") or "") or None,
         greybox_debates_count=int(obj.get("debates_count") or 0),
+        is_klubovka_bucket=is_kb_bucket,
     )
 
 
@@ -977,9 +998,9 @@ def compute_speeches_integrity_metrics(
         if not isinstance(rows, list):
             raise CircuitBreakerError(f"Invalid speeches.json payload: rows for '{slug}' must be a list.")
         for idx, row in enumerate(rows):
-            if not isinstance(row, list) or len(row) != SPEECH_ROW_LENGTH:
+            if not isinstance(row, list) or len(row) not in VALID_SPEECH_ROW_LENGTHS:
                 raise CircuitBreakerError(
-                    f"Invalid speeches.json row for '{slug}'[{idx}]: expected length {SPEECH_ROW_LENGTH}."
+                    f"Invalid speeches.json row for '{slug}'[{idx}]: expected length in {VALID_SPEECH_ROW_LENGTHS}."
                 )
             m_idx, t_idx = row[0], row[1]
             if not isinstance(t_idx, int) or not (0 <= t_idx < n_t):

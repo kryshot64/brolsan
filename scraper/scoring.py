@@ -113,7 +113,11 @@ def compute_mean_std(values: Sequence[float]) -> Tuple[float, float]:
     return mean, math.sqrt(variance)
 
 
-def compute_tournament_z_scores(tournament: TournamentData) -> None:
+def compute_tournament_z_scores(
+    tournament: TournamentData,
+    *,
+    speech_fallback_mean_std: Optional[Tuple[float, float]] = None,
+) -> None:
     """Populate scale-aware z-scores in-place for all speakers in a tournament.
 
     - KP (50-100) and BP (50-100): z-scored on that tournament's speaker averages.
@@ -174,30 +178,50 @@ def compute_tournament_z_scores(tournament: TournamentData) -> None:
             r.z_score = r.substantive_z_score if r.substantive_z_score is not None else 0.0
 
     # Also compute speech-level tournament-normalized z-scores and round-normalized z-scores
-    compute_tournament_speech_z_scores(tournament)
+    compute_tournament_speech_z_scores(tournament, fallback_mean_std=speech_fallback_mean_std)
     compute_tournament_round_z_scores(tournament)
 
 
-def compute_tournament_speech_z_scores(tournament: TournamentData) -> None:
-    """Populate tournament-normalized speech_z in-place for individual speeches.
+def compute_tournament_speech_z_scores(
+    tournament: TournamentData,
+    *,
+    fallback_mean_std: Optional[Tuple[float, float]] = None,
+) -> None:
+    """Populate tournament-normalized speech_z in-place for individual scored speeches.
 
     Substantive (or KP/BP) speeches and WSDC reply speeches (30-40 scale) are normalized
-    strictly against their own per-tournament speech distributions.
+    strictly against their own per-tournament speech distributions. Unscored speeches
+    (score is None, e.g. unscored klubovky) remain speech_z=None, round_z=None.
     """
     if not tournament.speeches:
         return
 
-    sub_speeches = [s for s in tournament.speeches if not s.is_reply]
-    rep_speeches = [s for s in tournament.speeches if s.is_reply]
+    for s in tournament.speeches:
+        if s.score is None:
+            s.speech_z = None
+            s.round_z = None
+
+    sub_speeches = [s for s in tournament.speeches if not s.is_reply and s.score is not None]
+    rep_speeches = [s for s in tournament.speeches if s.is_reply and s.score is not None]
 
     for group in (sub_speeches, rep_speeches):
         if not group:
             continue
-        scores = [s.score for s in group]
+        if (
+            tournament.is_klubovka_bucket
+            and len(group) < MIN_FULL_FIELD_BUCKET_REF
+            and fallback_mean_std is not None
+            and fallback_mean_std[1] > 0.0
+        ):
+            mean, std = fallback_mean_std
+            for s in group:
+                s.speech_z = (float(s.score) - mean) / std
+            continue
+        scores = [float(s.score) for s in group]
         mean, std = compute_mean_std(scores)
         for s in group:
             if len(group) >= 2 and std > 0.0:
-                s.speech_z = (s.score - mean) / std
+                s.speech_z = (float(s.score) - mean) / std
             else:
                 s.speech_z = 0.0
 
@@ -217,6 +241,7 @@ def compute_tournament_round_z_scores(
     """Populate full-field round-normalized round_z in-place before any greybox_only pruning.
 
     - Substantive and WSDC reply (30-40 scale) speeches are always bucketed separately.
+    - Unscored speeches (score is None) remain round_z=None and never enter round buckets.
     - Tabbycat groups by (round_label, is_reply) (falling back to motion_id if round_label is empty).
     - Greybox groups by (motion_id, is_reply) within the tournament (falling back to round_label if unlinked).
     - Outrounds (explicit elimination labels OR partial-field buckets < 50% of the tournament's full-field
@@ -230,8 +255,12 @@ def compute_tournament_round_z_scores(
     buckets: Dict[Tuple[str, str, bool], List[SpeechRecord]] = defaultdict(list)
     unbucketed: List[SpeechRecord] = []
     is_greybox = tournament.source == "greybox"
+    is_kb_bucket = bool(tournament.is_klubovka_bucket)
 
     for s in tournament.speeches:
+        if s.score is None:
+            s.round_z = None
+            continue
         is_rep = bool(s.is_reply)
         if is_greybox:
             if s.motion_id:
@@ -264,14 +293,15 @@ def compute_tournament_round_z_scores(
             or any(_is_outround_label(s.round_label) for s in group)
         )
         is_partial_field = (
-            ref_size >= MIN_FULL_FIELD_BUCKET_REF
+            not is_kb_bucket
+            and ref_size >= MIN_FULL_FIELD_BUCKET_REF
             and len(group) < OUTROUND_BUCKET_RATIO * float(ref_size)
         )
         if not is_explicit_outround and not is_partial_field and len(group) >= min_round_speeches:
-            mean, std = compute_mean_std([s.score for s in group])
+            mean, std = compute_mean_std([float(s.score) for s in group])
             if std > 0.0:
                 for s in group:
-                    s.round_z = (s.score - mean) / std
+                    s.round_z = (float(s.score) - mean) / std
                 continue
         for s in group:
             s.round_z = s.speech_z
@@ -1285,7 +1315,8 @@ def compute_debater_result_consistency(
     - Returns (overall_score, shrunk_std, multi_round_tournaments_count, per_tournament_map) where
       per_tournament_map maps (tournament_name, format) -> (tourn_score, raw_within_std, rounds).
     """
-    observations = _collapse_wsdc_round_observations(speeches)
+    tourn_speeches = [s for s in speeches if not s.is_klubovka]
+    observations = _collapse_wsdc_round_observations(tourn_speeches)
     if not observations:
         return None, None, 0, {}
 

@@ -28,7 +28,7 @@ class SpeechRecord:
     tournament_name: str
     format: str  # "KP", "WSDC", or "BP"
     date: str
-    score: float
+    score: Optional[float] = None
     motion_id: Optional[str] = None  # SHA-256 motion_hash, or None when unlinked/ambiguous
     is_reply: bool = False  # True for WSDC 30-40 reply speeches
     round_label: str = ""
@@ -44,6 +44,7 @@ class SpeechRecord:
     position: Optional[str] = None  # Speaking slot ("A1"-"N3", "1st"-"Reply", "PM"-"OW")
     teammates: List[str] = field(default_factory=list)  # Raw names in memory; clovek_ids in Archive v2
     opponents: List[str] = field(default_factory=list)  # Raw names in memory; clovek_ids in Archive v2
+    is_klubovka: bool = False  # True for non-tournament Greybox club debates ("klubovky")
 
 
 @dataclass
@@ -95,3 +96,5 @@ class TournamentData:
     greybox_turnaj_id: Optional[str] = None
     greybox_season_id: Optional[str] = None
     greybox_debates_count: int = 0
+    # True for virtual per-season Greybox non-tournament klubovky containers (results=[])
+    is_klubovka_bucket: bool = False

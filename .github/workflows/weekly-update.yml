@@ -156,6 +156,10 @@ jobs:
                   lines.append("> [!WARNING]")
                   lines.append(f"> Gemini API hit HTTP 429 daily quota — partial progress saved ({meta.get('tagging_untagged_remaining', 0)} motion(s) remaining).")
                   lines.append("")
+              elif tag_status == "submitted_batch_api":
+                  lines.append("> [!NOTE]")
+                  lines.append(f"> Gemini Flex tier was unavailable; submitted remaining {meta.get('tagging_untagged_remaining', 0)} motion(s) via Batch API (job still processing).")
+                  lines.append("")
 
               deb_mb = meta.get("debaters_json_bytes", 0) / (1024 * 1024)
               sp_mb = meta.get("speeches_json_bytes", 0) / (1024 * 1024)

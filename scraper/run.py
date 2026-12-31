@@ -360,7 +360,7 @@ def run_pipeline(
             {
                 "name": greybox_cfg.get("name", "Czech Debate League (Greybox)"),
                 "format": str(greybox_cfg.get("format", "KP")).upper(),
-                "tournaments": len(gb_res.tournaments),
+                "tournaments": sum(1 for t in gb_res.tournaments if not t.is_klubovka_bucket),
             }
         )
 
@@ -429,10 +429,17 @@ def run_pipeline(
                 }
             )
 
-    # 3. Collect unique motions across tournaments
+    # 3. Collect unique motions across tournaments (skip unscored-only klubovka motions from LLM tagging)
     all_motions_by_hash: Dict[str, MotionRecord] = {}
     for t in all_tournaments:
+        scored_kb_hashes = (
+            {sp.motion_id for sp in t.speeches if sp.score is not None and sp.motion_id}
+            if t.is_klubovka_bucket
+            else None
+        )
         for m_hash, m_rec in t.motions.items():
+            if scored_kb_hashes is not None and m_hash not in scored_kb_hashes:
+                continue
             if m_hash not in all_motions_by_hash:
                 all_motions_by_hash[m_hash] = MotionRecord(
                     motion_hash=m_rec.motion_hash,

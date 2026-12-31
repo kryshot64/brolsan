@@ -1470,6 +1470,7 @@
         combinedDelta,
         roomId,
         isReply,
+        isKlubovka,
       ] = row;
       const untaggedPair = untagged[String(mIdx)];
       const motionText =
@@ -1495,6 +1496,7 @@
         replyScore: null,
         hasReply: false,
         isReplyOnly: Boolean(isReply),
+        isKlubovka: Boolean(isKlubovka),
         speakDelta: typeof speakDelta === "number" && Number.isFinite(speakDelta) ? speakDelta : null,
         winDelta: typeof winDelta === "number" && Number.isFinite(winDelta) ? winDelta : null,
         combinedDelta:
@@ -1510,7 +1512,12 @@
       const tIdx = row[1];
       const fmt = row[3] || "";
       const roundLabel = row[4] || "";
+      const scoreVal = row[8];
       const isReply = Boolean(row[13]);
+      const isKlubovka = Boolean(row[14]);
+
+      // Unscored klubovky never affect topics or appear in topic drawers
+      if (isKlubovka && (typeof scoreVal !== "number" || !Number.isFinite(scoreVal))) continue;
 
       if (mIdx == null) continue;
       const hash = motions[mIdx];
@@ -1663,10 +1670,17 @@
       metaRow.appendChild(replyBadge);
     }
 
-    const tournEl = document.createElement("span");
-    tournEl.className = "motion-meta-tourn";
-    tournEl.textContent = entry.tournamentName;
-    metaRow.appendChild(tournEl);
+    if (entry.isKlubovka) {
+      const kbBadge = document.createElement("span");
+      kbBadge.className = "klubovka-tag";
+      kbBadge.textContent = "Klubovka";
+      metaRow.appendChild(kbBadge);
+    } else {
+      const tournEl = document.createElement("span");
+      tournEl.className = "motion-meta-tourn";
+      tournEl.textContent = entry.tournamentName;
+      metaRow.appendChild(tournEl);
+    }
 
     if (entry.date) {
       const dateEl = document.createElement("span");
@@ -3399,6 +3413,8 @@
     const rows = sp.by_debater[debaterId] || [];
     for (const row of rows) {
       if (!Array.isArray(row) || row.length < 14) continue;
+      // Skip non-tournament klubovky from Head-to-Head teammates/rivals shared rooms
+      if (Boolean(row[14])) continue;
       const [
         mIdx,
         tIdx,
@@ -4088,6 +4104,7 @@
     const rawMatches = [];
     for (const row of rows) {
       if (!Array.isArray(row) || row.length < 14) continue;
+      if (Boolean(row[14])) continue;
       const tIdx = row[1];
       if ((tournaments[tIdx] || "") !== targetName) continue;
       const rFmt = String(row[3] || "").toUpperCase();
@@ -4399,15 +4416,259 @@
     drawer.appendChild(list);
   }
 
+  function collectDebaterKlubovky(debaterId) {
+    const sp = state.speechesData;
+    const tags = state.motionTagsData || {};
+    if (!sp || !sp.by_debater) return [];
+
+    const rows = sp.by_debater[debaterId] || [];
+    const motions = sp.motions || [];
+    const untagged = sp.untagged_motions || {};
+
+    const items = [];
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length < 15 || !Boolean(row[14])) continue;
+      const [
+        mIdx,
+        ,
+        date,
+        fmt,
+        roundLabel,
+        side,
+        res,
+        resLabel,
+        score,
+        ,
+        ,
+        ,
+        roomId,
+      ] = row;
+      const hash = mIdx != null ? motions[mIdx] : null;
+      const tag = hash ? tags[hash] : null;
+      const untaggedPair = mIdx != null ? untagged[String(mIdx)] : null;
+      const motionText =
+        (tag && tag.motion_text) ||
+        (Array.isArray(untaggedPair) ? untaggedPair[0] : "") ||
+        "";
+      const infoslide = String(
+        (tag && tag.infoslide) || (Array.isArray(untaggedPair) ? untaggedPair[1] : "") || ""
+      ).trim();
+      const hasScore = typeof score === "number" && Number.isFinite(score);
+
+      items.push({
+        mIdx,
+        date: date || "",
+        fmt: fmt || "KP",
+        roundLabel: roundLabel || "",
+        side: side || "",
+        res: typeof res === "number" && Number.isFinite(res) ? res : null,
+        resLabel: resLabel || "",
+        score: hasScore ? score : null,
+        roomId: roomId || null,
+        motionText,
+        infoslide,
+        primaryTopic: hasScore && tag && tag.primary_topic ? tag.primary_topic : null,
+        secondaryTopic: hasScore && tag && tag.secondary_topic ? tag.secondary_topic : null,
+      });
+    }
+
+    items.sort((a, b) => {
+      if (a.date !== b.date) return b.date.localeCompare(a.date);
+      return String(b.roundLabel || "").localeCompare(String(a.roundLabel || ""));
+    });
+    return items;
+  }
+
+  function populateKlubovkyDrawer(drawer, debater) {
+    drawer.replaceChildren();
+
+    if (!debater || String(debater.id || "").startsWith("demo-")) {
+      const msg = document.createElement("div");
+      msg.className = "topic-drawer-state";
+      msg.textContent = "Klubové debaty nejsou pro ukázkové profily k dispozici.";
+      drawer.appendChild(msg);
+      return;
+    }
+
+    if (state.motionDetailsStatus === "idle" || state.motionDetailsStatus === "loading") {
+      const loading = document.createElement("div");
+      loading.className = "topic-drawer-state";
+      loading.textContent = "Načítám klubové debaty...";
+      drawer.appendChild(loading);
+      ensureMotionDetailsLoaded()
+        .then(() => refreshOpenProfileDrawers(debater))
+        .catch(() => refreshOpenProfileDrawers(debater));
+      return;
+    }
+
+    if (state.motionDetailsStatus === "error") {
+      const errBox = document.createElement("div");
+      errBox.className = "topic-drawer-state is-error";
+      const errText = document.createElement("span");
+      errText.textContent = `Detaily klubovek se nepodařilo načíst (${state.motionDetailsError || "chyba sítě"}).`;
+      const retryBtn = document.createElement("button");
+      retryBtn.type = "button";
+      retryBtn.className = "btn-secondary topic-retry-btn";
+      retryBtn.textContent = "Zkusit znovu";
+      retryBtn.addEventListener("click", () => {
+        populateKlubovkyDrawer(drawer, debater);
+        ensureMotionDetailsLoaded()
+          .then(() => refreshOpenProfileDrawers(debater))
+          .catch(() => refreshOpenProfileDrawers(debater));
+      });
+      errBox.appendChild(errText);
+      errBox.appendChild(retryBtn);
+      drawer.appendChild(errBox);
+      return;
+    }
+
+    const debates = collectDebaterKlubovky(debater.id);
+    if (debates.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "topic-drawer-state";
+      empty.textContent = "Zatím bez zaznamenaných klubových debat.";
+      drawer.appendChild(empty);
+      return;
+    }
+
+    const list = document.createElement("div");
+    list.className = "tourn-debate-list";
+
+    for (const d of debates) {
+      const card = document.createElement("article");
+      card.className = "motion-round-card tourn-debate-card";
+
+      const topRow = document.createElement("div");
+      topRow.className = "tourn-debate-top";
+
+      const leftPills = document.createElement("div");
+      leftPills.className = "motion-pills-row";
+
+      const kbTag = document.createElement("span");
+      kbTag.className = "klubovka-tag";
+      kbTag.textContent = "Klubovka";
+      leftPills.appendChild(kbTag);
+
+      if (d.date) {
+        const dateEl = document.createElement("span");
+        dateEl.className = "tourn-round-label tabular";
+        dateEl.textContent = d.date;
+        leftPills.appendChild(dateEl);
+      }
+
+      const sideText = formatSideLabel(d.side);
+      if (sideText) {
+        const sidePill = document.createElement("span");
+        sidePill.className = "motion-pill side-pill tabular";
+        sidePill.textContent = sideText;
+        leftPills.appendChild(sidePill);
+      }
+
+      const resText = formatResultLabel(d.resLabel, d.res);
+      if (resText) {
+        const resPill = document.createElement("span");
+        let resClass = "res-draw";
+        if (d.res != null) {
+          if (d.res >= 0.66) resClass = "res-win";
+          else if (d.res <= 0.34) resClass = "res-loss";
+        } else if (/^W\b|^Výhra/i.test(resText)) {
+          resClass = "res-win";
+        } else if (/^L\b|^Prohra/i.test(resText)) {
+          resClass = "res-loss";
+        }
+        resPill.className = `motion-pill result-pill ${resClass} tabular`;
+        resPill.textContent = resText;
+        leftPills.appendChild(resPill);
+      }
+
+      const scoreEl = document.createElement("span");
+      if (d.score != null) {
+        scoreEl.className = "tourn-debate-score tabular";
+        scoreEl.textContent = `${d.score.toFixed(1)} b.`;
+      } else {
+        scoreEl.className = "tourn-debate-score is-unscored tabular";
+        scoreEl.textContent = "Bez bodů";
+        scoreEl.title = "Nebodovaná klubovka — neovlivňuje témata ani hodnocení";
+      }
+
+      topRow.appendChild(leftPills);
+      topRow.appendChild(scoreEl);
+      card.appendChild(topRow);
+
+      if (d.motionText) {
+        const mEl = document.createElement("p");
+        mEl.className = "motion-text";
+        mEl.textContent = d.motionText;
+        card.appendChild(mEl);
+      } else {
+        const mEl = document.createElement("p");
+        mEl.className = "motion-text is-unlinked";
+        mEl.textContent = "Teze pro tuto debatu není propojená";
+        card.appendChild(mEl);
+      }
+
+      if (d.infoslide) {
+        const infoWrap = document.createElement("div");
+        infoWrap.className = "infoslide-wrap";
+        const infoBtn = document.createElement("button");
+        infoBtn.type = "button";
+        infoBtn.className = "infoslide-toggle";
+        infoBtn.setAttribute("aria-expanded", "false");
+        infoBtn.textContent = "Infoslide ▸";
+        const infoBody = document.createElement("div");
+        infoBody.className = "infoslide-body hidden";
+        infoBody.textContent = d.infoslide;
+        infoBtn.addEventListener("click", () => {
+          const exp = infoBtn.getAttribute("aria-expanded") === "true";
+          infoBtn.setAttribute("aria-expanded", String(!exp));
+          infoBtn.textContent = exp ? "Infoslide ▸" : "Infoslide ▾";
+          infoBody.classList.toggle("hidden", exp);
+        });
+        infoWrap.appendChild(infoBtn);
+        infoWrap.appendChild(infoBody);
+        card.appendChild(infoWrap);
+      }
+
+      if (d.primaryTopic || d.secondaryTopic) {
+        const tagsRow = document.createElement("div");
+        tagsRow.className = "motion-card-tags";
+        if (d.primaryTopic) {
+          const pChip = document.createElement("span");
+          pChip.className = "motion-topic-chip is-current";
+          pChip.textContent = fullTopic(d.primaryTopic);
+          pChip.title = "Hlavní téma";
+          tagsRow.appendChild(pChip);
+        }
+        if (d.secondaryTopic) {
+          const sChip = document.createElement("span");
+          sChip.className = "motion-topic-chip is-secondary-tag";
+          sChip.textContent = fullTopic(d.secondaryTopic);
+          sChip.title = "Vedlejší téma";
+          tagsRow.appendChild(sChip);
+        }
+        card.appendChild(tagsRow);
+      }
+
+      list.appendChild(card);
+    }
+
+    drawer.appendChild(list);
+  }
+
   function refreshOpenProfileDrawers(debater) {
     refreshOpenTopicDrawers(debater);
     if (!state.selectedDebater || !debater || state.selectedDebater.id !== debater.id) return;
     const openTourns = dom.profileMount.querySelectorAll(".history-accordion-item.is-open");
     for (const item of openTourns) {
+      const drawer = item.querySelector(".history-drawer");
+      if (!drawer) continue;
+      if (item.getAttribute("data-klubovky") === "true") {
+        populateKlubovkyDrawer(drawer, debater);
+        continue;
+      }
       const idx = parseInt(item.getAttribute("data-tourn-idx") || "-1", 10);
       const tObj = (debater.recent_tournaments || [])[idx];
-      const drawer = item.querySelector(".history-drawer");
-      if (tObj && drawer) {
+      if (tObj) {
         populateTournamentDrawer(drawer, debater, tObj);
       }
     }
@@ -4415,6 +4676,8 @@
 
   function buildTournamentHistorySection(debater) {
     const items = debater.recent_tournaments || [];
+    const kbCount = Number(debater.klubovky_count || 0);
+    const kbScoredCount = Number(debater.klubovky_scored_count || 0);
 
     const card = document.createElement("div");
     card.className = "panel-card history-panel";
@@ -4434,19 +4697,23 @@
     secChev.textContent = "▸";
     const titleEl = document.createElement("h2");
     titleEl.className = "panel-title";
-    titleEl.textContent = "Historie turnajů";
+    titleEl.textContent = kbCount > 0 ? "Historie turnajů a klubovek" : "Historie turnajů";
     titleLeft.appendChild(secChev);
     titleLeft.appendChild(titleEl);
 
     const rightMeta = document.createElement("span");
     rightMeta.className = "history-toggle-meta tabular";
     const countSpan = document.createElement("span");
-    countSpan.textContent = `${items.length} ${plural(items.length, "turnaj", "turnaje", "turnajů")}`;
+    const tournCountText = `${items.length} ${plural(items.length, "turnaj", "turnaje", "turnajů")}`;
+    countSpan.textContent =
+      kbCount > 0
+        ? `${tournCountText} · ${kbCount} ${plural(kbCount, "klubovka", "klubovky", "klubovek")}`
+        : tournCountText;
     const actionSpan = document.createElement("span");
     actionSpan.className = "history-toggle-action";
     actionSpan.textContent = "Zobrazit";
     rightMeta.appendChild(countSpan);
-    if (items.length > 0) {
+    if (items.length > 0 || kbCount > 0) {
       rightMeta.appendChild(document.createTextNode(" "));
       rightMeta.appendChild(actionSpan);
     }
@@ -4459,7 +4726,7 @@
     bodyWrap.id = "tournament-history-body";
     bodyWrap.className = "history-body-wrap hidden";
 
-    if (items.length === 0) {
+    if (items.length === 0 && kbCount === 0) {
       const empty = document.createElement("p");
       empty.className = "suit-empty";
       empty.textContent = "Zatím bez zaznamenaných turnajů.";
@@ -4467,6 +4734,98 @@
     } else {
       const listEl = document.createElement("div");
       listEl.className = "history-list";
+
+      if (kbCount > 0) {
+        const kbAccItem = document.createElement("div");
+        kbAccItem.className = "history-accordion-item";
+        kbAccItem.setAttribute("data-klubovky", "true");
+
+        const kbRowBtn = document.createElement("button");
+        kbRowBtn.type = "button";
+        kbRowBtn.className = "history-row history-row-btn";
+        kbRowBtn.setAttribute("aria-expanded", "false");
+        kbRowBtn.setAttribute("aria-controls", "klubovky-drawer");
+
+        const kbInfoCol = document.createElement("div");
+        kbInfoCol.className = "history-info-col";
+
+        const kbNameRow = document.createElement("div");
+        kbNameRow.className = "history-name-row";
+        const kbChev = document.createElement("span");
+        kbChev.className = "topic-chevron";
+        kbChev.setAttribute("aria-hidden", "true");
+        kbChev.textContent = "▸";
+        const kbBadge = document.createElement("span");
+        kbBadge.className = "klubovka-tag";
+        kbBadge.textContent = "Klubovka";
+        const kbNameEl = document.createElement("span");
+        kbNameEl.className = "history-name";
+        kbNameEl.textContent = "Klubové debaty";
+        kbNameRow.appendChild(kbChev);
+        kbNameRow.appendChild(kbBadge);
+        kbNameRow.appendChild(kbNameEl);
+
+        const kbMetaRow = document.createElement("div");
+        kbMetaRow.className = "history-meta";
+        const kbFmtBadge = document.createElement("span");
+        kbFmtBadge.className = "fmt-badge fmt-KP";
+        kbFmtBadge.textContent = "KP";
+        kbMetaRow.appendChild(kbFmtBadge);
+
+        const kbSummarySpan = document.createElement("span");
+        const unscoredCnt = Math.max(0, kbCount - kbScoredCount);
+        const detailParts = [`${kbCount} ${plural(kbCount, "řeč", "řeči", "řečí")}`];
+        if (kbScoredCount > 0 && unscoredCnt > 0) {
+          detailParts.push(`${kbScoredCount} bodovaných, ${unscoredCnt} bez bodů`);
+        } else if (kbScoredCount === 0) {
+          detailParts.push("bez bodů");
+        }
+        kbSummarySpan.textContent = detailParts.join(" · ");
+        kbMetaRow.appendChild(kbSummarySpan);
+
+        kbInfoCol.appendChild(kbNameRow);
+        kbInfoCol.appendChild(kbMetaRow);
+
+        function makeKbStat(valText, lblText, titleText = "") {
+          const st = document.createElement("div");
+          st.className = "history-stat";
+          if (titleText) st.title = titleText;
+          const v = document.createElement("span");
+          v.className = `history-stat-val${valText === "-" ? " is-muted" : ""}`;
+          v.textContent = valText;
+          const l = document.createElement("span");
+          l.className = "history-stat-lbl";
+          l.textContent = lblText;
+          st.appendChild(v);
+          st.appendChild(l);
+          return st;
+        }
+
+        kbRowBtn.appendChild(kbInfoCol);
+        kbRowBtn.appendChild(makeKbStat(String(kbCount), "Řeči", "Celkový počet klubových řečí"));
+        kbRowBtn.appendChild(makeKbStat("-", "Konz.", "Klubovky se nepočítají do vyrovnanosti turnajů"));
+        kbRowBtn.appendChild(makeKbStat("-", "Pořadí", "Klubovky nemají turnajové pořadí"));
+        kbRowBtn.appendChild(makeKbStat("-", "OVR", "Klubovky neovlivňují OVR ani žebříček"));
+
+        const kbDrawer = document.createElement("div");
+        kbDrawer.id = "klubovky-drawer";
+        kbDrawer.className = "history-drawer hidden";
+        kbDrawer.setAttribute("role", "region");
+        kbDrawer.setAttribute("aria-label", "Klubové debaty");
+
+        kbRowBtn.addEventListener("click", () => {
+          const isOpen = kbAccItem.classList.toggle("is-open");
+          kbRowBtn.setAttribute("aria-expanded", String(isOpen));
+          kbDrawer.classList.toggle("hidden", !isOpen);
+          if (isOpen) {
+            populateKlubovkyDrawer(kbDrawer, debater);
+          }
+        });
+
+        kbAccItem.appendChild(kbRowBtn);
+        kbAccItem.appendChild(kbDrawer);
+        listEl.appendChild(kbAccItem);
+      }
 
       items.forEach((t, idx) => {
         const accItem = document.createElement("div");

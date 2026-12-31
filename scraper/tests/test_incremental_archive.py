@@ -930,7 +930,8 @@ def test_speeches_json_compact_lookup_tables_untagged_fallback_and_circuit_break
     assert "krystof-olsa" in speeches_payload["by_debater"]
     assert "julie-domanska" not in speeches_payload["by_debater"]
     row = speeches_payload["by_debater"]["krystof-olsa"][0]
-    assert len(row) == 14
+    assert len(row) == 15
+    assert row[14] is False
     assert row[0] == 0 and row[1] == 0  # integer m_idx and t_idx (no repeated SHA-256 hashes)
     assert row[5] == "prop" and row[6] == 1.0 and row[7] == "W 3:0" and row[12] == "gb:1" and row[13] is False
 

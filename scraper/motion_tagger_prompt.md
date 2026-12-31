@@ -37,7 +37,7 @@ Classify each debate motion — whether written in **Czech or English**, using i
    - Read the `infoslide` carefully when present — it often clarifies whether the clash is primarily geopolitical, economic, legal, cultural, or bioethical.
 
 4. **Output Hygiene**:
-   - Preserve each item's exact `motion_hash` verbatim.
+   - Preserve each item's exact integer `id` verbatim.
    - Output `confidence` in `[0.0, 1.0]` reflecting genuine classification certainty.
 
 ## Topic Boundary Disambiguation

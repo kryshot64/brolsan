@@ -432,6 +432,242 @@ def parse_clovek_debaty_positions(page_html: str) -> Dict[str, int]:
     return dict(counts)
 
 
+def season_label_from_date(date_str: str) -> Optional[str]:
+    """Map a YYYY-MM-DD Greybox debate date to its Czech Debate League season label (Sept–Aug)."""
+    cleaned = str(date_str or "").strip()
+    m = re.match(r"^((?:19|20)\d{2})-(\d{2})", cleaned)
+    if not m:
+        return None
+    year = int(m.group(1))
+    month = int(m.group(2))
+    start_year = year if month >= 9 else year - 1
+    return f"{start_year}/{start_year + 1}"
+
+
+def _make_klubovka_bucket(
+    *,
+    season_id: str,
+    season_label: str,
+    fmt: str = "KP",
+) -> TournamentData:
+    start_yr = _season_start_year(season_label)
+    date_str = f"{start_yr}-09-01" if start_yr is not None else ""
+    return TournamentData(
+        name=f"Klubovky {season_label}",
+        format=fmt,
+        date=date_str,
+        source="greybox",
+        results=[],
+        speeches=[],
+        motions={},
+        greybox_turnaj_id=f"klubovky:{season_id}",
+        greybox_season_id=str(season_id),
+        greybox_debates_count=0,
+        is_klubovka_bucket=True,
+    )
+
+
+def parse_debaty_list_html(page_html: str) -> List[Dict[str, str]]:
+    """Parse ?page=debaty (active season debate list) into [{debata_id, date, motion_text, raw_result}]."""
+    soup = BeautifulSoup(page_html, "html.parser")
+    mainbody = soup.find("div", id="mainbody") or soup
+    table = mainbody.find("table")
+    if not table:
+        return []
+
+    debates: List[Dict[str, str]] = []
+    seen: Set[str] = set()
+    for tr in table.find_all("tr"):
+        tds = tr.find_all("td")
+        if len(tds) < 6:
+            continue
+        d_link = tds[5].find("a", href=True)
+        if not d_link:
+            continue
+        d_match = _DEBATA_ID_RE.search(d_link["href"])
+        if not d_match:
+            continue
+        debata_id = d_match.group(1)
+        if debata_id in seen:
+            continue
+        seen.add(debata_id)
+
+        date_str = tds[0].get_text(strip=True)
+        teze_link = tds[3].find("a")
+        motion_text = ""
+        if teze_link:
+            motion_text = str(teze_link.get("title") or "").strip() or teze_link.get_text(strip=True)
+        raw_res = _WHITESPACE_ALL_RE.sub(" ", tds[4].get_text(" ", strip=True)).strip()
+        debates.append(
+            {
+                "debata_id": debata_id,
+                "date": date_str,
+                "motion_text": motion_text,
+                "raw_result": raw_res,
+            }
+        )
+    return debates
+
+
+def _side_result_from_aff_neg_outcome(
+    raw_outcome: str,
+    side: str,
+) -> Tuple[Optional[float], str]:
+    """Convert room-level outcome ('aff 3:0', 'neg 2:1', 'remíza') to debater-relative (result, label)."""
+    cleaned = _WHITESPACE_ALL_RE.sub(" ", str(raw_outcome or "")).strip()
+    low = cleaned.lower()
+    if _is_forfeit_or_unplayed(low):
+        return None, ""
+    if "remíz" in low or "remiz" in low:
+        return 0.5, "Draw"
+    margin_m = _BALLOT_MARGIN_RE.search(cleaned)
+    margin = margin_m.group(1) if margin_m else ""
+    if low.startswith("aff"):
+        won = side == "prop"
+        return (1.0, f"W {margin}" if margin else "W") if won else (0.0, f"L {margin}" if margin else "L")
+    if low.startswith("neg"):
+        won = side == "opp"
+        return (1.0, f"W {margin}" if margin else "W") if won else (0.0, f"L {margin}" if margin else "L")
+    return None, ""
+
+
+def parse_debata_detail_html(
+    page_html: str,
+    *,
+    debata_id: str,
+    tournament_name: str,
+    fmt: str = "KP",
+    fallback_date: str = "",
+    fallback_motion: str = "",
+    fallback_raw_result: str = "",
+) -> Tuple[bool, List[SpeechRecord], Optional[MotionRecord]]:
+    """Parse ?page=debata&debata_id=<id> for a non-tournament klubovka debate.
+
+    Returns (is_tournament_debate, speeches, motion_record).
+    If the page links to a turnaj_id, returns (True, [], None) so tournament debates never leak into klubovky.
+    Supports both scored and unscored (score=None) klubovka speeches.
+    """
+    soup = BeautifulSoup(page_html, "html.parser")
+    mainbody = soup.find("div", id="mainbody") or soup
+
+    # Any link to ?page=turnaj&turnaj_id=... means this debate belongs to a tournament, not a klubovka.
+    for a in mainbody.find_all("a", href=True):
+        if _TURNAJ_ID_RE.search(a["href"]):
+            return True, [], None
+
+    # Extract datum & teze metadata from mainbody text/links
+    body_text = mainbody.get_text("\n", strip=True)
+    date_str = fallback_date
+    date_m = re.search(r"datum:\s*((?:19|20)\d{2}-\d{2}-\d{2})", body_text, re.IGNORECASE)
+    if date_m:
+        date_str = date_m.group(1)
+
+    motion_text = ""
+    teze_a = mainbody.find("a", href=re.compile(r"page=teze"))
+    if teze_a:
+        motion_text = str(teze_a.get("title") or "").strip() or teze_a.get_text(strip=True)
+    if not motion_text:
+        teze_m = re.search(r"teze:\s*\n([^\n]+)", body_text, re.IGNORECASE)
+        if teze_m:
+            motion_text = teze_m.group(1).strip()
+    if not motion_text:
+        motion_text = fallback_motion.strip()
+
+    m_rec = make_motion_record(motion_text, "", source="greybox") if motion_text else None
+    motion_id = m_rec.motion_hash if m_rec is not None else None
+
+    tables = mainbody.find_all("table")
+    if not tables:
+        return False, [], m_rec
+
+    main_table = tables[0]
+    aff_res_val: Optional[float] = None
+    aff_res_lbl: str = ""
+    neg_res_val: Optional[float] = None
+    neg_res_lbl: str = ""
+
+    if fallback_raw_result:
+        aff_res_val, aff_res_lbl = _side_result_from_aff_neg_outcome(fallback_raw_result, "prop")
+        neg_res_val, neg_res_lbl = _side_result_from_aff_neg_outcome(fallback_raw_result, "opp")
+
+    # Fallback: parse Table 0 'výsledek' row if fallback_raw_result was empty
+    if aff_res_val is None and neg_res_val is None:
+        for tr in main_table.find_all("tr"):
+            cells = tr.find_all(["th", "td"])
+            if len(cells) >= 5 and "výsledek" in cells[0].get_text(strip=True).lower():
+                aff_txt = cells[2].get_text(" ", strip=True)
+                neg_txt = cells[4].get_text(" ", strip=True)
+                if "remíz" in aff_txt.lower() or "remiz" in aff_txt.lower() or "remíz" in neg_txt.lower():
+                    aff_res_val, aff_res_lbl = 0.5, "Draw"
+                    neg_res_val, neg_res_lbl = 0.5, "Draw"
+                elif aff_txt.lower().startswith("vyhr"):
+                    aff_res_val, aff_res_lbl = parse_greybox_debater_result(aff_txt)
+                    margin_m = _BALLOT_MARGIN_RE.search(aff_txt)
+                    neg_res_val, neg_res_lbl = 0.0, (f"L {margin_m.group(1)}" if margin_m else "L")
+                elif neg_txt.lower().startswith("vyhr"):
+                    neg_res_val, neg_res_lbl = parse_greybox_debater_result(neg_txt)
+                    margin_m = _BALLOT_MARGIN_RE.search(neg_txt)
+                    aff_res_val, aff_res_lbl = 0.0, (f"L {margin_m.group(1)}" if margin_m else "L")
+                break
+
+    speeches: List[SpeechRecord] = []
+    room_id = f"gb:{debata_id}"
+    for tr in main_table.find_all("tr"):
+        cells = tr.find_all(["th", "td"])
+        if len(cells) < 6:
+            continue
+        first_txt = cells[0].get_text(strip=True).lower()
+        slot_m = re.match(r"^([123])\.\s*řeč", first_txt)
+        if not slot_m:
+            continue
+        slot_num = slot_m.group(1)
+
+        side_specs = (
+            ("prop", f"A{slot_num}", cells[2], cells[3], aff_res_val, aff_res_lbl),
+            ("opp", f"N{slot_num}", cells[4], cells[5], neg_res_val, neg_res_lbl),
+        )
+        for side, pos, spk_cell, pts_cell, r_val, r_lbl in side_specs:
+            spk_link = spk_cell.find("a", href=True)
+            if not spk_link:
+                continue
+            spk_name = spk_link.get_text().strip()
+            if not spk_name:
+                continue
+            cid_m = _CLOVEK_ID_RE.search(spk_link["href"])
+            cid = cid_m.group(1) if cid_m else None
+
+            pts_raw = pts_cell.get_text(strip=True).replace(",", ".")
+            score_val: Optional[float] = None
+            if pts_raw:
+                try:
+                    score_val = float(pts_raw)
+                except ValueError:
+                    score_val = None
+
+            speeches.append(
+                SpeechRecord(
+                    speaker_name=spk_name,
+                    tournament_name=tournament_name,
+                    format=fmt,
+                    date=date_str,
+                    score=score_val,
+                    motion_id=motion_id,
+                    is_reply=False,
+                    round_label=f"debata:{debata_id}",
+                    source="greybox",
+                    source_speaker_id=cid,
+                    side=side,
+                    result=r_val,
+                    result_label=r_lbl,
+                    room_id=room_id,
+                    position=pos,
+                    is_klubovka=True,
+                )
+            )
+
+    return False, speeches, m_rec
+
+
 def parse_clovek_debaty_speeches(
     page_html: str,
     *,
@@ -439,11 +675,15 @@ def parse_clovek_debaty_speeches(
     debata_to_tournament: Dict[str, TournamentData],
     fmt: str = "KP",
     source_speaker_id: Optional[str] = None,
+    excluded_tournament_debate_ids: Optional[Set[str]] = None,
+    klubovka_buckets_by_season: Optional[Dict[str, TournamentData]] = None,
 ) -> Tuple[List[Tuple[TournamentData, SpeechRecord]], Dict[str, MotionRecord], List[str]]:
-    """Extract scored speeches and linked motions from ?page=clovek.debaty&clovek_id=<id>.
+    """Extract speeches and linked motions from ?page=clovek.debaty&clovek_id=<id>.
 
-    Only debates whose exact debata_id belongs to a scraped tournament in debata_to_tournament
-    are linked (zero guessing by date). Missing motions leave motion_id=None and emit a warning.
+    - Tournament debates (debata_id in debata_to_tournament) require speaker points and link strictly by debata_id.
+    - Non-tournament klubovky (when klubovka_buckets_by_season is provided and debata_id is not in
+      excluded_tournament_debate_ids) are captured for both scored and unscored (score=None) rows,
+      marked is_klubovka=True, and placed into the matching season bucket.
     """
     soup = BeautifulSoup(page_html, "html.parser")
     mainbody = soup.find("div", id="mainbody") or soup
@@ -454,6 +694,7 @@ def parse_clovek_debaty_speeches(
     linked: List[Tuple[TournamentData, SpeechRecord]] = []
     motions: Dict[str, MotionRecord] = {}
     warnings: List[str] = []
+    excluded_dids = excluded_tournament_debate_ids or set()
 
     for tr in table.find_all("tr"):
         tds = tr.find_all("td")
@@ -461,14 +702,6 @@ def parse_clovek_debaty_speeches(
             continue
         role = tds[6].get_text(strip=True).upper()
         if role not in _KP_POSITIONS:
-            continue
-
-        pts_text = tds[7].get_text(strip=True).replace(",", ".")
-        if not pts_text:
-            continue
-        try:
-            score_val = float(pts_text)
-        except ValueError:
             continue
 
         debata_link = tds[5].find("a", href=True)
@@ -479,10 +712,28 @@ def parse_clovek_debaty_speeches(
             continue
         debata_id = d_match.group(1)
 
+        pts_text = tds[7].get_text(strip=True).replace(",", ".")
+        score_val: Optional[float] = None
+        if pts_text:
+            try:
+                score_val = float(pts_text)
+            except ValueError:
+                score_val = None
+
         tournament = debata_to_tournament.get(debata_id)
-        if tournament is None:
-            # Debate is either a non-tournament practice debate or outside the selected seasons
-            continue
+        is_klubovka = False
+        if tournament is not None:
+            if score_val is None:
+                continue
+        else:
+            if not klubovka_buckets_by_season or debata_id in excluded_dids:
+                continue
+            row_date = tds[0].get_text(strip=True)
+            s_label = season_label_from_date(row_date)
+            if not s_label or s_label not in klubovka_buckets_by_season:
+                continue
+            tournament = klubovka_buckets_by_season[s_label]
+            is_klubovka = True
 
         date_str = tds[0].get_text(strip=True) or tournament.date
         side = "prop" if role.startswith("A") else "opp"
@@ -500,7 +751,7 @@ def parse_clovek_debaty_speeches(
             if m_rec is not None:
                 motion_id = m_rec.motion_hash
                 motions[m_rec.motion_hash] = m_rec
-        else:
+        elif not is_klubovka:
             warnings.append(
                 f"[UNLINKED_MOTION] Greybox debate {debata_id} ({tournament.name}): missing motion text; setting motion_id=null."
             )
@@ -524,6 +775,7 @@ def parse_clovek_debaty_speeches(
                     result_label=res_label,
                     room_id=room_id,
                     position=role,
+                    is_klubovka=is_klubovka,
                 ),
             )
         )
@@ -671,8 +923,18 @@ def scrape_greybox(
         tournaments.append(t_data)
         tournaments_by_id[t["id"]] = t_data
 
-    # Count excluded pre-window speakers strictly from already-cached files (0 extra HTTP requests)
+    # Count excluded pre-window speakers & collect any cached tournament debate IDs (0 extra HTTP requests)
     pre_window_ids: Set[str] = set()
+    all_known_tournament_dids: Set[str] = set()
+    for t_meta in discovered_tournaments:
+        tid = str(t_meta["id"])
+        if tid not in tournaments_by_id:
+            t_url = urljoin(base_url, f"?page=turnaj&turnaj_id={tid}")
+            if client.has_cache(t_url):
+                t_html = client.get_text(t_url)
+                if t_html:
+                    all_known_tournament_dids.update(parse_tournament_debate_ids(t_html))
+
     for season_id, season_label in all_seasons:
         if season_id in selected_ids:
             continue
@@ -686,6 +948,11 @@ def scrape_greybox(
         for t in parse_tournaments_html(t_html):
             if t["debates"] <= 0:
                 continue
+            t_url = urljoin(base_url, f"?page=turnaj&turnaj_id={t['id']}")
+            if client.has_cache(t_url):
+                p_html = client.get_text(t_url)
+                if p_html:
+                    all_known_tournament_dids.update(parse_tournament_debate_ids(p_html))
             k_url = urljoin(base_url, f"?page=turnaj.kidy&turnaj_id={t['id']}")
             if not client.has_cache(k_url):
                 continue
@@ -700,6 +967,10 @@ def scrape_greybox(
 
     positions_by_speaker: Dict[str, Dict[str, int]] = {}
     positions_by_source_id: Dict[str, Dict[str, int]] = {}
+    klubovka_buckets_by_season: Dict[str, TournamentData] = {
+        s_label: _make_klubovka_bucket(season_id=str(s_id), season_label=s_label, fmt=fmt)
+        for s_id, s_label in selected_seasons
+    }
     if fetch_positions and speaker_ids:
         # Build exact debata_id -> TournamentData index from ?page=turnaj&turnaj_id=<id>
         debata_to_tournament: Dict[str, TournamentData] = {}
@@ -722,11 +993,12 @@ def scrape_greybox(
             t_data.motion_balance = parse_tournament_motion_balance(turnaj_html, fmt=fmt)
             for debata_id in parse_tournament_debate_ids(turnaj_html):
                 debata_to_tournament[debata_id] = t_data
+                all_known_tournament_dids.add(debata_id)
             if idx % 25 == 0 or idx == len(turnaj_items):
                 logger.info("  ?page=turnaj progress: %d/%d tournaments...", idx, len(turnaj_items))
 
         logger.info(
-            "Mapped %d Greybox tournament debates; parsing speaking positions & speeches for %d speakers...",
+            "Mapped %d Greybox tournament debates; parsing speaking positions, tournament speeches & klubovky for %d speakers...",
             len(debata_to_tournament),
             len(speaker_ids),
         )
@@ -745,6 +1017,8 @@ def scrape_greybox(
                     debata_to_tournament=debata_to_tournament,
                     fmt=fmt,
                     source_speaker_id=clovek_id,
+                    excluded_tournament_debate_ids=all_known_tournament_dids,
+                    klubovka_buckets_by_season=klubovka_buckets_by_season,
                 )
                 for t_data, speech in linked_speeches:
                     t_data.speeches.append(speech)
@@ -756,7 +1030,14 @@ def scrape_greybox(
             if idx % 250 == 0:
                 logger.info("  Greybox speaker history progress: %d/%d speakers...", idx, len(speaker_ids))
 
+        # Populate teammates/opponents ONLY for real tournaments (never klubovky!)
         populate_greybox_room_links(tournaments)
+
+        for k_bucket in klubovka_buckets_by_season.values():
+            if k_bucket.speeches:
+                unique_k_dids = {sp.room_id for sp in k_bucket.speeches if sp.room_id}
+                k_bucket.greybox_debates_count = len(unique_k_dids)
+                tournaments.append(k_bucket)
 
     # Lifetime career IB for ALL Greybox people (ADK + non-ADK) by summing ?page=lide&kdo=vsichni across all 24 seasons
     ib_sum_by_id: Dict[str, float] = defaultdict(float)
@@ -1046,6 +1327,91 @@ def scrape_greybox_incremental(
             for tid, t_data in fresh_tournaments_by_id.items():
                 tournaments_by_id[tid] = t_data
                 new_or_updated_count += 1
+
+            # 3. Probe active-season ?page=debaty to discover any new non-tournament klubovky
+            if fetch_positions:
+                debaty_list_url = urljoin(base_url, "?page=debaty")
+                debaty_list_html = client.get_text(debaty_list_url, skip_cache=refresh_active_season)
+                if debaty_list_html:
+                    active_debates = parse_debaty_list_html(debaty_list_html)
+                    known_tourn_dids: Set[str] = set()
+                    for t_obj in tournaments_by_id.values():
+                        if t_obj.is_klubovka_bucket:
+                            continue
+                        for sp in t_obj.speeches:
+                            if sp.room_id and sp.room_id.startswith("gb:"):
+                                known_tourn_dids.add(sp.room_id[3:])
+
+                    kb_key = f"klubovky:{active_sid}"
+                    active_kb = tournaments_by_id.get(kb_key)
+                    if active_kb is None:
+                        active_kb = _make_klubovka_bucket(
+                            season_id=str(active_sid),
+                            season_label=active_label,
+                            fmt=fmt,
+                        )
+                    existing_kb_dids: Set[str] = {
+                        sp.room_id[3:]
+                        for sp in active_kb.speeches
+                        if sp.room_id and sp.room_id.startswith("gb:")
+                    }
+                    existing_kb_keys: Set[Tuple[str, str]] = {
+                        (sp.room_id or "", str(sp.source_speaker_id or sp.speaker_name))
+                        for sp in active_kb.speeches
+                    }
+
+                    candidate_kb = [
+                        row
+                        for row in active_debates
+                        if row["debata_id"] not in known_tourn_dids
+                        and row["debata_id"] not in existing_kb_dids
+                    ]
+                    if candidate_kb:
+                        logger.info(
+                            "Incremental Greybox: inspecting %d new active-season debate(s) for klubovky...",
+                            len(candidate_kb),
+                        )
+                        added_kb_debates = 0
+                        for row in candidate_kb:
+                            did = row["debata_id"]
+                            detail_url = urljoin(base_url, f"?page=debata&debata_id={did}")
+                            detail_html = client.get_text(detail_url, skip_cache=refresh_active_season)
+                            if not detail_html:
+                                continue
+                            is_tourn_d, kb_speeches, kb_motion = parse_debata_detail_html(
+                                detail_html,
+                                debata_id=did,
+                                tournament_name=active_kb.name,
+                                fmt=fmt,
+                                fallback_date=row["date"],
+                                fallback_motion=row["motion_text"],
+                                fallback_raw_result=row["raw_result"],
+                            )
+                            if is_tourn_d or not kb_speeches:
+                                continue
+                            added_any = False
+                            for sp in kb_speeches:
+                                dedup_key = (sp.room_id or "", str(sp.source_speaker_id or sp.speaker_name))
+                                if dedup_key in existing_kb_keys:
+                                    continue
+                                existing_kb_keys.add(dedup_key)
+                                active_kb.speeches.append(sp)
+                                added_any = True
+                            if added_any:
+                                added_kb_debates += 1
+                                if kb_motion is not None:
+                                    active_kb.motions[kb_motion.motion_hash] = kb_motion
+                        if active_kb.speeches:
+                            active_kb.greybox_debates_count = len(
+                                {sp.room_id for sp in active_kb.speeches if sp.room_id}
+                            )
+                            tournaments_by_id[kb_key] = active_kb
+                        if added_kb_debates:
+                            logger.info(
+                                "Incremental Greybox: added %d new klubovka debate(s) to %s.",
+                                added_kb_debates,
+                                active_kb.name,
+                            )
 
     ib_by_source_id, ib_by_speaker = sum_ib_by_season(ib_by_season)
     ordered_tournaments = [

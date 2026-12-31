@@ -466,6 +466,9 @@ def collect_greybox_matched_motion_hashes(
     for tournament in tournaments:
         if tournament.source == "greybox":
             for sp in tournament.speeches:
+                # Skip unscored klubovky (score is None) from Gemini tagging since they do not affect topics
+                if sp.is_klubovka and sp.score is None:
+                    continue
                 if sp.motion_id:
                     matched_hashes.add(sp.motion_id)
         else:
@@ -516,10 +519,10 @@ def _compute_synergies_and_rivals(
       Head-to-Head Compare, and teammate win_rate matches W-L top-half consistency.
     - Requires rounds >= MIN_PEER_ROUNDS (3); suppresses z_lift (None + low_sample_lift=True) below 5 rounds.
     """
-    # Group debater's speeches by unique (tournament_name, room_id)
+    # Group debater's tournament speeches by unique (tournament_name, room_id) — skip klubovky!
     rooms: Dict[Tuple[str, str], List[SpeechRecord]] = defaultdict(list)
     for sp in speeches:
-        if not sp.room_id:
+        if sp.is_klubovka or not sp.room_id:
             continue
         rooms[(sp.tournament_name, sp.room_id)].append(sp)
 
@@ -755,12 +758,32 @@ def build_debaters_dataset(
     #    (ALWAYS includes non-Greybox international Tabbycat opponents before any export filtering!)
     #    Archived pre-scored Tabbycat tournaments already carry locked full-field z-scores & round_z;
     #    still overlay live tournament.special_event from sources.json onto their results.
+    # Pre-compute per-season Greybox tournament KP score distributions as fallback for small klubovka buckets
+    gb_season_scores: Dict[str, List[float]] = defaultdict(list)
+    for tournament in tournaments:
+        if tournament.source == "greybox" and not tournament.is_klubovka_bucket and tournament.greybox_season_id:
+            for sp in tournament.speeches:
+                if sp.score is not None and not sp.is_klubovka:
+                    gb_season_scores[str(tournament.greybox_season_id)].append(float(sp.score))
+    gb_season_mean_std: Dict[str, Tuple[float, float]] = {}
+    for sid, vals in gb_season_scores.items():
+        if len(vals) >= 2:
+            mu = sum(vals) / len(vals)
+            var = sum((v - mu) ** 2 for v in vals) / len(vals)
+            if var > 0.0:
+                gb_season_mean_std[sid] = (mu, var ** 0.5)
+
     for tournament in tournaments:
         if tournament.pre_scored:
             for r in tournament.results:
                 r.special_event = tournament.special_event
         else:
-            compute_tournament_z_scores(tournament)
+            fallback_ms = (
+                gb_season_mean_std.get(str(tournament.greybox_season_id))
+                if tournament.is_klubovka_bucket and tournament.greybox_season_id
+                else None
+            )
+            compute_tournament_z_scores(tournament, speech_fallback_mean_std=fallback_ms)
 
     # Aggregate global full-field motion balance across all tournaments (KP/WSDC chi2 + BP Friedman Q)
     global_motion_balance = aggregate_motion_balance(tournaments)
@@ -774,9 +797,9 @@ def build_debaters_dataset(
                 motions_catalog[m_hash] = m_rec
             elif not motions_catalog[m_hash].infoslide and m_rec.infoslide:
                 motions_catalog[m_hash] = m_rec
-        if tournament.source == "greybox":
+        if tournament.source == "greybox" and not tournament.is_klubovka_bucket:
             for sp in tournament.speeches:
-                if sp.room_id and sp.source_speaker_id:
+                if not sp.is_klubovka and sp.room_id and sp.source_speaker_id:
                     norm_s = normalize_name(sp.speaker_name)
                     if norm_s:
                         room_name_to_cids[(tournament.name, sp.room_id)][norm_s].add(str(sp.source_speaker_id).strip())
@@ -877,9 +900,11 @@ def build_debaters_dataset(
             if profile_key not in results_by_key:
                 continue
             speeches_by_key[profile_key].append(sp)
-            yr = extract_year(sp.date) or t_year
-            if yr is not None:
-                years_by_key[profile_key].append(yr)
+            # Do not let non-tournament klubovky alter last_active_year (which drives FIFA inactivity decay)
+            if not sp.is_klubovka:
+                yr = extract_year(sp.date) or t_year
+                if yr is not None:
+                    years_by_key[profile_key].append(yr)
 
         for raw_speaker, pos_counts in tournament.positions.items():
             norm = normalize_name(raw_speaker)
@@ -1060,11 +1085,11 @@ def build_debaters_dataset(
             if cid:
                 exported_cid_to_profile[str(cid).strip()] = (slug, display_name)
 
-    # Pre-index each exported debater's room result for exact pairwise BP head-to-head Rival records
+    # Pre-index each exported debater's tournament room result for exact pairwise BP head-to-head Rival records
     room_slug_result: Dict[Tuple[str, str], Dict[str, float]] = defaultdict(dict)
     for pkey, slug, _display_name, _spk_cids in exported_entries:
         for sp in speeches_by_key.get(pkey, ()):
-            if sp.room_id and sp.result is not None:
+            if not sp.is_klubovka and sp.room_id and sp.result is not None:
                 r_key = (sp.tournament_name, sp.room_id)
                 if slug not in room_slug_result[r_key]:
                     room_slug_result[r_key][slug] = float(sp.result)
@@ -1271,6 +1296,8 @@ def build_debaters_dataset(
 
         pos_dict = dict(sorted(positions_by_key.get(pkey, {}).items()))
         total_speeches = sum(r.speeches + r.reply_speeches for r in spk_results)
+        klubovky_count = sum(1 for sp in spk_speeches if sp.is_klubovka)
+        klubovky_scored_count = sum(1 for sp in spk_speeches if sp.is_klubovka and sp.score is not None)
 
         matched_id_ibs = [
             float(id_ib_map[sid])
@@ -1315,6 +1342,8 @@ def build_debaters_dataset(
                 "rivals": rivals,
                 "rank_deltas": {},
                 "recent_tournaments": recent_tournaments,
+                "klubovky_count": klubovky_count,
+                "klubovky_scored_count": klubovky_scored_count,
                 "_sort_speeches": total_speeches,
             }
         )
@@ -1445,12 +1474,13 @@ def _populate_speeches_payload(
                 sp.side,
                 round(float(sp.result), 3) if sp.result is not None else None,
                 sp.result_label or "",
-                round(float(sp.score), 2),
+                round(float(sp.score), 2) if sp.score is not None else None,
                 s_d,
                 w_d,
                 c_d,
                 sp.room_id,
                 bool(sp.is_reply),
+                bool(sp.is_klubovka),
             ]
             # Sort deterministically: newest date first, then tournament, round, substantive before reply
             sort_key = (
@@ -1459,7 +1489,7 @@ def _populate_speeches_payload(
                 sp.round_label or "",
                 0 if not sp.is_reply else 1,
                 sp.motion_id or "",
-                float(sp.score),
+                float(sp.score) if sp.score is not None else -1.0,
             )
             indexed_rows.append((sort_key, row))
 
